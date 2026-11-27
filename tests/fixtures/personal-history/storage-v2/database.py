@@ -1,0 +1,540 @@
+"""Explicit SQLite boundary, bounded lock waits and no daemon side effects."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sqlite3
+import stat
+import sys
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from threading import RLock
+from typing import Any, Self
+
+from spl.core.json_contract import dumps as json_dumps
+
+from .errors import ErrorCode, PersonalError
+from .migrations import SCHEMA_VERSION, STATEMENTS, UPGRADE_1_TO_2
+from .validation import canonical, loads, new_id, validate
+
+PREFLIGHT_BYTES = 67_108_864  # Nonempty-WAL compatibility scratch budget, not a DB-size limit.
+
+
+def encode(value: Any) -> str:
+    canonical(value)
+    # Persistence is JSON, identity is JCS. Python's finite float spelling
+    # preserves binary64 vs raw unsafe integers through the strict loader.
+    return json_dumps(value)
+
+
+def decode(value: str) -> Any:
+    return loads(value.encode("utf-8"))
+
+
+def safe_directory(path: Path) -> int:
+    """Reject symlink components rather than silently resolving another root."""
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part in {".", ".."}:
+            raise PersonalError(ErrorCode.SCOPE_DENIED)
+        current /= part
+        try:
+            current.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        if not stat.S_ISDIR(current.lstat().st_mode) or current.is_symlink():
+            raise PersonalError(ErrorCode.SCOPE_DENIED)
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+
+@contextmanager
+def bootstrap_lock(fd: int, timeout_ms: int) -> Iterator[None]:
+    """Bounded opener lock on the checked home inode; no persistent lockfile.
+
+    macOS unifies flock/fcntl DB-file locks: using the DB inode would contend
+    with SQLite's own writer. Lock the anchored home directory instead.
+    """
+    if sys.platform == "win32":
+        import msvcrt
+
+        def acquire() -> None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+        def release() -> None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        def acquire() -> None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def release() -> None:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+    deadline = time.monotonic() + timeout_ms / 1000
+    while True:
+        try:
+            acquire()
+            break
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise PersonalError(ErrorCode.STORAGE_BUSY) from None
+            time.sleep(min(0.005, max(0, deadline - time.monotonic())))
+    try:
+        yield
+    finally:
+        release()
+
+
+class Database:
+    def __init__(
+        self,
+        home: Path,
+        installation_id: str,
+        project_id: str,
+        owner_id: str,
+        *,
+        core_version_exists: Callable[[str], bool] | None = None,
+        fault: Callable[[str], None] | None = None,
+        reserve_bytes: int = 10_737_418_240,
+        busy_timeout_ms: int = 5000,
+    ):
+        for value in (installation_id, project_id, owner_id):
+            validate("personal_id", value)
+        if type(reserve_bytes) is not int or reserve_bytes < 0:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        if type(busy_timeout_ms) is not int or not 0 <= busy_timeout_ms <= 5000:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        self.home = Path(home).absolute()
+        self.installation_id, self.project_id, self.owner_id = installation_id, project_id, owner_id
+        self.reserve_bytes = reserve_bytes
+        self.core_version_exists = core_version_exists or (lambda _: False)
+        self.fault = fault or (lambda _: None)
+        self._lock = RLock()
+        self._root_fd = -1
+        self._blob_fd = -1
+        self._conn: sqlite3.Connection
+        self._closed = True
+        self._bootstrapping = True
+        self._busy_timeout_ms = busy_timeout_ms
+        try:
+            self._root_fd = safe_directory(self.home)
+            self._root_stat = os.fstat(self._root_fd)
+            self.db_path = self.home / "personal.sqlite3"
+            for name in ("personal.sqlite3", "personal.sqlite3-wal", "personal.sqlite3-shm"):
+                try:
+                    info = os.stat(name, dir_fd=self._root_fd, follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise PersonalError(ErrorCode.SCOPE_DENIED)
+                except FileNotFoundError:
+                    pass
+            with bootstrap_lock(self._root_fd, busy_timeout_ms):
+                # O_EXCL separates create/open. Concurrent O_CREAT|O_NOFOLLOW can
+                # return ENOENT on APFS even though another opener just created it.
+                try:
+                    fd = os.open(
+                        "personal.sqlite3",
+                        os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW,
+                        0o600,
+                        dir_fd=self._root_fd,
+                    )
+                except FileExistsError:
+                    fd = os.open("personal.sqlite3", os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self._root_fd)
+                try:
+                    before = os.fstat(fd)
+                    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+                        raise PersonalError(ErrorCode.SCOPE_DENIED)
+                    self._assert_database(before)
+                    # A stable unsupported home must be rejected before opening a
+                    # writer (close/checkpoint and journal_mode are persistent too).
+                    self._preflight(busy_timeout_ms)
+                    self._assert_database(before)
+                    self._cleanup_preflights(before)
+                    # Raw DB descriptors must close before our SQLite connection
+                    # exists: POSIX close can release process-wide SQLite locks.
+                    # The home guard excludes every supported active transaction.
+                    os.close(fd)
+                    fd = -1
+                    self._conn = sqlite3.connect(
+                        self.db_path, timeout=busy_timeout_ms / 1000, isolation_level=None, check_same_thread=False
+                    )
+                    self._closed = False
+                    self._conn.row_factory = sqlite3.Row
+                    self._conn.execute(f"PRAGMA busy_timeout={busy_timeout_ms}")
+                    self._conn.execute("PRAGMA foreign_keys=ON")
+                    # Recheck under SQLite's writer lock. The descriptor opener
+                    # lock covers the gap needed to change journal mode outside TX.
+                    with self.transaction():
+                        self._compatible(self._conn)
+                    deadline = time.monotonic() + busy_timeout_ms / 1000
+                    while True:
+                        try:
+                            self._conn.execute("PRAGMA journal_mode=WAL")
+                            break
+                        except sqlite3.OperationalError as exc:
+                            if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) not in (
+                                sqlite3.SQLITE_BUSY,
+                                sqlite3.SQLITE_LOCKED,
+                            ) or time.monotonic() >= deadline:
+                                raise
+                            time.sleep(min(0.005, max(0, deadline - time.monotonic())))
+                    self._conn.execute("PRAGMA synchronous=FULL")
+                    with self.transaction():
+                        version = self._compatible(self._conn)
+                        if version == 0:
+                            for statement in STATEMENTS:
+                                self._conn.execute(statement)
+                                self._hit("migration_statement")
+                            self._conn.execute(
+                                "INSERT INTO identity VALUES(?,?,?)", (installation_id, project_id, owner_id)
+                            )
+                            self._hit("migration_before_version")
+                            self._conn.execute("PRAGMA user_version=1")
+                            version = 1
+                        if version == 1:
+                            for statement in UPGRADE_1_TO_2:
+                                self._conn.execute(statement)
+                                self._hit("migration_statement")
+                            self._hit("migration_before_version")
+                            self._conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                    self._assert_database(before)
+                finally:
+                    if fd >= 0:
+                        os.close(fd)
+            self._bootstrapping = False
+            try:
+                os.mkdir("blobs", mode=0o700, dir_fd=self._root_fd)
+            except FileExistsError:
+                pass
+            self._blob_fd = os.open("blobs", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._root_fd)
+            self._blob_stat = os.fstat(self._blob_fd)
+        except BaseException as exc:
+            self.close()
+            if isinstance(exc, (sqlite3.Error, OSError)):
+                raise self._storage_error(exc) from None
+            raise
+
+    def _assert_database(self, before: os.stat_result) -> None:
+        self._assert_root()
+        linked = os.stat("personal.sqlite3", dir_fd=self._root_fd, follow_symlinks=False)
+        if not stat.S_ISREG(linked.st_mode) or (linked.st_dev, linked.st_ino, linked.st_nlink) != (
+            before.st_dev,
+            before.st_ino,
+            1,
+        ):
+            raise PersonalError(ErrorCode.SCOPE_DENIED)
+
+    def _named_info(self, name: str) -> tuple[int, ...] | None:
+        try:
+            info = os.stat(name, dir_fd=self._root_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise PersonalError(ErrorCode.SCOPE_DENIED)
+        return self._file_info(info)
+
+    @staticmethod
+    def _file_info(info: os.stat_result) -> tuple[int, ...]:
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+
+    def _read_compatibility(self, path: Path, options: str, timeout_ms: int) -> None:
+        conn = sqlite3.connect(path.as_uri() + options, uri=True, timeout=timeout_ms / 1000, isolation_level=None)
+        try:
+            conn.execute("BEGIN")
+            self._compatible(conn)
+        finally:
+            conn.close()
+
+    def _preflight(self, timeout_ms: int) -> None:
+        deadline = time.monotonic() + timeout_ms / 1000
+        while True:
+            self._assert_root()
+            journal = self._named_info("personal.sqlite3-journal")
+            if journal is not None and journal[2]:
+                # Owned schemas use WAL. Never recover an unknown hot rollback
+                # journal merely to discover that its identity is unsupported.
+                raise PersonalError(ErrorCode.STORAGE_BUSY)
+            before = self._named_info("personal.sqlite3")
+            wal = self._named_info("personal.sqlite3-wal")
+            try:
+                if wal is None or wal[2] == 0:
+                    # Immutable is safe ONLY without committed WAL frames.
+                    try:
+                        self._read_compatibility(self.db_path, "?mode=ro&immutable=1", timeout_ms)
+                    finally:
+                        after_wal = self._named_info("personal.sqlite3-wal")
+                        if before != self._named_info("personal.sqlite3") or (after_wal is not None and after_wal[2]):
+                            raise PersonalError(ErrorCode.STORAGE_BUSY)
+                else:
+                    self._snapshot_preflight(deadline, timeout_ms)
+                return
+            except FileNotFoundError:
+                pass  # Concurrent checkpoint removed a sidecar; re-observe.
+            except PersonalError as exc:
+                if exc.code != ErrorCode.STORAGE_BUSY:
+                    raise
+            if time.monotonic() >= deadline:
+                raise PersonalError(ErrorCode.STORAGE_BUSY)
+
+    def _snapshot_preflight(self, deadline: float, timeout_ms: int) -> None:
+        """Stable bounded main+WAL copy for compatibility without source-side writes.
+
+        Only the private copy may create a WAL index. This is not a backup API.
+        Bootstrap serializes schema/identity writers; normal writer/checkpoint
+        churn is detected by two-pass hashes and descriptor/name/stat rechecks.
+        """
+        names = ("personal.sqlite3", "personal.sqlite3-wal")
+        descriptors: list[int] = []
+        scratch_fd = -1
+        scratch_created = False
+        scratch = ".preflight-" + new_id()
+        try:
+            for name in names:
+                descriptors.append(os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=self._root_fd))
+            before = [self._file_info(os.fstat(fd)) for fd in descriptors]
+            if any(
+                not stat.S_ISREG(os.fstat(fd).st_mode) or info[5] != 1
+                for fd, info in zip(descriptors, before, strict=True)
+            ):
+                raise PersonalError(ErrorCode.SCOPE_DENIED)
+            total = sum(info[2] for info in before)
+            space = os.fstatvfs(self._root_fd)
+            if total > PREFLIGHT_BYTES or space.f_bavail * space.f_frsize - total < self.reserve_bytes:
+                raise PersonalError(ErrorCode.STORAGE_RESERVE)
+            os.mkdir(scratch, 0o700, dir_fd=self._root_fd)
+            scratch_created = True
+            scratch_fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._root_fd)
+            marker = os.open(
+                "owner.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=scratch_fd
+            )
+            try:
+                raw = canonical(self._preflight_owner(os.fstat(descriptors[0])))
+                if os.write(marker, raw) != len(raw):
+                    raise OSError("short preflight marker")
+            finally:
+                os.close(marker)
+            for name, fd, info in zip(names, descriptors, before, strict=True):
+                target = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=scratch_fd)
+                try:
+                    first = self._copy_digest(fd, info[2], deadline, target)
+                finally:
+                    os.close(target)
+                os.lseek(fd, 0, os.SEEK_SET)
+                if first != self._copy_digest(fd, info[2], deadline):
+                    raise PersonalError(ErrorCode.STORAGE_BUSY)
+            if before != [self._file_info(os.fstat(fd)) for fd in descriptors] or before != [
+                self._named_info(n) for n in names
+            ]:
+                raise PersonalError(ErrorCode.STORAGE_BUSY)
+            self._assert_root()
+            self._hit("preflight_snapshot_ready")
+            try:
+                self._read_compatibility(self.home / scratch / names[0], "?mode=ro", timeout_ms)
+                self._hit("preflight_after_query")
+            finally:
+                if before != [self._file_info(os.fstat(fd)) for fd in descriptors] or before != [
+                    self._named_info(n) for n in names
+                ]:
+                    raise PersonalError(ErrorCode.STORAGE_BUSY)
+            self._assert_root()
+        finally:
+            for fd in descriptors:
+                os.close(fd)
+            if scratch_fd >= 0:
+                try:
+                    for name in os.listdir(scratch_fd):
+                        os.unlink(name, dir_fd=scratch_fd)
+                finally:
+                    os.close(scratch_fd)
+            if scratch_created:
+                os.rmdir(scratch, dir_fd=self._root_fd)
+
+    def _preflight_owner(self, info: os.stat_result) -> dict[str, Any]:
+        return {
+            "kind": "personal-compatibility-scratch-v1",
+            "installation": self.installation_id,
+            "project": self.project_id,
+            "owner": self.owner_id,
+            "device": str(info.st_dev),
+            "inode": str(info.st_ino),
+        }
+
+    def _cleanup_preflights(self, database: os.stat_result) -> None:
+        """After verified compatibility only, reclaim our own process-death scratch.
+
+        Unexpected contents, identities, links or names are preserved.
+        """
+        for name in os.listdir(self._root_fd):
+            if not name.startswith(".preflight-"):
+                continue
+            try:
+                validate("personal_id", name[len(".preflight-") :])
+            except PersonalError:
+                continue
+            info = os.stat(name, dir_fd=self._root_fd, follow_symlinks=False)
+            if not stat.S_ISDIR(info.st_mode):
+                continue
+            fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._root_fd)
+            try:
+                opened = os.fstat(fd)
+                if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                    continue
+                names = os.listdir(fd)
+                if (
+                    set(names)
+                    - {
+                        "owner.json",
+                        "personal.sqlite3",
+                        "personal.sqlite3-wal",
+                        "personal.sqlite3-shm",
+                        "personal.sqlite3-journal",
+                    }
+                    or "owner.json" not in names
+                ):
+                    continue
+                infos = [os.stat(n, dir_fd=fd, follow_symlinks=False) for n in names]
+                if (
+                    any(not stat.S_ISREG(i.st_mode) or i.st_nlink != 1 for i in infos)
+                    or sum(i.st_size for i in infos) > PREFLIGHT_BYTES + 2_097_152
+                ):
+                    continue
+                marker = os.open("owner.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+                try:
+                    raw = os.read(marker, 1025)
+                finally:
+                    os.close(marker)
+                if len(raw) > 1024 or raw != canonical(self._preflight_owner(database)):
+                    continue
+                for item in names:
+                    os.unlink(item, dir_fd=fd)
+            finally:
+                os.close(fd)
+            os.rmdir(name, dir_fd=self._root_fd)
+
+    def _copy_digest(self, fd: int, expected: int, deadline: float, target: int | None = None) -> bytes:
+        hashed = hashlib.sha256()
+        size = 0
+        while chunk := os.read(fd, min(65536, expected - size + 1)):
+            size += len(chunk)
+            if size > expected or time.monotonic() > deadline:
+                raise PersonalError(ErrorCode.STORAGE_BUSY)
+            hashed.update(chunk)
+            if target is not None:
+                view = memoryview(chunk)
+                while view:
+                    written = os.write(target, view)
+                    if not written:
+                        raise OSError("short preflight copy")
+                    view = view[written:]
+            self._hit("preflight_copy_chunk")
+        if size != expected:
+            raise PersonalError(ErrorCode.STORAGE_BUSY)
+        return hashed.digest()
+
+    def _compatible(self, conn: sqlite3.Connection) -> int:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > SCHEMA_VERSION:
+            raise PersonalError(ErrorCode.SCHEMA_TOO_NEW)
+        if version not in {0, 1, 2}:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        if version == 0:
+            if conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
+                raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        else:
+            try:
+                rows = conn.execute("SELECT installation,project,owner FROM identity").fetchall()
+                required = {s.split("(", 1)[0].split()[-1] for s in STATEMENTS if s.startswith("CREATE TABLE ")}
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                columns = {r[1] for r in conn.execute("PRAGMA table_info(questions)")}
+            except sqlite3.Error:
+                raise PersonalError(ErrorCode.INVALID_SCHEMA) from None
+            if (
+                len(rows) != 1
+                or not required <= tables
+                or not {"id", "task_id", "revision", "text", "answered"} <= columns
+            ):
+                raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version == 2 and not {"lifecycle", "retired_event_seq"} <= columns:
+                raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if tuple(rows[0]) != (self.installation_id, self.project_id, self.owner_id):
+                raise PersonalError(ErrorCode.IDENTITY_MISMATCH)
+        return int(version)
+
+    @staticmethod
+    def _storage_error(exc: BaseException) -> PersonalError:
+        if isinstance(exc, sqlite3.OperationalError) and (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in (
+            sqlite3.SQLITE_BUSY,
+            sqlite3.SQLITE_LOCKED,
+        ):
+            return PersonalError(ErrorCode.STORAGE_BUSY)
+        return PersonalError(ErrorCode.STORAGE_IO)
+
+    def _hit(self, point: str) -> None:
+        try:
+            self.fault(point)
+        except OSError as exc:
+            raise self._storage_error(exc) from None
+
+    def _assert_root(self) -> None:
+        info = self.home.lstat()
+        if (info.st_dev, info.st_ino) != (self._root_stat.st_dev, self._root_stat.st_ino) or not stat.S_ISDIR(
+            info.st_mode
+        ):
+            raise PersonalError(ErrorCode.SCOPE_DENIED)
+        if self._blob_fd >= 0:
+            info = os.stat("blobs", dir_fd=self._root_fd, follow_symlinks=False)
+            if (info.st_dev, info.st_ino) != (self._blob_stat.st_dev, self._blob_stat.st_ino):
+                raise PersonalError(ErrorCode.SCOPE_DENIED)
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            if self._closed:
+                raise PersonalError(ErrorCode.STORAGE_IO)
+            guard = nullcontext() if self._bootstrapping else bootstrap_lock(self._root_fd, self._busy_timeout_ms)
+            try:
+                with guard:
+                    self._assert_root()
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    try:
+                        yield self._conn
+                        self._hit("before_commit")
+                        self._conn.execute("COMMIT")
+                    finally:
+                        if self._conn.in_transaction:
+                            self._conn.execute("ROLLBACK")
+                    self._hit("after_commit")
+            except (sqlite3.Error, OSError) as exc:
+                raise self._storage_error(exc) from None
+
+    def close(self) -> None:
+        if not self._closed:
+            self._conn.close()
+            self._closed = True
+        for name in ("_blob_fd", "_root_fd"):
+            fd = getattr(self, name, -1)
+            if fd >= 0:
+                os.close(fd)
+                setattr(self, name, -1)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    def health(self) -> dict[str, Any]:
+        with self.transaction() as conn:
+            return {
+                "schema_version": conn.execute("PRAGMA user_version").fetchone()[0],
+                "journal_mode": conn.execute("PRAGMA journal_mode").fetchone()[0],
+                "foreign_keys": conn.execute("PRAGMA foreign_keys").fetchone()[0],
+                "synchronous": conn.execute("PRAGMA synchronous").fetchone()[0],
+                "foreign_key_check": [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")],
+                "integrity_check": conn.execute("PRAGMA integrity_check").fetchone()[0],
+            }

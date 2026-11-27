@@ -320,6 +320,14 @@ class DockerNodeRuntime:
 
     name = DOCKER_NODE_RUNTIME
 
+    def prepare_source(self, saved, manager):
+        """Review data only; source is never imported by the conductor."""
+        return manager.preflight(saved)
+
+    def execute_source(self, job, directory, stopped, snapshot):
+        from spl.daemon.docker_source import execute_source
+        return execute_source(job, directory, stopped, snapshot)
+
     def prepare(self, context: NodeRuntimeContext) -> PreparedNodeEnvironment:
         _raise_if_nested_object_docker()
         explicit_image = _explicit_docker_image(context.runtime_config)
@@ -1544,6 +1552,7 @@ def _kill_docker_container(container_name: str) -> None:
     try:
         completed = subprocess.run(
             ["docker", "kill", container_name],
+            env={**os.environ, "LC_ALL": "C"},
             text=True,
             capture_output=True,
             timeout=15,
@@ -1561,6 +1570,7 @@ def _kill_docker_container(container_name: str) -> None:
     try:
         removed = subprocess.run(
             ["docker", "rm", "-f", container_name],
+            env={**os.environ, "LC_ALL": "C"},
             text=True,
             capture_output=True,
             timeout=15,
@@ -1591,6 +1601,7 @@ def _docker_cleanup_target_is_owned(
     try:
         inspected = subprocess.run(
             ["docker", "inspect", container_target],
+            env={**os.environ, "LC_ALL": "C"},
             text=True,
             capture_output=True,
             timeout=15,

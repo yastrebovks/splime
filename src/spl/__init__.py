@@ -2,7 +2,7 @@ from __future__ import annotations
 
 __path__ = __import__("pkgutil").extend_path(__path__, __name__)
 
-from spl._client import PublishedObject, RemoteResult, RemoteRun, SPLClient
+from spl._client import PublishedObject, RemoteResult, RemoteRun, RunFailedError, SPLClient
 from spl.core import (
     analyze_selected_code,
     inspect_active_kernel_environment,
@@ -30,6 +30,7 @@ __all__ = [
     "SPLClient",
     "SPLServerClient",
     "RemoteRun",
+    "RunFailedError",
     "RemoteResult",
     "PublishedObject",
     "NodeRemote",

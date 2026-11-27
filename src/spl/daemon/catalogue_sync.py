@@ -15,6 +15,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from spl.core import json_contract
+from spl.personal.deployment15 import guard_core_public15
 from spl.daemon.sync_diagnostics import SyncPayloadError, sync_failure
 
 CATALOGUE_CAPABILITY = "catalogue_manifest_v1"
@@ -446,3 +447,6 @@ class CatalogueSyncService:
                 [(scope, row["metadata_hash"]) for row in rows if row["metadata_hash"] not in keep],
             )
         return state
+
+
+guard_core_public15(CatalogueSyncService, lambda service: service.store.home)

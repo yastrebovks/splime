@@ -32,7 +32,7 @@ RUN_MANIFEST_FILENAME = "manifest.json"
 RUN_EXECUTION_PLAN_VERSION = 1
 RUN_EXECUTION_PLAN_FILENAME = "execution-plan.json"
 DEFAULT_ON_FAILURE_TTL_SECONDS = 7 * 24 * 60 * 60
-TERMINAL_RUN_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted", "stale"})
+TERMINAL_RUN_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted", "stale", "cancel_unknown"})
 ACTIVE_RUN_STATUSES = frozenset({"queued", "starting", "preparing_environment", "running", "fetching_object"})
 SENSITIVE_INLINE_KEY_FRAGMENTS = SENSITIVE_KEY_FRAGMENTS
 

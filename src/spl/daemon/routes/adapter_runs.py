@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from spl.personal.errors import PersonalError
+
 from http import HTTPStatus
 from typing import Any, cast
 from urllib.parse import quote
@@ -90,6 +92,8 @@ def register_adapter_run_routes(
             return _json(context, result, HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,
@@ -105,6 +109,8 @@ def register_adapter_run_routes(
             return _json(context, result, HTTPStatus.CREATED if created else HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,
@@ -117,6 +123,8 @@ def register_adapter_run_routes(
             return _json(context, await context.run_blocking(broker.reconcile, request_id), HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,
@@ -145,6 +153,8 @@ def register_adapter_run_routes(
             return _json(context, result, HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(context, AdapterRunError("request_invalid", "upload", HTTPStatus.BAD_REQUEST))
 
@@ -156,6 +166,8 @@ def register_adapter_run_routes(
             return _json(context, result, HTTPStatus.ACCEPTED if created else HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(context, AdapterRunError("finalize_failed", "finalize", HTTPStatus.SERVICE_UNAVAILABLE))
 
@@ -165,6 +177,8 @@ def register_adapter_run_routes(
             return _json(context, await context.run_blocking(broker.cancel, request_id), HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,
@@ -177,6 +191,8 @@ def register_adapter_run_routes(
             return _json(context, await context.run_blocking(broker.project_result, run_id), HTTPStatus.OK)
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,
@@ -201,6 +217,8 @@ def register_adapter_run_routes(
             return response
         except AdapterRunError as error:
             return _error(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error(
                 context,

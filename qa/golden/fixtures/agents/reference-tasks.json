@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "frozen_before_agent_implementation": "2026-11-25",
+  "cases": [
+    {"agent": "analyst", "prompt": "Use the table_totals Function to total sales by region for [{\"region\":\"East\",\"sales\":12},{\"region\":\"West\",\"sales\":9},{\"region\":\"East\",\"sales\":8}]. Explain the totals.", "expected": {"East": 20, "West": 9}, "minimum_function_calls": 1},
+    {"agent": "analyst", "prompt": "Use the table_totals Function to total sales by region for [{\"region\":\"North\",\"sales\":7},{\"region\":\"South\",\"sales\":3},{\"region\":\"North\",\"sales\":11}]. Explain the totals.", "expected": {"North": 18, "South": 3}, "minimum_function_calls": 1},
+    {"agent": "calculator", "prompt": "Calculate (17 + 25) × 3 using add and multiply. Use each intermediate Function result; do not do the arithmetic yourself.", "expected_number": 126, "minimum_function_calls": 2},
+    {"agent": "calculator", "prompt": "Calculate (9 + 11) × 4 using add and multiply. Use each intermediate Function result; do not do the arithmetic yourself.", "expected_number": 80, "minimum_function_calls": 2},
+    {"agent": "document_lookup", "prompt": "Use lookup_documents to find where spare power adapters are stored. Cite the source filename.", "answer_contains": ["B3", "warehouse.md"], "minimum_function_calls": 1},
+    {"agent": "document_lookup", "prompt": "Use lookup_documents to find the conference meal allowance per person. State the currency and cite the source filename.", "answer_contains": ["42", "EUR", "travel.md"], "minimum_function_calls": 1},
+    {"agent": "failing_tool_recovery", "prompt": "Try read_sample_data once. If it fails, tell me the sample data is unavailable and stop. Do not invent a result or retry.", "answer_contains": ["unavailable"], "exact_function_calls": 1, "function_state": "failed"},
+    {"agent": "delegated_analyst", "prompt": "Delegate to the approved analyst to total sales by region for [{\"region\":\"East\",\"sales\":12},{\"region\":\"West\",\"sales\":9},{\"region\":\"East\",\"sales\":8}]. Report the totals.", "expected": {"East": 20, "West": 9}, "minimum_child_runs": 1, "minimum_function_calls": 1}
+  ]
+}

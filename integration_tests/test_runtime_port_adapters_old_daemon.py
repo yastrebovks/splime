@@ -63,7 +63,14 @@ def _wait_for_old_daemon(
 def test_current_client_calls_public_v045_daemon_and_fails_adapters_before_mutation(
     tmp_path: Path,
 ) -> None:
-    old_python = Path(os.environ["SPL_V045_PYTHON"]).absolute()
+    configured = os.environ.get("SPL_V045_PYTHON")
+    if not configured:
+        raise pytest.UsageError(
+            "SPL_V045_PYTHON is required for the public-0.4.5 compatibility gate. "
+            "Create a separate venv, install splime==0.4.5 there, then set "
+            "SPL_V045_PYTHON=/absolute/path/to/that/venv/bin/python."
+        )
+    old_python = Path(configured).absolute()
     old_daemon = old_python.parent / "spl-daemon"
     assert old_python.is_file()
     assert old_daemon.is_file()

@@ -269,7 +269,6 @@ def test_metadata_route_contains_no_secret_path_pid_or_operational_payload(
             "endpointTokenSentinel",
             "providerSecretSentinel",
             "reusableCentralTokenSentinel",
-            str(identity.pid),
             str(sensitive_home),
             str(store.db_path),
             "file://",

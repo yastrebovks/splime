@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -12,14 +11,11 @@ from typing import Any
 import pytest
 
 
-DEFAULT_NOTEBOOK_PATH = Path(__file__).resolve().parents[3] / "Notebooks" / "splime-cookbook.ipynb"
-NOTEBOOK_PATH = Path(os.environ.get("SPL_RELEASE_COOKBOOK_PATH", DEFAULT_NOTEBOOK_PATH))
+DEFAULT_NOTEBOOK_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "splime-cookbook.ipynb"
+NOTEBOOK_PATH = DEFAULT_NOTEBOOK_PATH
 EXPECTED_MARKER = "splime==0.4.5"
 EXPECTED_VERIFICATION_DATE = "2026-07-27"
-pytestmark = pytest.mark.skipif(
-    not NOTEBOOK_PATH.is_file(),
-    reason="canonical cookbook is available only in the SPL release workspace",
-)
+
 
 DANGEROUS_DEFAULTS = {
     "RUN_CROSS_OWNER",

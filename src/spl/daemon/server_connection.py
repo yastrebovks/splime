@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from spl.fleet import preserve_connection
+
 import hashlib
 from typing import Any
 
@@ -129,8 +131,12 @@ class ServerConnectionManager:
             user_token=user_token,
             machine_id=machine_id,
         )
+        for previous in self.store.list_server_connections():
+            if previous['server_url'].rstrip('/') == server_url.rstrip('/') and previous['machine_id'] == (machine_id or (existing or {}).get('machine_id')):
+                preserve_connection(previous.get('capabilities') or {}, capabilities)
         if existing is not None and existing.get("remote_connection_id"):
             local_connection = self.store.get_server_connection(existing["id"])
+            preserve_connection(capabilities, local_connection.get("capabilities") or {})
             display_name_refresh = bool(
                 display_name
                 and display_name != local_connection.get("display_name")
@@ -169,6 +175,7 @@ class ServerConnectionManager:
                         "error": SERVER_OFFLINE_MESSAGE,
                         "detail": exc.message,
                     }
+                preserve_connection(capabilities, remote_connection.get("capabilities") or {})
                 local_connection = self.store.complete_server_connection(
                     existing["id"],
                     remote_connection=remote_connection,
@@ -229,6 +236,7 @@ class ServerConnectionManager:
                 "detail": exc.message,
             }
 
+        preserve_connection(capabilities, remote_connection.get("capabilities") or {})
         if existing is not None:
             local_connection = self.store.complete_server_connection(
                 existing["id"],
@@ -241,6 +249,7 @@ class ServerConnectionManager:
                 machine_id=remote_connection["machine_id"],
             )
             if pending is not None:
+                preserve_connection(capabilities, remote_connection.get("capabilities") or {})
                 local_connection = self.store.complete_server_connection(
                     pending["id"],
                     remote_connection=remote_connection,

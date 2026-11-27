@@ -1,0 +1,399 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:splime:qualification-attempt12:v1",
+  "$defs": {
+    "create": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "id",
+        "request_id"
+      ],
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        },
+        "request_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "expected_revision"
+      ],
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "image",
+        "runtime_digest",
+        "dependency_digests",
+        "input_volume",
+        "manifest_digest",
+        "preparation_digest",
+        "isolation_digest",
+        "daemon_id",
+        "generation",
+        "limits",
+        "image_environment",
+        "image_labels",
+        "daemon_ulimits"
+      ],
+      "properties": {
+        "family": {
+          "const": "docker-engine-v1.47"
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9./_-]+@)?sha256:[0-9a-f]{64}$"
+        },
+        "runtime_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dependency_digests": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "input_volume": {
+          "type": "string",
+          "pattern": "^splime-q12-[a-f0-9]{64}$"
+        },
+        "manifest_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preparation_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "isolation_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "daemon_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memory_bytes",
+            "cpu_millicores",
+            "pids",
+            "tmp_bytes",
+            "output_bytes",
+            "deadline_ms",
+            "overhead_bytes",
+            "overhead_disk_bytes",
+            "overhead_cpu_millicores",
+            "overhead_processes"
+          ],
+          "properties": {
+            "memory_bytes": {
+              "type": "integer",
+              "minimum": 33554432,
+              "maximum": 2147483648
+            },
+            "cpu_millicores": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 2000
+            },
+            "pids": {
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 64
+            },
+            "tmp_bytes": {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 67108864
+            },
+            "output_bytes": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 65536
+            },
+            "deadline_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30000
+            },
+            "overhead_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967296
+            },
+            "overhead_disk_bytes": {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 68719476736
+            },
+            "overhead_cpu_millicores": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4000
+            },
+            "overhead_processes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            }
+          }
+        },
+        "image_environment": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[A-Z_][A-Z0-9_]*=.*$"
+          }
+        },
+        "image_labels": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "propertyNames": {
+            "pattern": "^(?!splime[.]q12[.])[A-Za-z0-9_.-]{1,128}$"
+          }
+        },
+        "daemon_ulimits": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "Name",
+              "Soft",
+              "Hard"
+            ],
+            "properties": {
+              "Name": {
+                "enum": [
+                  "nproc",
+                  "core",
+                  "stack",
+                  "memlock"
+                ]
+              },
+              "Soft": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "Hard": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          }
+        },
+        "local_image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "image_id",
+            "daemon_id",
+            "generation",
+            "preparation_digest",
+            "rootfs_manifest_sha256",
+            "config_digest",
+            "preparation_generation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "local_image_id"
+            },
+            "image_id": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "daemon_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "generation": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}$"
+            },
+            "preparation_digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "rootfs_manifest_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "config_digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "preparation_generation": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,16}$"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "image": {
+                "pattern": "^sha256:"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "local_image"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "local_image"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "result_record_v2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "binding",
+        "seq",
+        "event",
+        "case_id",
+        "status",
+        "value"
+      ],
+      "properties": {
+        "protocol": {
+          "const": 2,
+          "type": "integer"
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempt_id",
+            "nonce",
+            "request_digest",
+            "manifest_digest",
+            "suite_digest",
+            "profile_digest",
+            "generation"
+          ],
+          "properties": {
+            "attempt_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}$"
+            },
+            "nonce": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}$"
+            },
+            "request_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "manifest_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "suite_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "profile_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "generation": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}$"
+            }
+          }
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33
+        },
+        "event": {
+          "enum": [
+            "case_started",
+            "case_result",
+            "batch_end"
+          ]
+        },
+        "case_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 36
+        },
+        "status": {
+          "enum": [
+            "started",
+            "ok",
+            "runtime_refused",
+            "complete"
+          ]
+        },
+        "value": {}
+      },
+      "$comment": "Envelope only; literal depth/bytes, exact binding, ordinal/case identity, idempotent saved digest, event/status and owner-fixed schema/oracle enforced by QualificationAttempts._record. Stream UTF8 NDJSON, output cap65536 bytes, <=33 records, <=256 Docker frames. No loader or path resolution."
+    }
+  }
+}

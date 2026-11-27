@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "id": "qwen05-q4-q8-native11-console89-v1",
+  "name": "Qwen 0.5B \u00b7 Q4 + Q8",
+  "source_review": "Review83",
+  "qualification": "ACCEPTED_COMPOSITE_COMPONENTS",
+  "members": [
+    {
+      "profile_id": "01a1a13c-1e7c-7b15-b722-7749b3c7a3d6",
+      "profile_revision": 1,
+      "technical_digest": "4781cc0ba82ada1927354b7cf2ce11275560a10bbcf3acfdf7c4ee21ed6a4284",
+      "tuple_digest": "97484d43273a57dcb170eeb6cf67e3242445768183c2084fae428a8edfa8cb7e",
+      "weights_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "runtime_digest": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+      "settings_digest": "1c496ee81fce21c7796811a0a37ac0194ac99dfc433cc6cf3a3fe9e999a450a7",
+      "name": "Qwen2.5 0.5B Instruct \u00b7 Q4_K_M"
+    },
+    {
+      "profile_id": "01a1a13c-1e7c-7459-baf3-fbaf01ad84f5",
+      "profile_revision": 2,
+      "technical_digest": "88d08b0719e21791496840da554e403d085d37e7c62691eb8712bf04e45f56f7",
+      "tuple_digest": "97af78f3c08a3db415e27377ce48e2acdae33ecc626229d2379e9c69369d0e91",
+      "weights_sha256": "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e",
+      "runtime_digest": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+      "settings_digest": "1c496ee81fce21c7796811a0a37ac0194ac99dfc433cc6cf3a3fe9e999a450a7",
+      "name": "Qwen2.5 0.5B Instruct \u00b7 Q8_0"
+    }
+  ],
+  "hardware": "cb2daf5eb1208bbe386e9eb05df4334aee02d0dd4f8ef94d1a2aae40263c33dd",
+  "resource_profile_digest": "455daa459410c057bf91f118fb0f36c852692a88bb0c9a5ccf5673fbb55db99b",
+  "implementation": {
+    "daemon/parallel_profiles11.py": "36dfa365f3bf62e9c57ced4f69324e22037dbb63b90987b2436255fc33633cd7",
+    "daemon/scoped_campaign11.py": "a8920e72c1a81c1194677b7592e1f1a0481df3da2af5bca56e512804abed77ce",
+    "daemon/qualification11.py": "7306c4ef6ffde85bfc7eeeeb4cde2809ab71cb80b57495be6463899e0c961e87",
+    "daemon/admission11.py": "06418c263ed7197f8c13937c9cf2d66b26426ffc40c49047ca49d5bf09354118",
+    "daemon/host_resources.py": "4089d8d98f3ad4263dba6809953cc9162cb2c3fd4fc31c752b385191b859701f",
+    "personal/parallel_profiles11.py": "b6dc2cd97f51d89aa0c145f0e12ab8947b9c55e438b13ff69c98a1c735e01119",
+    "personal/inference.py": "07ab8e2828fb1661e7955b3eddf0d35c9277bc9ecf6abedad5469f2f04510109",
+    "personal/inference_adapter.py": "4905d7ffd4e00824813f74d2f506cae1a4e8291b342d80f7ac91c882fbec56e4",
+    "personal/inference_ownership11.py": "8bb4e32983de7448ea62065dc6718d10be4f2e6fb43a12badc185128c74c0e56",
+    "personal/task_executor.py": "b11ed0376343d10318f68ae241fd439a39678bff054e7118fdd7d83e22d7def0",
+    "personal/domain.py": "6926d4b4d3a9819334f0b224cc93ebd71b0a02e7ed7ceb357687167cfc9b7e9f",
+    "personal/store.py": "371653055d800baeba8aa54f31b3ac0bd130663e61ef0baa2c857d4685313dc4",
+    "personal/local_service.py": "71fa273d00f328a8d006de95eb4e091f3d04eb7baf10a928521a1b8c11c3dae9",
+    "personal/dispatch.py": "a75c625ff4d3c43ca9d467e9e555593cf2d53ff13a84d25353b3b3912231d920",
+    "personal/dispatch_store.py": "4c505a92e638de22ccc4f9367b889141500d3d164c198efe7cef294b357f40fc",
+    "personal/task_tools.py": "93b03fffa6f9ba338cc046a5b5b92abfc3d1020b936ca867c9c74f299aaffda0",
+    "personal/dispatch_worker.py": "7545dab8e70769d4bd40813618e42b483512a169298b2c4ec3aeeb030f0a84fa",
+    "daemon/host_inference11.py": "e05a55513fe4dc65ed410b16c3d71e09647c72d05cd29c140dcd6b1e0ad5676e",
+    "daemon/resource_boundary.py": "74e518a323a10322fbb49b109264a9adaccd673eac0928fed48e72c61cfab8ed",
+    "daemon/resource_modes.py": "bb5cf9d8fbe38dab273cd39f321bf5cd2a07a4e08ea8abaa36a0cdff4386cc70",
+    "personal/shutdown86.py": "ac378220c04a641c3dcfef6792d0e9fe421e9973755e9db9090d1a9dac521607"
+  },
+  "limits": {
+    "resident_models": 2,
+    "requests_per_model": 1,
+    "computing_tasks": 3,
+    "trusted_tools": 1,
+    "max_output_tokens": 64
+  },
+  "control_reserve": {
+    "memory_bytes": 134217728,
+    "cpu_millicores": 100,
+    "processes": 2
+  },
+  "minimum_policy": {
+    "memory_cap_bytes": 3221225472,
+    "cpu_millicores": 3000,
+    "processes": 16
+  },
+  "provenance": {
+    "kind": "composite_external_acceptance",
+    "references": [
+      {
+        "path": "artifacts/personal-local/review-83-20261116/REVIEW.md",
+        "sha256": "b9b6a341aa1af69fc902d3b2b7e1e80e95e1d64237d9efe7ba195471bdd7932f"
+      },
+      {
+        "path": "artifacts/personal-local/review-83-20261116/ACCEPTANCE.json",
+        "sha256": "16c3148851029104c29d125a541f26e3bbc74dea51c7baf8cff80ce01d2e63ea"
+      },
+      {
+        "path": "artifacts/personal-local/11/20261115-completion83/review-independent/PAIR_COMPONENT_REUSE83.json",
+        "sha256": "324f67228c71630a0273cb3847e7b39696d34773819ac10145f531f84f040acf"
+      },
+      {
+        "path": "artifacts/personal-local/11/20261115-completion83/review-independent/COMPLETED_PAIR02_APPLICABILITY83.json",
+        "sha256": "5a16c945f1074ed9c33cd97e987e288409770c00e59c6ef737dc185390d460ae"
+      },
+      {
+        "path": "artifacts/personal-local/11/20261115-completion83/B/native-pair-01/FINAL.json",
+        "sha256": "2967ae9b2bbbec384d42a698a96f427d1caa7254540d6abf7b58ee30fab16c07"
+      },
+      {
+        "path": "artifacts/personal-local/11/20261115-completion83/B/native-pair-02/FINAL.json",
+        "sha256": "c1be451a74f468ca6bcd3eccb4d1c92bbfd80ed74e5b53da5ab8af39138c33aa"
+      }
+    ],
+    "pair01_overall": "FAIL_PRESERVED",
+    "pair02_overall": "FAIL_PRESERVED",
+    "fresh_whole_B08_run_PASS": false,
+    "positive_streaming_overlap_seconds": 0.0024646659949212335,
+    "compatibility": "Review83 accepts pair01 positive streaming and pair02 outputs/busy/tool/cancel/restart/scheduler components. Exact physical runtime/build/settings/hardware remain unchanged. Transaction composition and ordinary admission/dispatch integration are qualified separately in profile84 source/installed and one bounded ordinary E2E; fresh exact selftests required for changed adapter implementation digest. No speed or physical-cycle claim.",
+    "quality_effect": "none",
+    "native_guarantee": "admission_monitoring_not_OS_hard_enforcement"
+  },
+  "compatibility85": {
+    "predecessor_id": "qwen05-q4-q8-native11-solutions85-shutdown86-v1",
+    "evidence": "artifacts/personal-local/12/20261116-solutions85/software87/IMPACT87.json",
+    "scope": "Controller replacement/closing fence and instance ownership only; exact physical tuples/settings/demands/admission/accounting/policy unchanged",
+    "decision": "INTERNAL_SOFTWARE_COMPATIBILITY_REVIEW_REQUIRED_NO_NEW_ACTUAL"
+  },
+  "compatibility89": {
+    "predecessor_id": "qwen05-q4-q8-native11-solutions85-shutdown87-v1",
+    "evidence": "artifacts/personal-local/13/20261116-console89/IMPACT89.json",
+    "scope": "Additive archive metadata/CAS and read-only Console projections; no execution, resource, model, hardware, tuple, budget or launch guard changes",
+    "decision": "SCOPED_SOFTWARE_COMPATIBILITY_NO_FRESH_PHYSICAL_CLAIM",
+    "selection": "Prior facts and selection remain immutable; changed publication requires an explicit preview/selection, never automatic higher concurrency"
+  }
+}

@@ -154,33 +154,52 @@ EXPECTED_045_TELEMETRY_ADDITIVE_CONTRACT = {
     "legacy_optional": True,
 }
 
-EXPECTED_RUN_TRANSITIONS = {
-    "local": {
-        "queued": ("failed", "starting"),
-        "starting": ("failed", "preparing_environment", "running"),
-        "preparing_environment": ("failed", "running"),
-        "running": ("failed", "succeeded"),
-        "succeeded": (),
-        "failed": (),
-    },
-    "remote": {
-        "queued": ("assigned", "cancelled"),
-        "assigned": ("cancelled", "failed", "fetching_object", "preparing", "running", "stale", "succeeded"),
-        "fetching_object": ("cancelled", "failed", "preparing", "running", "stale"),
-        "preparing": ("cancelled", "failed", "running", "stale"),
-        "running": ("cancelled", "failed", "stale", "succeeded"),
-        "succeeded": (),
-        "failed": (),
-        "cancelled": (),
-        "stale": (),
-    },
-    "lease_expired": {
-        "assigned": ("failed", "queued"),
-        "fetching_object": ("failed", "queued"),
-        "preparing": ("failed", "queued"),
-        "running": ("failed", "queued"),
-    },
-}
+EXPECTED_RUN_TRANSITIONS = {'local': {'queued': ('cancel_unknown', 'cancelled', 'cancelling', 'failed', 'starting'),
+           'starting': ('cancel_unknown',
+                        'cancelled',
+                        'cancelling',
+                        'failed',
+                        'preparing_environment',
+                        'running'),
+           'preparing_environment': ('cancel_unknown',
+                                     'cancelled',
+                                     'cancelling',
+                                     'failed',
+                                     'running'),
+           'running': ('cancel_unknown', 'cancelled', 'cancelling', 'failed', 'succeeded'),
+           'succeeded': (),
+           'failed': (),
+           'cancelling': ('cancel_unknown', 'cancelled', 'failed', 'succeeded'),
+           'cancelled': (),
+           'cancel_unknown': ()},
+ 'remote': {'queued': ('assigned', 'cancel_unknown', 'cancelled'),
+            'assigned': ('cancelled',
+                         'cancelling',
+                         'failed',
+                         'fetching_object',
+                         'preparing',
+                         'running',
+                         'stale',
+                         'succeeded'),
+            'fetching_object': ('cancelled',
+                                'cancelling',
+                                'failed',
+                                'preparing',
+                                'running',
+                                'stale'),
+            'preparing': ('cancelled', 'cancelling', 'failed', 'running', 'stale'),
+            'running': ('cancelled', 'cancelling', 'failed', 'stale', 'succeeded'),
+            'succeeded': (),
+            'failed': (),
+            'cancelled': (),
+            'stale': (),
+            'cancelling': ('cancel_unknown', 'cancelled'),
+            'cancel_unknown': ('cancelled',)},
+ 'lease_expired': {'assigned': ('failed', 'queued'),
+                   'fetching_object': ('failed', 'queued'),
+                   'preparing': ('failed', 'queued'),
+                   'running': ('failed', 'queued'),
+                   'cancelling': ('cancel_unknown',)}}
 
 
 def test_run_lifecycle_transition_contract() -> None:
@@ -191,23 +210,12 @@ def test_run_lifecycle_transition_contract() -> None:
 
     assert actual == EXPECTED_RUN_TRANSITIONS
     assert LOCAL_RUN_STATUSES == {
-        "queued",
-        "starting",
-        "preparing_environment",
-        "running",
-        "succeeded",
-        "failed",
+        'queued','starting','preparing_environment','running','succeeded','failed',
+        'cancelling','cancelled','cancel_unknown',
     }
     assert REMOTE_RUN_STATUSES == {
-        "queued",
-        "assigned",
-        "fetching_object",
-        "preparing",
-        "running",
-        "succeeded",
-        "failed",
-        "cancelled",
-        "stale",
+        'queued','assigned','fetching_object','preparing','running','succeeded','failed','cancelled','stale',
+        'cancelling','cancel_unknown',
     }
     assert CANONICAL_RUN_STATUSES == LOCAL_RUN_STATUSES | REMOTE_RUN_STATUSES
 

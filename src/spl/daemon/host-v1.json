@@ -1,0 +1,2147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:splime:personal:host:v1",
+  "$defs": {
+    "demand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "resource_class",
+        "resident_bytes",
+        "scratch_bytes",
+        "loading_bytes",
+        "tool_bytes",
+        "vram_bytes",
+        "disk_bytes",
+        "cpu_millicores",
+        "processes",
+        "required_enforcement"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "resource_class": {
+          "enum": [
+            "tool",
+            "model_residency",
+            "request_scratch",
+            "loading",
+            "retained_storage"
+          ]
+        },
+        "resident_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "scratch_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "loading_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tool_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "vram_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "disk_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cpu_millicores": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256000
+        },
+        "processes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "required_enforcement": {
+          "enum": [
+            "admission_monitoring",
+            "hard_memory",
+            "hard_processes"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resource_class": {
+                "const": "retained_storage"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "resident_bytes": {
+                "const": 0
+              },
+              "scratch_bytes": {
+                "const": 0
+              },
+              "loading_bytes": {
+                "const": 0
+              },
+              "tool_bytes": {
+                "const": 0
+              },
+              "vram_bytes": {
+                "const": 0
+              },
+              "cpu_millicores": {
+                "const": 0
+              },
+              "processes": {
+                "const": 0
+              },
+              "disk_bytes": {
+                "minimum": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "cpu_millicores": {
+                "minimum": 1
+              },
+              "processes": {
+                "minimum": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memory_cap_bytes",
+        "cpu_millicores",
+        "processes",
+        "disk_reserve_bytes",
+        "os_reserve_bytes"
+      ],
+      "properties": {
+        "memory_cap_bytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 9007199254740991
+        },
+        "cpu_millicores": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 256100
+        },
+        "processes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "disk_reserve_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "os_reserve_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "model_cpu_threads": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "gpu_use": {
+          "enum": [
+            "off",
+            "auto",
+            "on"
+          ]
+        },
+        "gpu_layers": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 1000
+        },
+        "model_storage_quota_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "model_context_tokens": {
+          "type": "integer",
+          "minimum": 512,
+          "maximum": 32768
+        },
+        "model_slots": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "model_resident_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "gpu_device": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 63
+        }
+      }
+    },
+    "profile_tuple": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_sha256",
+        "bundle_sha256",
+        "runtime_digest",
+        "backend",
+        "runtime_build",
+        "quantization",
+        "tokenizer_digest",
+        "template_digest",
+        "projector_digest",
+        "modality",
+        "context_tokens",
+        "batch",
+        "parallelism",
+        "settings_digest",
+        "required_accelerator"
+      ],
+      "properties": {
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bundle_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "runtime_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "backend": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "runtime_build": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "quantization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tokenizer_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projector_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modality": {
+          "enum": [
+            "text",
+            "vision",
+            "audio",
+            "tool"
+          ]
+        },
+        "context_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "parallelism": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "settings_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "required_accelerator": {
+          "enum": [
+            "cpu",
+            "metal",
+            "cuda",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "estimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tuple_digest",
+        "hardware_id",
+        "demand",
+        "kind",
+        "confidence",
+        "sampled_at",
+        "method",
+        "evidence_refs"
+      ],
+      "properties": {
+        "tuple_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "hardware_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "demand": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "resource_class",
+            "resident_bytes",
+            "scratch_bytes",
+            "loading_bytes",
+            "tool_bytes",
+            "vram_bytes",
+            "disk_bytes",
+            "cpu_millicores",
+            "processes",
+            "required_enforcement"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "resource_class": {
+              "enum": [
+                "tool",
+                "model_residency",
+                "request_scratch",
+                "loading"
+              ]
+            },
+            "resident_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "scratch_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "loading_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "tool_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "vram_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "disk_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "cpu_millicores": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256000
+            },
+            "processes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "required_enforcement": {
+              "enum": [
+                "admission_monitoring",
+                "hard_memory",
+                "hard_processes"
+              ]
+            }
+          }
+        },
+        "kind": {
+          "enum": [
+            "estimated",
+            "measured",
+            "unknown"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "sampled_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "evidence_refs": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "assessment_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "profile",
+        "hardware_id",
+        "policy_revision",
+        "estimate"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "artifact_sha256",
+            "bundle_sha256",
+            "runtime_digest",
+            "backend",
+            "runtime_build",
+            "quantization",
+            "tokenizer_digest",
+            "template_digest",
+            "projector_digest",
+            "modality",
+            "context_tokens",
+            "batch",
+            "parallelism",
+            "settings_digest",
+            "required_accelerator"
+          ],
+          "properties": {
+            "artifact_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bundle_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "runtime_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "backend": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "runtime_build": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "quantization": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "tokenizer_digest": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "template_digest": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "projector_digest": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "modality": {
+              "enum": [
+                "text",
+                "vision",
+                "audio",
+                "tool"
+              ]
+            },
+            "context_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "batch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65536
+            },
+            "parallelism": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "settings_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "required_accelerator": {
+              "enum": [
+                "cpu",
+                "metal",
+                "cuda",
+                "unknown"
+              ]
+            }
+          }
+        },
+        "hardware_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tuple_digest",
+                "hardware_id",
+                "demand",
+                "kind",
+                "confidence",
+                "sampled_at",
+                "method",
+                "evidence_refs"
+              ],
+              "properties": {
+                "tuple_digest": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "hardware_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "demand": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schema_version",
+                    "resource_class",
+                    "resident_bytes",
+                    "scratch_bytes",
+                    "loading_bytes",
+                    "tool_bytes",
+                    "vram_bytes",
+                    "disk_bytes",
+                    "cpu_millicores",
+                    "processes",
+                    "required_enforcement"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "const": 1
+                    },
+                    "resource_class": {
+                      "enum": [
+                        "tool",
+                        "model_residency",
+                        "request_scratch",
+                        "loading"
+                      ]
+                    },
+                    "resident_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "scratch_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "loading_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "tool_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "vram_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "disk_bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "cpu_millicores": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 256000
+                    },
+                    "processes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 256
+                    },
+                    "required_enforcement": {
+                      "enum": [
+                        "admission_monitoring",
+                        "hard_memory",
+                        "hard_processes"
+                      ]
+                    }
+                  }
+                },
+                "kind": {
+                  "enum": [
+                    "estimated",
+                    "measured",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                },
+                "sampled_at": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "method": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "evidence_refs": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "policy_mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "expected_revision",
+        "limits"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memory_cap_bytes",
+            "cpu_millicores",
+            "processes",
+            "disk_reserve_bytes",
+            "os_reserve_bytes"
+          ],
+          "properties": {
+            "memory_cap_bytes": {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 9007199254740991
+            },
+            "cpu_millicores": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 256100
+            },
+            "processes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "disk_reserve_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "os_reserve_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "model_cpu_threads": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "gpu_use": {
+              "enum": [
+                "off",
+                "auto",
+                "on"
+              ]
+            },
+            "gpu_layers": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 1000
+            },
+            "model_storage_quota_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "model_context_tokens": {
+              "type": "integer",
+              "minimum": 512,
+              "maximum": 32768
+            },
+            "model_slots": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "model_resident_limit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "gpu_device": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 63
+            }
+          }
+        }
+      }
+    },
+    "lifecycle_mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "expected_revision",
+        "action"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "action": {
+          "enum": [
+            "pause",
+            "resume",
+            "stop",
+            "start"
+          ]
+        }
+      }
+    },
+    "policy_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "revision",
+        "limits",
+        "profile",
+        "last_operation_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "profile": {
+          "const": "native-small-trusted-v1"
+        },
+        "last_operation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "lifecycle_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "revision",
+        "execution_enabled",
+        "queue_paused",
+        "epoch",
+        "already_starting_running",
+        "preparing_actions",
+        "barrier",
+        "drain",
+        "last_operation_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "execution_enabled": {
+          "type": "boolean"
+        },
+        "queue_paused": {
+          "type": "boolean"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "already_starting_running": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "allocation_id",
+              "state"
+            ],
+            "properties": {
+              "allocation_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "state": {
+                "enum": [
+                  "starting",
+                  "active",
+                  "quarantined",
+                  "draining"
+                ]
+              }
+            }
+          }
+        },
+        "preparing_actions": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "allocation_id",
+              "state"
+            ],
+            "properties": {
+              "allocation_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "state": {
+                "enum": [
+                  "admitted",
+                  "preparing",
+                  "ready"
+                ]
+              }
+            }
+          }
+        },
+        "barrier": {
+          "enum": [
+            "unknown",
+            "acknowledged"
+          ]
+        },
+        "drain": {
+          "enum": [
+            "draining",
+            "stopped",
+            "enabled"
+          ]
+        },
+        "last_operation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "operation_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "kind",
+        "result"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "kind": {
+          "enum": [
+            "policy",
+            "lifecycle"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/policy_output"
+            },
+            {
+              "$ref": "#/$defs/lifecycle_output"
+            }
+          ]
+        }
+      }
+    },
+    "inventory_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "hardware_id",
+        "sampled_at",
+        "max_age_seconds",
+        "hardware",
+        "accelerator",
+        "readings",
+        "enforcement"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "hardware_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sampled_at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_age_seconds": {
+          "const": 5
+        },
+        "hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "os",
+            "arch",
+            "physical_memory_bytes",
+            "logical_cpus",
+            "unified_memory"
+          ],
+          "properties": {
+            "os": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "arch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "physical_memory_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "logical_cpus": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unified_memory": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "accelerator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "metal",
+            "cuda",
+            "unknown"
+          ],
+          "properties": {
+            "cpu": {
+              "enum": [
+                "supported",
+                "unsupported",
+                "unknown"
+              ]
+            },
+            "metal": {
+              "enum": [
+                "supported",
+                "unsupported",
+                "unknown"
+              ]
+            },
+            "cuda": {
+              "enum": [
+                "supported",
+                "unsupported",
+                "unknown"
+              ]
+            },
+            "unknown": {
+              "enum": [
+                "supported",
+                "unsupported",
+                "unknown"
+              ]
+            }
+          }
+        },
+        "readings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "physical_memory",
+            "available_memory",
+            "swap_used",
+            "memory_pressure",
+            "logical_cpus",
+            "disk_free",
+            "disk_total"
+          ],
+          "properties": {
+            "physical_memory": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "available_memory": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "swap_used": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "memory_pressure": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "logical_cpus": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "disk_free": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "disk_total": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "cpu_load_1m": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "host_process_count": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "observed_managed_disk": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit",
+                "source",
+                "kind",
+                "confidence"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "enforcement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "native",
+            "docker",
+            "metal"
+          ],
+          "properties": {
+            "native": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "memory",
+                "cpu_share",
+                "processes",
+                "disk_aggregate",
+                "per_file_bytes",
+                "cpu_time_seconds",
+                "security_sandbox"
+              ],
+              "properties": {
+                "memory": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "cpu_share": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "processes": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "disk_aggregate": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "per_file_bytes": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "cpu_time_seconds": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "security_sandbox": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            },
+            "docker": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "available",
+                "reason"
+              ],
+              "properties": {
+                "available": {
+                  "const": false
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            },
+            "metal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "available",
+                "reason"
+              ],
+              "properties": {
+                "available": {
+                  "const": false
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "assessment_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "method_revision",
+        "profile_digest",
+        "bundle_sha256",
+        "hardware_id",
+        "policy_revision",
+        "static_compatibility",
+        "configured_cap_fit",
+        "temporary_availability",
+        "reason_codes",
+        "next_step",
+        "sampled_at",
+        "age_seconds",
+        "units",
+        "estimate",
+        "estimate_is_not_hard_guarantee",
+        "authorizes_execution",
+        "files_change"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "method_revision": {
+          "const": "host-resource-preflight-v1"
+        },
+        "profile_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bundle_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "hardware_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "static_compatibility": {
+          "enum": [
+            "compatible",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "configured_cap_fit": {
+          "enum": [
+            "fits",
+            "exceeds_cap",
+            "unknown"
+          ]
+        },
+        "temporary_availability": {
+          "enum": [
+            "available",
+            "waiting",
+            "unknown"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "enum": [
+              "runtime_profile_not_qualified",
+              "accelerator_unsupported",
+              "accelerator_unknown",
+              "hardware_snapshot_changed",
+              "estimate_evidence_missing",
+              "estimate_scope_mismatch",
+              "estimate_time_invalid",
+              "enforcement_unavailable",
+              "unified_vram_must_not_duplicate_ram",
+              "disk_capacity_unknown",
+              "telemetry_stale",
+              "telemetry_unknown",
+              "configured_memory_cap",
+              "external_memory_headroom",
+              "disk_reserve",
+              "configured_cpu_millicores",
+              "configured_processes",
+              "execution_disabled",
+              "queue_paused",
+              "accelerator_unavailable",
+              "admitted_capacity"
+            ]
+          }
+        },
+        "next_step": {
+          "enum": [
+            "refresh_inventory",
+            "supply_exact_estimate_evidence",
+            "select_supported_profile",
+            "wait_or_edit_limits",
+            "qualify_runtime_in_stage07",
+            "revalidate_at_actual_admission"
+          ]
+        },
+        "sampled_at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "age_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "units": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memory",
+            "disk",
+            "cpu",
+            "processes"
+          ],
+          "properties": {
+            "memory": {
+              "const": "bytes"
+            },
+            "disk": {
+              "const": "bytes"
+            },
+            "cpu": {
+              "const": "millicores"
+            },
+            "processes": {
+              "const": "count"
+            }
+          }
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/estimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "estimate_is_not_hard_guarantee": {
+          "const": true
+        },
+        "authorizes_execution": {
+          "const": false
+        },
+        "files_change": {
+          "const": "context_changes_assessment_not_bundle; quantization_may_require_other_bundle"
+        }
+      }
+    },
+    "resources_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "policy",
+        "inventory",
+        "age_seconds",
+        "sample_state",
+        "usage",
+        "over_limit",
+        "lifecycle",
+        "waiting",
+        "enforcement_grade",
+        "physical_lease_is_not_effect_hold"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "policy": {
+          "$ref": "#/$defs/policy_output"
+        },
+        "inventory": {
+          "$ref": "#/$defs/inventory_output"
+        },
+        "age_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sample_state": {
+          "enum": [
+            "fresh",
+            "stale",
+            "unknown"
+          ]
+        },
+        "usage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reserved_memory_bytes",
+            "observed_owned_bytes",
+            "observed_owned_lower_bound_bytes",
+            "committed_memory_bytes",
+            "cpu_millicores",
+            "processes",
+            "disk_bytes",
+            "unknown_observation_allocations"
+          ],
+          "properties": {
+            "reserved_memory_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "observed_owned_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "observed_owned_lower_bound_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "committed_memory_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "cpu_millicores": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "processes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "disk_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "unknown_observation_allocations": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "over_limit": {
+          "type": "boolean"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle_output"
+        },
+        "waiting": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "allocation_id",
+              "reason",
+              "wait_deadline"
+            ],
+            "properties": {
+              "allocation_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "wait_deadline": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        "enforcement_grade": {
+          "const": "admission_monitoring"
+        },
+        "physical_lease_is_not_effect_hold": {
+          "const": true
+        },
+        "last_admission_refusal": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "admission11": {
+          "type": "object",
+          "required": [
+            "profile",
+            "allocations",
+            "pending_policy_drain",
+            "guarantee"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "type": "object"
+            },
+            "allocations": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object"
+              }
+            },
+            "pending_policy_drain": {
+              "type": "boolean"
+            },
+            "guarantee": {
+              "const": "native_admission_monitoring_no_os_hard_caps"
+            }
+          }
+        }
+      }
+    },
+    "managed_error_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "schema_version",
+        "code",
+        "error",
+        "retryable",
+        "acceptance",
+        "automatic_replay_allowed"
+      ],
+      "properties": {
+        "schema": {
+          "const": "spl.managed-host-error"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "retryable": {
+          "const": false
+        },
+        "acceptance": {
+          "enum": [
+            "refused_before_acceptance",
+            "unknown"
+          ]
+        },
+        "automatic_replay_allowed": {
+          "const": false
+        }
+      }
+    }
+  }
+}

@@ -295,6 +295,7 @@ def server_release_identity(contract: dict[str, Any]) -> dict[str, Any]:
         "contracts": {
             "console_server": contract["contracts"]["console_server"],
             "daemon_server_capabilities": contract["contracts"]["daemon_server_capabilities"],
+            **_fleet_contract_declarations(contract["contracts"]),
         },
     }
 
@@ -438,7 +439,7 @@ def _render_text_versions(
             ),
         ],
         workspace_root / "spl-frontend" / "index.html": [
-            (r"splime-\d+\.\d+\.\d+", release_id),
+            (r'(const releaseId = ")[^"]+(")', rf"\g<1>{release_id}\g<2>"),
         ],
     }
     rendered_outputs: dict[Path, str] = {}
@@ -474,6 +475,11 @@ def _render_text_versions(
     return rendered_outputs
 
 
+def _fleet_contract_declarations(contracts: dict[str, Any]) -> dict[str, Any]:
+    """Keep the existing additive Fleet declarations when rolling a release."""
+    return {key: contracts[key] for key in ("device_fleet", "device_fleet_offline") if key in contracts}
+
+
 def _component_contracts(
     name: str,
     contracts: dict[str, Any],
@@ -488,6 +494,7 @@ def _component_contracts(
             "console_server": contracts["console_server"],
             "daemon_server_capabilities": contracts["daemon_server_capabilities"],
             "deployment_receipt": contracts["deployment_receipt"],
+            **_fleet_contract_declarations(contracts),
         }
     if name == "daemon":
         return {

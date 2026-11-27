@@ -554,6 +554,10 @@ class ServerClientProtocol(Protocol):
         """Download and verify one claim-fenced runtime input."""
         ...
 
+    def cancel_remote_run(self, run_id: str) -> dict[str, Any]:
+        """Request cancellation without claiming process END."""
+        ...
+
     def get_remote_run(self, run_id: str) -> dict[str, Any]:
         """Return a remote run."""
         ...

@@ -35,7 +35,12 @@ class _Dispatcher:
         for p, f in self._handlers:
             if p(x):
                 return f(x, *args, **kwargs)
-        raise ValueError(x)
+        name = args[0] if args else kwargs.get("name", "<unnamed>")
+        raise TypeError(
+            f"cannot publish global {name!r} of type {type(x).__module__}.{type(x).__qualname__}. "
+            "Pass the value as a function parameter, use JSON-compatible values, "
+            "or move source-backed helpers into an importable module."
+        )
 
 
 def mk_dispatcher() -> Dispatcher:

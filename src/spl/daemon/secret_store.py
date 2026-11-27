@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from spl.core import json_contract as m_json_contract
+from spl.personal.deployment15 import core_guarded15
 
 SECRET_BACKEND_ENV = "SPL_DAEMON_SECRET_BACKEND"
 KEYRING_SERVICE = "io.splime.daemon"
@@ -56,12 +57,14 @@ class KeyringSecretBackend:
         except self._errors.KeyringError as exc:
             raise SecretStoreError(str(exc)) from exc
 
+    @core_guarded15(lambda backend: Path(backend._prefix))
     def set(self, key: str, value: str) -> None:
         try:
             self._keyring.set_password(KEYRING_SERVICE, self._account(key), value)
         except self._errors.KeyringError as exc:
             raise SecretStoreError(str(exc)) from exc
 
+    @core_guarded15(lambda backend: Path(backend._prefix))
     def delete(self, key: str) -> None:
         try:
             self._keyring.delete_password(KEYRING_SERVICE, self._account(key))
@@ -106,11 +109,13 @@ class FileSecretBackend:
     def get(self, key: str) -> str | None:
         return self._read().get(key)
 
+    @core_guarded15(lambda backend: backend.path.parent)
     def set(self, key: str, value: str) -> None:
         values = self._read()
         values[key] = value
         self._write(values)
 
+    @core_guarded15(lambda backend: backend.path.parent)
     def delete(self, key: str) -> None:
         values = self._read()
         if key not in values:
@@ -146,6 +151,7 @@ class SecretStore:
         except SecretStoreError:
             return [self._fallback]
 
+    @core_guarded15(lambda store: store.home)
     def put(self, key: str, value: str) -> str:
         errors: list[str] = []
         for backend in self._write_backends:
@@ -166,6 +172,7 @@ class SecretStore:
             raise SecretStoreError(f"daemon secret is not found: {ref}")
         return value
 
+    @core_guarded15(lambda store: store.home)
     def delete(self, ref: str | None) -> None:
         if not ref:
             return

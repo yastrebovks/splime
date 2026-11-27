@@ -359,7 +359,7 @@ def test_docker_backend_writes_legacy_worker_runtime_marker(tmp_path: Path) -> N
     }
     store = RegistryStore(tmp_path / "store")
     try:
-        assert store.runs._worker_runtime_marker({"run_dir": str(ctx.run_dir)}) == marker
+        assert store.runs._worker_runtime_marker({"id": "test-run", "run_dir": str(ctx.run_dir)}) == marker
     finally:
         store.close()
 

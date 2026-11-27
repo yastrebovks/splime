@@ -228,3 +228,10 @@ def test_missing_uv_falls_back_to_pip_strategy(
     assert "$ " + sys.executable + " -m venv" in log_text
     assert "pip install --disable-pip-version-check" in log_text
     assert store.get_environment_build(spec["spec_hash"])["builder"] == "pip"
+
+
+def test_missing_environment_names_the_exact_registration_step(store):
+    with pytest.raises(KeyError,match=r"client.register_env\('default', python=sys.executable\)"):
+        store.get_env('default')
+    store.register_env('default',python=sys.executable)
+    assert store.get_env('default')['python']==str(Path(sys.executable).absolute())

@@ -1,0 +1,49 @@
+.empty-state {
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  padding: 28px;
+  color: var(--soft);
+  text-align: center;
+}
+
+.empty-action {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.empty-action .button-row {
+  justify-content: center;
+}
+
+.skeleton-list {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.skeleton-list span {
+  min-height: 58px;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(94, 234, 212, 0.12), rgba(255, 255, 255, 0.04));
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.25s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.dense-list {
+  gap: 4px;
+}
+
+.dense-list .activity-item {
+  padding: 8px 10px;
+}

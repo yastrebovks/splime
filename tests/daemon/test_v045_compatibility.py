@@ -297,7 +297,7 @@ def test_v045_state_survives_bootstrap_reopen_backup_and_restore(
         assert set(row[0] for row in store._conn.execute("SELECT id FROM schema_migrations")).issuperset(
             CURRENT_MIGRATIONS
         )
-        assert store._conn.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert store._conn.execute("PRAGMA user_version").fetchone()[0] == 6
         assert store._conn.execute("SELECT COUNT(*) FROM library_adapters").fetchone()[0] == 0
         assert store._conn.execute("SELECT COUNT(*) FROM library_adapter_versions").fetchone()[0] == 0
 

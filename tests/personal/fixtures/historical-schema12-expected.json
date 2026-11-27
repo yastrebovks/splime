@@ -1,0 +1,360 @@
+{
+  "ids": [
+    "01a20802-8f62-7e43-9482-4d2ed3eb0c42",
+    "01a20802-8f62-7ca1-afa6-aa30fc523054",
+    "01a20802-8f62-796b-8069-1360908ee032"
+  ],
+  "request": {
+    "operation_id": "01a20802-8fd8-79e5-b8c2-026af7ca1416",
+    "id": "01a20802-8fd8-7fef-aaaf-742b731c89b1",
+    "expected_revision": 0,
+    "manifest": {
+      "title": "Historical dev38 fixture",
+      "applicability": "Synthetic metadata only; no execution.",
+      "core_refs": [
+        {
+          "version_id": "ac5461f2697d449487c877505aa90f11",
+          "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+          "environment_digest": "2ff780d64bc842234ccd1f49937aec98d4060b3bfc614e716b0aac3e56e89923"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "dependencies": [],
+      "resource_policy": {
+        "max_tokens": 512,
+        "max_active_ms": 30000,
+        "max_actions": 2
+      },
+      "effect_policy": "none",
+      "model_constraints": [],
+      "prompt_constraints": [],
+      "validator_refs": [],
+      "artifact_refs": [],
+      "evidence_refs": []
+    }
+  },
+  "first": {
+    "manifest": {
+      "schema_version": 1,
+      "kind": "data_only_solution_draft",
+      "installation_id": "01a20802-8f62-7e43-9482-4d2ed3eb0c42",
+      "project_id": "01a20802-8f62-7ca1-afa6-aa30fc523054",
+      "owner_id": "01a20802-8f62-796b-8069-1360908ee032",
+      "solution": {
+        "id": "01a20802-8fd8-7fef-aaaf-742b731c89b1",
+        "revision": 1,
+        "object_version_ids": [
+          "ac5461f2697d449487c877505aa90f11"
+        ],
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "output_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "dependency_digests": [],
+        "effect_class": "none",
+        "state": "draft",
+        "visibility": "private",
+        "test_evidence_refs": [],
+        "approval_digest": null,
+        "digest": "f18e155d5d49a0af8b1f2e1202ad77be459e3f74a0f953e0b3f516469e000f00"
+      },
+      "manifest": {
+        "applicability": "Synthetic metadata only; no execution.",
+        "artifact_refs": [],
+        "core_refs": [
+          {
+            "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+            "environment_digest": "2ff780d64bc842234ccd1f49937aec98d4060b3bfc614e716b0aac3e56e89923",
+            "version_id": "ac5461f2697d449487c877505aa90f11"
+          }
+        ],
+        "dependencies": [],
+        "effect_policy": "none",
+        "evidence_refs": [],
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "model_constraints": [],
+        "output_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "prompt_constraints": [],
+        "resource_policy": {
+          "max_actions": 2,
+          "max_active_ms": 30000,
+          "max_tokens": 512
+        },
+        "title": "Historical dev38 fixture",
+        "validator_refs": []
+      },
+      "core_metadata": [
+        {
+          "version_id": "ac5461f2697d449487c877505aa90f11",
+          "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+          "kind": "function",
+          "environment": {
+            "ref": "synthetic",
+            "dependency_manifest_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "readiness": "not_checked_no_interpreter_probe"
+          },
+          "pin": {
+            "version_id": "ac5461f2697d449487c877505aa90f11",
+            "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+            "environment_digest": "2ff780d64bc842234ccd1f49937aec98d4060b3bfc614e716b0aac3e56e89923"
+          }
+        }
+      ],
+      "digest": "f7a731c52a6bd5a83ed1ca15b34f511b700106079a7745d26403c77280aac250"
+    },
+    "state": "draft",
+    "visibility": "private",
+    "archived": false,
+    "capabilities": {
+      "run": false,
+      "test": false,
+      "approve": false,
+      "promote": false,
+      "generate": false,
+      "sandbox": false,
+      "mcp_export": false
+    },
+    "qualification": "structure_and_exact_metadata_refs_only_not_runnable_tested_or_approved",
+    "reason": "execution_and_verification_unavailable_until_qualification"
+  },
+  "second": {
+    "manifest": {
+      "schema_version": 1,
+      "kind": "data_only_solution_draft",
+      "installation_id": "01a20802-8f62-7e43-9482-4d2ed3eb0c42",
+      "project_id": "01a20802-8f62-7ca1-afa6-aa30fc523054",
+      "owner_id": "01a20802-8f62-796b-8069-1360908ee032",
+      "solution": {
+        "id": "01a20802-8fd8-7fef-aaaf-742b731c89b1",
+        "revision": 2,
+        "object_version_ids": [
+          "ac5461f2697d449487c877505aa90f11"
+        ],
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "output_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "dependency_digests": [],
+        "effect_class": "none",
+        "state": "draft",
+        "visibility": "private",
+        "test_evidence_refs": [],
+        "approval_digest": null,
+        "digest": "00a528cd6acf6a4c422684c1e9bdd8443e57216042575a63ad6f9527ecd540b4"
+      },
+      "manifest": {
+        "applicability": "Synthetic metadata only; no execution.",
+        "artifact_refs": [],
+        "core_refs": [
+          {
+            "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+            "environment_digest": "2ff780d64bc842234ccd1f49937aec98d4060b3bfc614e716b0aac3e56e89923",
+            "version_id": "ac5461f2697d449487c877505aa90f11"
+          }
+        ],
+        "dependencies": [],
+        "effect_policy": "none",
+        "evidence_refs": [],
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "model_constraints": [],
+        "output_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "prompt_constraints": [],
+        "resource_policy": {
+          "max_actions": 2,
+          "max_active_ms": 30000,
+          "max_tokens": 512
+        },
+        "title": "Historical dev38 revision 2",
+        "validator_refs": []
+      },
+      "core_metadata": [
+        {
+          "version_id": "ac5461f2697d449487c877505aa90f11",
+          "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+          "kind": "function",
+          "environment": {
+            "ref": "synthetic",
+            "dependency_manifest_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "readiness": "not_checked_no_interpreter_probe"
+          },
+          "pin": {
+            "version_id": "ac5461f2697d449487c877505aa90f11",
+            "content_hash": "79a6a70487e035570750503bbf983dc9db0978e4da3c037d719a29319f7fb5ff",
+            "environment_digest": "2ff780d64bc842234ccd1f49937aec98d4060b3bfc614e716b0aac3e56e89923"
+          }
+        }
+      ],
+      "digest": "2b25d4f1f5f62b1ea0ff1ccf8eb5c05848e8dd26d62ed9446bb5406505261af8"
+    },
+    "state": "draft",
+    "visibility": "private",
+    "archived": false,
+    "capabilities": {
+      "run": false,
+      "test": false,
+      "approve": false,
+      "promote": false,
+      "generate": false,
+      "sandbox": false,
+      "mcp_export": false
+    },
+    "qualification": "structure_and_exact_metadata_refs_only_not_runnable_tested_or_approved",
+    "reason": "execution_and_verification_unavailable_until_qualification"
+  },
+  "task": {
+    "id": "01a20802-8fe1-796e-ba86-e5ab35db4a8a",
+    "installation_id": "01a20802-8f62-7e43-9482-4d2ed3eb0c42",
+    "project_id": "01a20802-8f62-7ca1-afa6-aa30fc523054",
+    "owner_id": "01a20802-8f62-796b-8069-1360908ee032",
+    "revision": 2,
+    "original_request": "Historical dev38 synthetic request",
+    "criteria": [],
+    "inputs": [],
+    "context": {
+      "model_pin": null,
+      "object_version_ids": [
+        "ac5461f2697d449487c877505aa90f11"
+      ],
+      "revision": 1,
+      "route": "deterministic_core",
+      "solution_ref": null,
+      "tool_digests": [],
+      "validator_digests": []
+    },
+    "state": "queued",
+    "phase": "admission",
+    "reason": "accepted",
+    "budget": {
+      "active_ms": 0,
+      "charged_tokens": 0,
+      "max_actions": 12,
+      "max_active_ms": 600000,
+      "max_tokens": 8192,
+      "reserved_actions": 1,
+      "used_actions": 0,
+      "wall_deadline": "2026-11-24T10:45:15.361278Z"
+    },
+    "grant_refs": [
+      "01a20802-8fe1-718d-8b04-03d379ada684"
+    ],
+    "attempt_refs": [],
+    "effect_hold_refs": [],
+    "event_seq": 2,
+    "accepted_snapshot": {
+      "authorization_template_ref": null,
+      "budget_limits": {
+        "max_actions": 12,
+        "max_active_ms": 600000,
+        "max_tokens": 8192,
+        "wall_seconds": 86400
+      },
+      "context": {
+        "model_pin": null,
+        "object_version_ids": [
+          "ac5461f2697d449487c877505aa90f11"
+        ],
+        "revision": 1,
+        "route": "deterministic_core",
+        "solution_ref": null,
+        "tool_digests": [],
+        "validator_digests": []
+      },
+      "draft_id": "01a20802-8fdd-7796-8a4e-b0df52bffcb0",
+      "draft_revision": 1,
+      "payload": {
+        "input_refs": [],
+        "kind": "freeform",
+        "text": "Historical dev38 synthetic request"
+      },
+      "scope": {
+        "effects": "read_selected_write_task",
+        "input_refs": [],
+        "output_policy": "new_task_owned",
+        "tool_digests": []
+      },
+      "summary_digest": "f86df432cf3659cc96449cc88f08ee35b23cf8db151f552409e87d1179468a84"
+    },
+    "created_at": "2026-11-23T10:45:15.361418Z"
+  },
+  "acceptance": {
+    "draft_id": "01a20802-8fdd-7796-8a4e-b0df52bffcb0",
+    "draft_revision": 1,
+    "payload": {
+      "kind": "freeform",
+      "text": "Historical dev38 synthetic request",
+      "input_refs": []
+    },
+    "context": {
+      "revision": 1,
+      "route": "deterministic_core",
+      "object_version_ids": [
+        "ac5461f2697d449487c877505aa90f11"
+      ],
+      "solution_ref": null,
+      "model_pin": null,
+      "tool_digests": [],
+      "validator_digests": []
+    },
+    "budget_limits": {
+      "max_actions": 12,
+      "max_tokens": 8192,
+      "max_active_ms": 600000,
+      "wall_seconds": 86400
+    },
+    "scope": {
+      "input_refs": [],
+      "tool_digests": [],
+      "effects": "read_selected_write_task",
+      "output_policy": "new_task_owned"
+    },
+    "authorization_template_ref": null,
+    "summary_digest": "f86df432cf3659cc96449cc88f08ee35b23cf8db151f552409e87d1179468a84"
+  }
+}

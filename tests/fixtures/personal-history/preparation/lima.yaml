@@ -1,0 +1,42 @@
+# Future private instance only; no create/start performed.
+minimumLimaVersion: 2.0.3
+vmType: vz
+arch: aarch64
+os: Linux
+base: []
+images:
+- location: /Users/kirill/Projects/SPL_v2/artifacts/personal-local/12/20261114-prepare72/environment72/artifacts/ubuntu-24.04-server-cloudimg-arm64.img
+  arch: aarch64
+  digest: sha256:2eaec7286c49fdea713dddabcf5012cafa7097a658e916acb48f4bc5fdc8e419
+cpus: 2
+memory: 2GiB
+disk: 8GiB
+mounts: []
+mountInotify: false
+plain: true
+containerd:
+  system: false
+  user: false
+provision: []
+probes: []
+rosetta:
+  enabled: false
+  binfmt: false
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  overVsock: true
+propagateProxyEnv: false
+hostResolver:
+  enabled: false
+networks: []
+portForwards:
+- guestIP: 0.0.0.0
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+user:
+  name: splime72
+  uid: 1000
+  home: /home/splime72

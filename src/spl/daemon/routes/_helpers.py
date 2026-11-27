@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from spl.personal.errors import PersonalError
+from spl.daemon.host_managed import managed_error
+
 import asyncio
 import secrets
 from contextvars import ContextVar
@@ -79,6 +82,10 @@ class RouteContext:
     async def run_blocking(self, func: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
         return await asyncio.to_thread(func, *args, **kwargs)
 
+    def host_error(self, error: PersonalError) -> Any:
+        document, status = managed_error(error)
+        return self.json_response(document, HTTPStatus(status))
+
     def route_errors(
         self,
         handler: RouteHandler,
@@ -87,6 +94,8 @@ class RouteContext:
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
             try:
                 return await handler(*args, **kwargs)
+            except PersonalError as exc:
+                return self.host_error(exc)
             except HandleRequiresServerConnectionError as exc:
                 return self.json_response(
                     {

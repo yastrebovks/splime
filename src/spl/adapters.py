@@ -256,13 +256,25 @@ def _dataframe_json_split_save(path: str, value: Any) -> None:
     Path(path).write_text(cast(str, text), encoding="utf-8", newline="")
 
 
+
+def _legacy_dataframe_strings(frame):
+    # v1 file transports predate pandas 3's implicit str dtype. Normalize only
+    # inferred string columns to the established object representation; retain
+    # numeric, boolean and date columns. Do not change global pandas options.
+    import pandas as pd
+    for name in frame.columns:
+        if isinstance(frame[name].dtype, pd.StringDtype):
+            frame[name] = frame[name].astype(object)
+    return frame
+
+
 def _dataframe_json_split_load(path: str) -> Any:
     import pandas as pd  # type: ignore[import-untyped]  # Optional runtime dependency.
 
     document = _stdlib_json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(document, dict) or set(document) != {"columns", "index", "data"}:
         raise ValueError("DataFrame JSON-split artifact has an invalid closed shape")
-    return pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"])
+    return _legacy_dataframe_strings(pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"]))
 
 
 def _dataframe_csv_semicolon_save(path: str, value: Any) -> None:
@@ -272,7 +284,7 @@ def _dataframe_csv_semicolon_save(path: str, value: Any) -> None:
 def _dataframe_csv_semicolon_load(path: str) -> Any:
     import pandas as pd
 
-    return pd.read_csv(path, sep=";", encoding="utf-8")
+    return _legacy_dataframe_strings(pd.read_csv(path, sep=";", encoding="utf-8"))
 
 
 def _dataframe_xlsx_save(path: str, value: Any) -> None:
@@ -282,7 +294,7 @@ def _dataframe_xlsx_save(path: str, value: Any) -> None:
 def _dataframe_xlsx_load(path: str) -> Any:
     import pandas as pd
 
-    return pd.read_excel(path, engine="openpyxl", sheet_name="data")
+    return _legacy_dataframe_strings(pd.read_excel(path, engine="openpyxl", sheet_name="data"))
 
 
 def _png_pillow_save(path: str, value: Any) -> None:

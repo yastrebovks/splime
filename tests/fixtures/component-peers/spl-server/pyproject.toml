@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools==82.0.1", "wheel==0.47.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spl-server"
+version = "0.6.0"
+description = "Central SPL daemon server and control-plane API."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">= 3.13"
+authors = [
+  {name = "Yastrebov Kirill", email = "yastrebovks@gmail.com"}]
+dependencies = [
+  "cryptography==50.0.0",
+  "hypercorn==0.18.0",
+  "httpx==0.28.1",
+  "packaging==26.2",
+  "pyyaml==6.0.3",
+  "quart==0.20.0",
+  "splime==0.6.0",
+]
+
+[project.optional-dependencies]
+ai-preview = [
+  "openai==2.52.0"]
+
+test = [
+  "numpy==2.1.3",
+  "pytest==9.1.1",
+  "pytest-asyncio==1.4.0"]
+
+build = [
+  "build==1.5.0"]
+
+[project.scripts]
+spl-server = "daemon_server.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["daemon_server*"]
+
+[tool.setuptools.package-data]
+daemon_server = ["release-identity.json"]
+
+[tool.pytest.ini_options]
+addopts = "-raq --strict-markers"
+markers = ["no_test_admin: run without the tests-only privileged credential fixture"]
+pythonpath = ["src"]
+python_files = ["test_*.py", "tests.py"]
+testpaths = ["tests"]

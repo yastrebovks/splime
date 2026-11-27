@@ -1,0 +1,43 @@
+{
+  "source": "https://api.github.com/repos/ggml-org/llama.cpp/releases/457965520",
+  "release": "b12722",
+  "commit": "e6443bd7eb970d940b0669cd9ea0d82d91d620a1",
+  "assets": [
+    {
+      "name": "cudart-llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "size": 594376843,
+      "digest": "sha256:0735c0748e48494694dc183a5009199eb949723e7a14968578c49f8415185c18",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/cudart-llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz"
+    },
+    {
+      "name": "cudart-llama-b12722-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+      "size": 559873324,
+      "digest": "sha256:4c6b8772e1cae152f67ccf4013b6ca6375fd10821bcf92569812aca13d0e8423",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/cudart-llama-b12722-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+    },
+    {
+      "name": "cudart-llama-b12722-bin-ubuntu-cuda-13.5-x64.tar.gz",
+      "size": 444078956,
+      "digest": "sha256:f23133fe0739124ea5add75b520001870d2cec514d3061004ef519741d8ce8b0",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/cudart-llama-b12722-bin-ubuntu-cuda-13.5-x64.tar.gz"
+    },
+    {
+      "name": "llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "size": 220557912,
+      "digest": "sha256:98bd142911d8efa1da39819e74bc9443d99c8e0d7125fde435b75e26c253fee3",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz"
+    },
+    {
+      "name": "llama-b12722-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+      "size": 219833587,
+      "digest": "sha256:5da054ee72a3bee48d3c7f8cb15f7756d8c6ba76508bec2b73fa3d9db960ab02",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+    },
+    {
+      "name": "llama-b12722-bin-ubuntu-cuda-13.5-x64.tar.gz",
+      "size": 224910033,
+      "digest": "sha256:bed377f46228a28637c51c57049acfcc69980660e6b610013eaf4ebdc3377710",
+      "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-ubuntu-cuda-13.5-x64.tar.gz"
+    }
+  ]
+}

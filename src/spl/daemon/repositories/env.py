@@ -68,7 +68,10 @@ class EnvRepository(RepositoryBase):
                 (name,),
             ).fetchone()
         if row is None:
-            raise KeyError(f"environment is not registered: {name}")
+            raise KeyError(
+                f"environment is not registered: {name}. "
+                f"Run client.register_env({name!r}, python=sys.executable) after import sys, then publish again."
+            )
         return dict(row)
 
     def get_environment_build(self, spec_hash: str) -> dict[str, Any] | None:
@@ -164,9 +167,9 @@ class EnvRepository(RepositoryBase):
                     base_image,
                 ),
             )
-        record = self.get_environment_build(spec_hash)
-        if record is None:
-            raise KeyError(f"environment build is not found: {spec_hash}")
+            record = self.get_environment_build(spec_hash)
+            if record is None:
+                raise KeyError(f"environment build is not found: {spec_hash}")
         return record
 
     def update_environment_build(
@@ -177,6 +180,7 @@ class EnvRepository(RepositoryBase):
         started_at: str | None = None,
         finished_at: str | None = None,
         error: str | None = None,
+        expected_creating_updated_at: str | None = None,
     ) -> dict[str, Any]:
         """Update the lifecycle status for an environment build."""
 
@@ -195,6 +199,7 @@ class EnvRepository(RepositoryBase):
                     finished_at = ?,
                     error = ?
                 WHERE spec_hash = ?
+                  AND (? IS NULL OR (status = 'creating' AND updated_at = ?))
                 """,
                 (
                     status,
@@ -204,9 +209,13 @@ class EnvRepository(RepositoryBase):
                     finished_at,
                     error,
                     spec_hash,
+                    expected_creating_updated_at,
+                    expected_creating_updated_at,
                 ),
             )
         if cursor.rowcount == 0:
+            if expected_creating_updated_at is not None:
+                raise RuntimeError('environment_build_changed_before_no_start_settlement')
             raise KeyError(f"environment build is not found: {spec_hash}")
         record = self.get_environment_build(spec_hash)
         if record is None:
@@ -283,6 +292,14 @@ class EnvRepository(RepositoryBase):
 
     def _cached_python_version(self, python: str) -> str:
         path = str(Path(python).expanduser().absolute())
+        if getattr(self.storage, "managed_no_interpreter_probes", False):
+            import platform
+
+            return (
+                "Python " + platform.python_version()
+                if Path(path).resolve() == Path(sys.executable).resolve()
+                else "unknown"
+            )
         if path in self._python_version_cache:
             return cast(str, self._python_version_cache[path])
         try:

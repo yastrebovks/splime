@@ -1,0 +1,133 @@
+{
+  "ids": [
+    "01a20584-7ef9-7a9d-816e-a1a0b94c5c4c",
+    "01a20584-7ef9-738b-aab4-3a79e2399d15",
+    "01a20584-7ef9-735f-b3bf-5b4d8ea56220"
+  ],
+  "schedule": {
+    "authorization_template_ref": {
+      "id": "01a20584-7efe-7f70-a971-9d2a7bb06b5f",
+      "revision": 1
+    },
+    "calendar": {
+      "dst_fold": "first_once",
+      "dst_missing": "skip",
+      "end": {
+        "kind": "never"
+      },
+      "kind": "daily",
+      "lateness_seconds": 300,
+      "local_time": "10:00",
+      "start_date": "2026-11-01",
+      "timezone": "Europe/Athens"
+    },
+    "context": {
+      "model_pin": null,
+      "object_version_ids": [
+        "11111111111111111111111111111111"
+      ],
+      "revision": 1,
+      "route": "deterministic_core",
+      "solution_ref": null,
+      "tool_digests": [],
+      "validator_digests": []
+    },
+    "fence_epoch": 0,
+    "id": "01a20584-7efe-7a8a-b804-a9950d9599bf",
+    "last_nominal_utc": null,
+    "paused": false,
+    "payload": {
+      "input_refs": [],
+      "kind": "freeform",
+      "text": "Синтетический запрос\nбез нормализации ё"
+    },
+    "processed_nominal_count": 0,
+    "revision": 1
+  },
+  "occurrence": {
+    "schedule_id": "01a20584-7efe-7a8a-b804-a9950d9599bf",
+    "nominal": 1793606400,
+    "payload_revision": 1,
+    "state": "materialized",
+    "task_id": null,
+    "reason": "prepared"
+  },
+  "task": {
+    "id": "01a2080e-0c9c-79b6-8421-06186f96c01a",
+    "installation_id": "01a20584-7ef9-7a9d-816e-a1a0b94c5c4c",
+    "project_id": "01a20584-7ef9-738b-aab4-3a79e2399d15",
+    "owner_id": "01a20584-7ef9-735f-b3bf-5b4d8ea56220",
+    "revision": 2,
+    "original_request": "Синтетический запрос\nбез нормализации ё",
+    "criteria": [],
+    "inputs": [],
+    "context": {
+      "model_pin": null,
+      "object_version_ids": [
+        "11111111111111111111111111111111"
+      ],
+      "revision": 1,
+      "route": "deterministic_core",
+      "solution_ref": null,
+      "tool_digests": [],
+      "validator_digests": []
+    },
+    "state": "queued",
+    "phase": "admission",
+    "reason": "accepted",
+    "budget": {
+      "active_ms": 0,
+      "charged_tokens": 0,
+      "max_actions": 12,
+      "max_active_ms": 600000,
+      "max_tokens": 8192,
+      "reserved_actions": 1,
+      "used_actions": 0,
+      "wall_deadline": "2026-11-24T10:57:48.188156Z"
+    },
+    "grant_refs": [
+      "01a2080e-0c9c-71bc-8e28-770c7e43d6ec"
+    ],
+    "attempt_refs": [],
+    "effect_hold_refs": [],
+    "event_seq": 2,
+    "accepted_snapshot": {
+      "authorization_template_ref": {
+        "id": "01a20584-7efe-7f70-a971-9d2a7bb06b5f",
+        "revision": 1
+      },
+      "budget_limits": {
+        "max_actions": 12,
+        "max_active_ms": 600000,
+        "max_tokens": 8192,
+        "wall_seconds": 86400
+      },
+      "context": {
+        "model_pin": null,
+        "object_version_ids": [
+          "11111111111111111111111111111111"
+        ],
+        "revision": 1,
+        "route": "deterministic_core",
+        "solution_ref": null,
+        "tool_digests": [],
+        "validator_digests": []
+      },
+      "draft_id": "01a20584-7efe-79f6-9326-578f6d764ea1",
+      "draft_revision": 1,
+      "payload": {
+        "input_refs": [],
+        "kind": "freeform",
+        "text": "Синтетический запрос\nбез нормализации ё"
+      },
+      "scope": {
+        "effects": "read_selected_write_task",
+        "input_refs": [],
+        "output_policy": "new_task_owned",
+        "tool_digests": []
+      },
+      "summary_digest": "6729a83d7076e5c6b46bff5a4ff32d36b8a99f6c4c044aba5cc1a8caf95dd71c"
+    },
+    "created_at": "2026-11-23T10:57:48.188291Z"
+  }
+}

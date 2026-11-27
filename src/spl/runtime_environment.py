@@ -230,15 +230,10 @@ def _executor(value: Any) -> dict[str, str]:
     return dict(value)
 
 
-def _release_tuple(value: str) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", value)
-    if match is None:
-        return None
-    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
-
-
 def validate_installed_framework(executor: Any) -> dict[str, str]:
     """Verify that the installed distribution is the signed lock's authority."""
+
+    from packaging.version import InvalidVersion, Version
 
     normalized = _executor(executor)
     try:
@@ -246,9 +241,11 @@ def validate_installed_framework(executor: Any) -> dict[str, str]:
     except importlib.metadata.PackageNotFoundError as exc:
         raise ValueError("installed splime framework is unavailable") from exc
     version = distribution.version
-    actual = _release_tuple(version)
-    minimum = _release_tuple(normalized["minimum_version"])
-    if actual is None or minimum is None or actual < minimum:
+    try:
+        compatible = Version(version) >= Version(normalized["minimum_version"])
+    except InvalidVersion:
+        compatible = False
+    if not compatible:
         raise ValueError("installed splime framework does not satisfy the required minimum version")
     try:
         from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT

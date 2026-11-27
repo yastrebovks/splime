@@ -683,7 +683,7 @@ def test_run_receipt_emitter_flushes_concurrent_events_without_lifecycle_races()
 
 
 def test_cross_repository_fixture_is_identical_and_verifiable(tmp_path: Path) -> None:
-    server_fixture = Path(__file__).parents[3] / "spl-server" / "tests" / "fixtures" / "public_manifest_v1.json"
+    server_fixture = Path(__file__).resolve().parents[1] / "fixtures" / "component-peers" / "spl-server" / "tests" / "fixtures" / "public_manifest_v1.json"
     assert FIXTURE.read_bytes() == server_fixture.read_bytes()
     fixture = _fixture()
     bundle = base64.b64decode(fixture.pop("bundle_base64"), validate=True)

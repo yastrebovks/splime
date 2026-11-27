@@ -1,0 +1,13 @@
+{
+  "reference": "Owner Mac M5 Max 128 GiB, macOS arm64 / Python3.13.14; visible idle Home, Chrome process excluded; 2026-11-26",
+  "duration_seconds": 300,
+  "measured_rss_bytes": 100990976,
+  "measured_cpu_seconds": 0.4142325760000001,
+  "rss_bytes": 121189172,
+  "cpu_seconds": 0.49707909120000004,
+  "threads": 10,
+  "children": 0,
+  "maintenance_polls": 0,
+  "session_heartbeats": 20,
+  "margin": 1.2
+}

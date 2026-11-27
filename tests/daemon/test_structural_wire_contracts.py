@@ -406,6 +406,8 @@ def test_terminal_run_update_includes_manifest_evidence_only_with_claim(
     if claim_id is not None:
         job["claim_id"] = claim_id
     try:
+        # This fixture exercises terminal delivery without cancellation.
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(job, "connection-1")  # noqa: SLF001
 
         terminal = updates[-1]

@@ -5,6 +5,7 @@ import hashlib
 import shutil
 import sys
 import time
+import threading
 from copy import deepcopy
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -109,6 +110,14 @@ class _RuntimeDaemon:
         self.store = store
         self.run_calls: list[dict[str, Any]] = []
         self.signature_calls: list[dict[str, Any]] = []
+        self._terminal_events: dict[str, threading.Event] = {}
+        update=store.update_run
+        def notify(run_id,**changes):
+            result=update(run_id,**changes)
+            if result['status'] in {'succeeded','failed'}:
+                self._terminal_events.setdefault(run_id,threading.Event()).set()
+            return result
+        store.update_run=notify
 
     def require_runtime_port_adapters_capability(self) -> dict[str, Any]:
         return {"state": "supported", "version": 1, "reason": None}
@@ -161,13 +170,16 @@ class _RuntimeDaemon:
 
     def wait_run(self, run_id: str, **options: Any) -> dict[str, Any]:
         del options
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            state = self.store.get_run(run_id)
-            if state["status"] in {"succeeded", "failed"}:
-                return state
-            time.sleep(0.02)
-        raise TimeoutError(run_id)
+        # This adapter contract has no latency requirement. Wait for a terminal
+        # state notification, with a separate deadlock watchdog, rather than a
+        # 20s speed threshold that included cold worker/dependency imports.
+        event=self._terminal_events.setdefault(run_id,threading.Event())
+        state=self.store.get_run(run_id)
+        if state['status'] not in {'succeeded','failed'}:
+            assert event.wait(120), 'Worker did not publish a terminal event (deadlock watchdog): '+run_id
+            state=self.store.get_run(run_id)
+        assert state['status'] in {'succeeded','failed'},state
+        return state
 
     def result(self, run_id: str) -> dict[str, Any]:
         return dict(self.store.get_run(run_id)["result"])

@@ -545,7 +545,7 @@ def test_venv_subprocess_failure_records_failed_node_and_does_not_hang(
     assert (runtime_dir / "stderr.txt").exists()
 
 
-def test_venv_subprocess_bounds_diagnostics_and_closes_user_system_exit(
+def test_venv_subprocess_bounds_diagnostics_without_wrapping_system_exit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -563,9 +563,9 @@ def test_venv_subprocess_bounds_diagnostics_and_closes_user_system_exit(
         run.value("noisy")
 
     message = str(exc_info.value)
-    assert "node_execution: function_failed" in message
-    assert "SystemExit" not in message
-    assert "secret user" not in message
+    assert "node_execution: function_failed" not in message
+    assert "return code 1" in message
+    assert "secret user SystemExit detail" in message
     assert "Traceback" not in message
     manifest = _read_manifest(run)
     node = _node_by_alias(manifest, "noisy")
@@ -576,7 +576,7 @@ def test_venv_subprocess_bounds_diagnostics_and_closes_user_system_exit(
     assert stdout.stat().st_size <= m_node_runtime._MAX_RETAINED_RUNTIME_DIAGNOSTIC_BYTES
     assert stderr.stat().st_size <= m_node_runtime._MAX_RETAINED_RUNTIME_DIAGNOSTIC_BYTES
     assert "stdout-marker" not in stdout.read_text(encoding="utf-8")
-    assert "secret user" not in stderr.read_text(encoding="utf-8")
+    assert "secret user SystemExit detail" in stderr.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("body_kind", ["ascii", "multibyte-boundary", "invalid", "mixed"])

@@ -1,0 +1,109 @@
+/* Shared Console / Personal density. Touch targets stay large. */
+:root { --control-height:34px; --control-radius:6px; --control-padding-x:12px; --body-size:14px; --secondary-size:13px; --page-title-size:24px; --button-weight:400; --surface-padding:16px; --header-height:52px; --sidebar-width:208px; --sidebar-collapsed-width:64px; --reading-width:65ch; --field-number:144px; --content-width:1600px; --table-max-width:1280px; }
+@media (pointer:coarse),(width < 768px) { :root { --control-height:44px; --secondary-size:14px; --page-title-size:22px; } }
+body {font-size:var(--body-size)}
+.button,.ghost-button,.icon-button {min-height:var(--control-height);height:var(--control-height);border-radius:var(--control-radius);font-weight:var(--button-weight);padding-block:0;padding-inline:var(--control-padding-x)}
+.icon-button {width:var(--control-height);padding:0}
+.button.secondary {background:transparent}
+input:not([type=checkbox]):not([type=radio]),select {min-height:var(--control-height);height:var(--control-height);padding-block:0}
+:focus:not(:focus-visible) {outline:none;box-shadow:none}
+input[type=number] {width:var(--field-number);max-width:240px}
+select {width:max-content;max-width:100%}
+@media (min-width:1181px) {
+ .console-shell {grid-template-columns:var(--sidebar-width) minmax(0,1fr)}
+ .sidebar {padding:var(--surface-padding)}
+ .topbar {min-height:var(--header-height);padding:6px 16px;gap:12px}
+ .route-header h1 {font-size:var(--page-title-size);line-height:1.25;margin:0}
+ .side-nav a {min-height:var(--control-height);padding:0 12px;font-weight:400}
+}
+
+/* Qualify Console rules so older route styles cannot restore mobile density. */
+.console-shell:not(.personal-density) {background:var(--bg);font-size:var(--body-size)}
+.console-shell:not(.personal-density) :is(button,.button,input,select) {font-weight:var(--button-weight);font-size:var(--body-size)}
+.console-shell:not(.personal-density) :is(button,.button,.ghost-button,.icon-button,input:not([type=checkbox]):not([type=radio]),select) {min-height:var(--control-height);height:var(--control-height);padding-block:0;border-radius:var(--control-radius)}
+.console-shell:not(.personal-density) .status-pill {min-height:0;padding:2px 7px;border-radius:4px;font-size:var(--secondary-size);font-weight:400;line-height:1.4}
+.console-shell:not(.personal-density) button.status-pill {min-height:var(--control-height);height:var(--control-height)}
+.console-shell:not(.personal-density) .scope-list {gap:4px}
+.console-shell:not(.personal-density) .scope-list>span {padding:1px 5px;border-radius:4px;font-size:var(--secondary-size);font-weight:400;line-height:1.35}
+.console-shell:not(.personal-density) .runs-table-region .compact-scopes {min-width:180px;max-width:190px}
+.console-shell:not(.personal-density) .runs-table-region td:nth-child(2)>small {max-width:18ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.console-shell:not(.personal-density) :is(.filter-chip,.filter-chip strong,.account-chip strong,.workspace-status strong) {font-weight:400}
+.console-shell:not(.personal-density) .topbar-signout {color:var(--text)}
+.console-shell:not(.personal-density) .filter-chip {padding:0 10px;border-radius:var(--control-radius)}
+.console-shell:not(.personal-density) .filter-chip strong {padding:0 4px;font-size:var(--secondary-size);background:transparent;border-radius:0}
+.console-shell:not(.personal-density) :is(.panel-label,.eyebrow,.side-nav-label,.side-library-tree-head) {font-size:var(--secondary-size);font-weight:400;text-transform:none;letter-spacing:0}
+.console-shell:not(.personal-density) .console-content {max-width:calc(var(--content-width) + 32px);padding:0 16px 32px;margin:0 auto;min-width:0}
+.console-shell:not(.personal-density) .console-content :is(.page-grid,.content-grid,.panel) {margin:16px 0}
+.console-shell:not(.personal-density) .console-content .panel {padding:var(--surface-padding);background:var(--panel);box-shadow:none}
+.console-shell:not(.personal-density) .console-content .panel .panel {border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0 0;box-shadow:none}
+.console-shell:not(.personal-density) .overview-shell {width:100%;margin:16px 0;gap:16px}
+.console-shell:not(.personal-density) .overview-shell .panel {margin:0}
+.console-shell:not(.personal-density) :is(.panel-head,.overview-priority-head) {gap:16px;margin-bottom:12px}
+.console-shell:not(.personal-density) :is(.panel-head h2,.panel-head h3,.overview-priority h2) {font-size:20px;line-height:1.3;margin:0}
+.console-shell:not(.personal-density) :is(.panel-copy,.overview-priority-copy,.panel p) {font-size:var(--body-size);line-height:1.5;max-width:var(--reading-width)}
+.console-shell:not(.personal-density) :is(.attention-row,.recent-run-row,.worker-row) {padding-block:10px}
+.console-shell:not(.personal-density) :is(.attention-row-main,.recent-run-main) {gap:4px}
+.console-shell:not(.personal-density) .table-wrap {max-width:var(--table-max-width)}
+.console-shell:not(.personal-density) .runs-table-region {background:var(--panel)}
+.console-shell:not(.personal-density) .runs-panel .table-wrap {max-width:var(--content-width)}
+.console-shell:not(.personal-density) .runs-table-region :is(th,td) {width:1%;white-space:nowrap}
+.console-shell:not(.personal-density) .runs-table-region :is(th,td):nth-child(2) {width:100%;white-space:normal}
+.console-shell:not(.personal-density) summary {min-height:var(--control-height);font-size:var(--body-size);font-weight:400;align-content:center}
+.console-shell:not(.personal-density) .task-section-nav {gap:16px;margin:12px 0 0;padding:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+.console-shell:not(.personal-density) .task-section-nav a {display:flex;align-items:center;min-height:var(--control-height);padding:0 2px;border:0;border-radius:0;background:none;font-size:var(--body-size);font-weight:400}
+.console-shell:not(.personal-density) .task-section-nav a.active {border-bottom:2px solid var(--cyan)}
+.console-shell:not(.personal-density) :is(th,td) {padding:6px 10px;font-size:var(--body-size);font-weight:400;line-height:1.4}
+.console-shell:not(.personal-density) th {font-size:var(--secondary-size);text-transform:none}
+.console-shell:not(.personal-density) td small {font-size:var(--secondary-size);margin-top:2px}
+.console-shell:not(.personal-density) td strong {font-weight:500}
+.console-shell:not(.personal-density) :is(.stat-card,.resource-card,.machine-card) {padding:var(--surface-padding);box-shadow:none}
+.console-shell:not(.personal-density) .stat-card {min-height:100px}
+.console-shell:not(.personal-density) .stat-card strong {font-size:28px}
+.console-shell:not(.personal-density) .console-notices {display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
+.console-shell:not(.personal-density) :is(.console-banner-stack,.console-service-bar) {display:contents}
+.console-shell:not(.personal-density) .alpha-mode-banner {min-height:var(--control-height);padding:0;border:0;background:none;font-size:var(--secondary-size)}
+.console-shell:not(.personal-density) .snapshot-freshness {flex:1;min-width:140px;border:0;padding:0;font-size:var(--secondary-size)}
+.console-shell:not(.personal-density) .snapshot-freshness>summary {min-height:var(--control-height);gap:12px}
+.console-shell:not(.personal-density) .handle-reminder {margin:0;font-size:var(--secondary-size)}
+.console-shell:not(.personal-density) .handle-reminder>summary {min-height:var(--control-height)}
+.console-shell:not(.personal-density) .console-notices details[open] {flex-basis:100%}
+.console-shell:not(.personal-density) .console-notices :is(.preview-mode-ribbon,.data-mode-banner) {flex-basis:100%;margin:0}
+.console-shell:not(.personal-density) :focus:not(:focus-visible) {outline:none;box-shadow:none}
+html:not([data-input=keyboard]) .console-shell:not(.personal-density) #route-title {outline:none;box-shadow:none}
+@media (min-width:1181px) {
+ .console-shell:not(.personal-density) .sidebar {padding:0 12px 12px;background:var(--panel);border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
+ .console-shell:not(.personal-density) .brand-lockup.compact {min-height:var(--header-height);margin:0;gap:8px}
+ .console-shell:not(.personal-density) .brand-mark {width:25px;height:25px;border:0;background:none}
+ .console-shell:not(.personal-density) .brand-mark img {width:25px;height:25px}
+ .console-shell:not(.personal-density) .brand-lockup strong {font-size:20px}
+ .console-shell:not(.personal-density) .sidebar-card {padding:12px;border-radius:6px;box-shadow:none}
+ .console-shell:not(.personal-density) .topbar {height:var(--header-height);min-height:var(--header-height);padding:4px max(16px,calc((100% - var(--content-width))/2));gap:12px;background:var(--panel)}
+ .console-shell:not(.personal-density) .route-header {gap:0}
+ .console-shell:not(.personal-density) .route-header :is(h1,.eyebrow) {margin:0}
+ .console-shell:not(.personal-density) .route-header h1 {font-size:var(--page-title-size);line-height:1.2}
+ .console-shell:not(.personal-density) .route-breadcrumbs ol {font-size:12px;font-weight:400;line-height:1.2}
+ .console-shell:not(.personal-density) .topbar-actions {gap:8px;flex-wrap:nowrap}
+ .console-shell:not(.personal-density) :is(.workspace-status,.account-chip) {min-height:var(--control-height);height:var(--control-height);border-radius:var(--control-radius);padding:0 10px;display:flex;align-items:center;gap:8px}
+ .console-shell:not(.personal-density) .workspace-status :is(strong,.workspace-status-meta) {font-size:var(--secondary-size);line-height:1.2}
+ .console-shell:not(.personal-density) .account-chip>span {width:24px;height:24px;border-radius:4px}
+ .console-shell:not(.personal-density) .account-chip small {display:none}
+ .console-shell:not(.personal-density) .topbar-signout {padding:0 10px;color:var(--text)}
+}
+@media (max-width:767px) {
+ .console-shell:not(.personal-density) .console-content {padding:0 14px 24px}
+ .console-shell:not(.personal-density) .console-notices {padding:0 14px;gap:0 12px}
+ .console-shell:not(.personal-density) .alpha-mode-banner {min-height:24px}
+ .console-shell:not(.personal-density) .topbar {padding-block:2px;row-gap:0}
+ .console-shell:not(.personal-density) .topbar>.route-header {gap:0}
+ .console-shell:not(.personal-density) .route-header h1 {font-size:var(--page-title-size);line-height:1.2}
+ .console-shell:not(.personal-density) .snapshot-freshness {min-width:120px}
+ .console-shell:not(.personal-density) .console-content .panel {margin-block:12px}
+ .console-shell:not(.personal-density) .overview-shell {margin:12px 0}
+ .console-shell:not(.personal-density) .overview-shell .panel {margin:0}
+}
+
+/* Keep tablet Runs controls inside the existing content column. */
+@media (min-width:761px) and (max-width:1180px) {
+ .console-shell:not(.personal-density) .runs-desktop-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .console-shell:not(.personal-density) .runs-desktop-controls .filter-chips {grid-column:1 / -1}
+}

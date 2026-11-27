@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "kind": "independent_backend_watchdog_required",
+  "binding": [
+    "authority_id",
+    "installation_id",
+    "generation",
+    "profile_digest",
+    "attempt_id",
+    "container_id",
+    "nonce",
+    "request_digest",
+    "manifest_digest",
+    "suite_digest"
+  ],
+  "deadline": "one original absolute monotonic deadline before preflight",
+  "stop_permit": "one durable intent, no retry after unknown ACK",
+  "end_required": "positive exact PID namespace/cgroup and VM/helper ownership; exit/404/timeout is insufficient",
+  "control_reserve_bytes": 268435456,
+  "current_host_guard_source_sha256": "e8e101499a1995fa101fe58fb3f524158eb2501b2ec8cce0ccacac52d1dca79a",
+  "hard_enforcement_qualified": false,
+  "physical_enrolment": null
+}

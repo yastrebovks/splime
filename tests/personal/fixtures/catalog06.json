@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "catalog_revision": 1,
+  "published_at": "2026-11-03T00:00:00Z",
+  "publisher": "independent-consumer-fixture",
+  "digest": "23c368b582939f78586ece12858e2a12a234f0b43a11de583a814f839b977326",
+  "changelog": "Independent small-byte fixture",
+  "entries": [
+    {
+      "id": "019f0000-0000-7000-8000-000000000006",
+      "revision": 1,
+      "kind": "downloadable_profile",
+      "name": "SYNTHETIC consumer fixture <script>alert(1)</script>",
+      "family": "ConsumerSynthetic",
+      "author": "Independent test only",
+      "description": "Small fixture bytes, not model or inference",
+      "modality": "text",
+      "languages": [],
+      "declared_capabilities": [],
+      "provenance": {
+        "model_card": "https://example.org/fixture",
+        "license_url": "https://example.org/license",
+        "license_name": "synthetic test only",
+        "upstream_revision": "fixture-v1",
+        "base_model": "none - synthetic",
+        "checked_at": "2026-11-03T00:00:00Z"
+      },
+      "technical": {
+        "identity": {
+          "id": "019f0000-0000-7000-8000-000000000006",
+          "revision": 1,
+          "artifact_sha256": "08391be05e279d43674fffd5da7eb6fc6269c0cb4f674c9366e2c33977ee32ac",
+          "source_revision": "fixture-v1",
+          "quantization": "synthetic",
+          "tokenizer_digest": "7906d6abb1cfa7fc5016de9c9a5f274fe3bd5b35c2dbb7e8681cf7a62ee63dab",
+          "template_digest": "088af7d229a004714b5886bdea27276f788231c775651e20c8396c218ecfea5a",
+          "projector_digest": null,
+          "runtime_digest": "ec2d5eb94e7b3c3af236e8252cd8cd7c6a05c0dc0085f52b8cf33318cc145ef3",
+          "context_tokens": 512,
+          "serving_settings_digest": "1c496ee81fce21c7796811a0a37ac0194ac99dfc433cc6cf3a3fe9e999a450a7",
+          "files": "absent",
+          "process": "unavailable",
+          "evidence": "estimated_unqualified"
+        },
+        "bundle_sha256": "08391be05e279d43674fffd5da7eb6fc6269c0cb4f674c9366e2c33977ee32ac",
+        "files": [
+          {
+            "name": "weights.bin",
+            "roles": [
+              "weights"
+            ],
+            "sha256": "c6da1fb16fe8ac12e6ce0fb0288130ef54a4b97fb419c72b68f51ce25e7e419f",
+            "bytes": 25,
+            "format": "raw",
+            "upstream_revision": "fixture-v1",
+            "sources": [
+              "http://127.0.0.1:19999/weights"
+            ]
+          },
+          {
+            "name": "runtime_binary.bin",
+            "roles": [
+              "runtime_binary"
+            ],
+            "sha256": "ec2d5eb94e7b3c3af236e8252cd8cd7c6a05c0dc0085f52b8cf33318cc145ef3",
+            "bytes": 39,
+            "format": "raw",
+            "upstream_revision": "fixture-v1",
+            "sources": [
+              "http://127.0.0.1:19999/runtime_binary"
+            ]
+          },
+          {
+            "name": "tokenizer.bin",
+            "roles": [
+              "tokenizer"
+            ],
+            "sha256": "7906d6abb1cfa7fc5016de9c9a5f274fe3bd5b35c2dbb7e8681cf7a62ee63dab",
+            "bytes": 18,
+            "format": "raw",
+            "upstream_revision": "fixture-v1",
+            "sources": [
+              "http://127.0.0.1:19999/tokenizer"
+            ]
+          },
+          {
+            "name": "template.bin",
+            "roles": [
+              "template"
+            ],
+            "sha256": "088af7d229a004714b5886bdea27276f788231c775651e20c8396c218ecfea5a",
+            "bytes": 17,
+            "format": "raw",
+            "upstream_revision": "fixture-v1",
+            "sources": [
+              "http://127.0.0.1:19999/template"
+            ]
+          }
+        ],
+        "runtime": {
+          "family": "llama.cpp",
+          "build": "synthetic fixture",
+          "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "binary_sha256": "ec2d5eb94e7b3c3af236e8252cd8cd7c6a05c0dc0085f52b8cf33318cc145ef3",
+          "dependency_sha256": [],
+          "platform": {
+            "os": "Darwin",
+            "arch": "arm64",
+            "accelerator": "cpu"
+          }
+        },
+        "settings": {
+          "context_tokens": 512,
+          "batch_tokens": 32,
+          "parallel_requests": 1,
+          "temperature": 0
+        },
+        "supported_settings": {
+          "context_tokens": [
+            512,
+            1024
+          ],
+          "batch_tokens": [
+            32
+          ],
+          "parallel_requests": [
+            1
+          ],
+          "temperature": [
+            0,
+            0.5
+          ]
+        },
+        "resource_estimate": null
+      },
+      "candidate": null
+    }
+  ]
+}

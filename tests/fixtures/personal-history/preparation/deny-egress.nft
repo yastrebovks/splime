@@ -1,0 +1,7 @@
+table inet splime72 {
+ chain output { type filter hook output priority -100; policy drop;
+   oifname "lo" accept
+   ct state established,related accept
+ }
+ chain forward { type filter hook forward priority -100; policy drop; }
+}

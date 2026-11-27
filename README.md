@@ -21,14 +21,12 @@ redeploying.
 ## Requirements
 
 - Python **3.13+**
-- POSIX for local daemon environment builds and timeout-safe worker execution
-  in 0.4.6 (Windows Job Object support is not yet implemented; Windows
-  client-only use is unaffected)
+- macOS or Linux for daemon workers and Personal; Windows is unsupported in this release.
 
 ## Install
 
 ```bash
-python3.13 -m pip install "splime==0.4.13"
+python3.13 -m pip install "splime==0.6.0"
 ```
 
 The distribution is named `splime`; the Python import package is `spl`.
@@ -46,12 +44,14 @@ contacts a server:
 
 ```python
 from spl import SPLClient
+import sys
 
 def daily_total(date: str) -> float:
     prices = {"2026-06-08": [11.0, 6.5, 24.5]}
     return sum(prices.get(date, []))
 
 client = SPLClient()                       # local-first; no server contact
+client.register_env("default", python=sys.executable)
 client.publish(daily_total, name="daily_total")
 
 result = client.call("daily_total", kwargs={"date": "2026-06-08"})
@@ -186,6 +186,8 @@ pytest
 
 ## Project status
 
+Release candidate **0.6.0**. See [release notes](docs/releases/release-notes-0.6.0.md) for features, trust boundaries and known limitations.
+
 Alpha. The API may change between releases. Feedback and issues are welcome at
 the [issue tracker](https://github.com/yastrebovks/splime/issues).
 
@@ -197,3 +199,5 @@ the [issue tracker](https://github.com/yastrebovks/splime/issues).
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+For trusted local Python functions, native models and approved stdio tools, see [Personal on this computer](PERSONAL.md).

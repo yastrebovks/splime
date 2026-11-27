@@ -56,6 +56,9 @@ Endpoints:
 
 from __future__ import annotations
 
+from .host_managed import ManagedRuns, ManagedBackendRegistry, RefusingPreparation, RefusingAdapters, managed_entry
+from spl.personal.errors import ErrorCode, PersonalError
+
 import base64
 import asyncio
 import hashlib
@@ -81,7 +84,7 @@ from uuid import uuid4
 
 import yaml
 
-from spl._process import run_process_tree
+from spl._process import run_process_tree, ProcessCancelled
 from spl._timeout import TimeoutDomain, validate_timeout_seconds
 from spl.core import json_contract as m_json_contract
 from spl.core import manifest as m_manifest
@@ -865,6 +868,7 @@ class DaemonRuntime:
         self,
         store: RegistryStore,
         *,
+        host_authority: Any | None = None,
         auto_build_envs: bool = True,
         env_build_timeout_seconds: float | None = None,
         env_stale_lock_seconds: float | None = None,
@@ -903,8 +907,17 @@ class DaemonRuntime:
         # Desktop/GUI launchers can provide a system-only PATH.  Activate an
         # exact standard Docker installation before managers perform startup
         # cleanup, environment builds, or worker command construction.
-        self._docker_cli_path = ensure_docker_cli_on_path()
+        if host_authority is not None and (
+            runtime_backends is not None
+            or runtime_backend_registry_factory is not _default_runtime_backend_registry_factory
+        ):
+            raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
+        self._docker_cli_path = ensure_docker_cli_on_path() if host_authority is None else None
         self.store = store
+        self._run_cancellations = {}
+        self.host_manager = ManagedRuns(self, host_authority) if host_authority is not None else None
+        if self.host_manager is not None:
+            self.store._storage.managed_no_interpreter_probes = True
         self.daemon_identity = daemon_identity
         self.daemon_home_lock = daemon_home_lock
         self.startup_binding = startup_binding
@@ -914,6 +927,8 @@ class DaemonRuntime:
             supervisor_proof=startup_supervisor_proof,
             binding_id=(startup_binding.binding_id if startup_binding is not None else None),
         )
+        self.lifecycle.bind_managed_core(self.store.home,
+            owner_boundary=getattr(daemon_home_lock, '_core_boundary15', None))
         self.callback_capabilities = CallbackCapabilityAuthority(self._callback_run_status)
         self.telemetry_policy = TelemetryPolicy(
             telemetry,
@@ -932,7 +947,9 @@ class DaemonRuntime:
         )
         self.auto_build_envs = auto_build_envs
         self.allow_remote_custom_adapters = bool(allow_remote_custom_adapters)
-        self.browser_adapter_runs = BrowserAdapterRunBroker(self)
+        self.browser_adapter_runs: BrowserAdapterRunBroker | RefusingAdapters = BrowserAdapterRunBroker(self)
+        if self.host_manager is not None:
+            self.browser_adapter_runs = RefusingAdapters(self.browser_adapter_runs)
         self.daemon_base_url = daemon_base_url.rstrip("/")
         self.server_client_factory = server_client_factory
         manager_kwargs = {}
@@ -963,7 +980,9 @@ class DaemonRuntime:
             docker_environment_manager=self.docker_environment_manager,
             docker_pool=self.docker_pool,
         )
-        self.runtime_backends = runtime_backends or runtime_backend_registry_factory(backend_services)
+        self.runtime_backends: RuntimeBackendRegistry | ManagedBackendRegistry = (
+            runtime_backends or runtime_backend_registry_factory(backend_services)
+        )
         for manager in (
             self.environment_manager,
             self.docker_environment_manager,
@@ -972,9 +991,15 @@ class DaemonRuntime:
             bind_lifecycle = getattr(manager, "bind_lifecycle", None)
             if callable(bind_lifecycle):
                 bind_lifecycle(self.lifecycle)
+        if self.host_manager is not None:
+            self.environment_manager = RefusingPreparation(self.environment_manager)
+            self.docker_environment_manager = RefusingPreparation(self.docker_environment_manager)
+            self.docker_pool = RefusingPreparation(self.docker_pool)
+            self.runtime_backends = ManagedBackendRegistry(self.environment_manager)
         self.sync_visibility = sync_visibility or sync_visibility_factory(store)
         self.catalogue_sync = CatalogueSyncService(store)
         self._server_sync_lock = threading.Lock()
+        self._publication_condition = threading.Condition()
         self._server_channel_lock = threading.Lock()
         self._server_channel_success_at: dict[str, float] = {}
         self._server_channel_failure_count: dict[str, int] = {}
@@ -1008,9 +1033,11 @@ class DaemonRuntime:
             self.sync_once,
         )
         self._normalize_persisted_run_telemetry()
-        self.docker_pool.cleanup_stale_containers()
+        if self.host_manager is None:
+            self.docker_pool.cleanup_stale_containers()
         self.sweep_run_retention()
-        self.restore_server_heartbeat()
+        if self.host_manager is None:
+            self.restore_server_heartbeat()
 
     def _callback_run_status(self, run_id: str) -> str | None:
         """Return authoritative local status for callback authentication."""
@@ -1249,6 +1276,8 @@ class DaemonRuntime:
         run_id: str,
         lease: LifecycleWorkLease,
     ) -> None:
+        if self.host_manager is not None:
+            self.host_manager.bind(run_id)
         """Bind one process-local admission lease to an exact durable Run."""
 
         with self._lifecycle_run_leases_lock:
@@ -1268,6 +1297,8 @@ class DaemonRuntime:
         *,
         seal_lineage: bool | None = None,
     ) -> None:
+        if self.host_manager is not None:
+            self.host_manager.finished(run_id)
         """Release one exact Run lease after all terminal descendants finish."""
 
         with self._lifecycle_run_leases_lock:
@@ -1984,6 +2015,8 @@ class DaemonRuntime:
         """Advertise daemon-owned server capabilities without trusting input."""
 
         advertised = dict(capabilities or {})
+        from spl.hardware import hardware
+        advertised["spl.hardware.v1"] = hardware()
         advertised[RUN_CLAIM_FENCING_CAPABILITY] = RUN_CLAIM_FENCING_VERSION
         advertised[TELEMETRY_POLICY_CAPABILITY] = self.telemetry_policy.status()
         advertised[WORKER_OPERATIONS_CAPABILITY] = self._worker_operations_capability()
@@ -2103,7 +2136,7 @@ class DaemonRuntime:
             capabilities=self._authoritative_server_capabilities(capabilities),
             heartbeat_interval_seconds=heartbeat_interval_seconds,
         )
-        if not result.get("reused") and result.get("connection") is not None:
+        if (not result.get("reused") or result.get("refreshed")) and result.get("connection") is not None:
             self.start_server_heartbeat(result["connection"], token=machine_token)
         connection = result.get("connection") or {}
         network_verified = bool(result.get("refreshed") or not result.get("reused"))
@@ -2277,6 +2310,35 @@ class DaemonRuntime:
                 remote_version_id=remote_ref.get("adapter_version_id"),
             )
         return {"state": "synced", "reason": None, "remote": remote}
+
+    def confirm_object_publication(self, event: dict[str, Any], *, timeout_seconds: float) -> dict[str, Any] | None:
+        """Wait for the committed receipt of this exact publication, never republish."""
+        credentials = self.store.current_server_connection_credentials()
+        if credentials is None:
+            return None
+        connection_id = credentials["id"]
+        deadline = time.monotonic() + timeout_seconds
+        with self._publication_condition:
+            while True:
+                current = self.store.current_server_connection_credentials()
+                if current is None or current["id"] != connection_id:
+                    return {"confirmed": False, "code": "publication_connection_changed", "event_id": event["id"]}
+                if event.get("transport") == CATALOGUE_CAPABILITY:
+                    pending = self.catalogue_sync.registration_intents().get(event["source_version_id"])
+                    if pending is None:
+                        return {"confirmed": True, "event_id": event["id"]}
+                    if pending["registration_id"] != event["id"]:
+                        return {"confirmed": False, "code": "publication_superseded", "event_id": event["id"]}
+                else:
+                    receipt = self.store.get_sync_event(event["id"])
+                    if receipt["status"] == "sent":
+                        return {"confirmed": True, "event_id": event["id"]}
+                    if receipt["status"] == "failed":
+                        return {"confirmed": False, "code": "publication_rejected", "event_id": event["id"]}
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return {"confirmed": False, "code": "publication_confirmation_timeout", "event_id": event["id"]}
+                self._publication_condition.wait(remaining)
 
     def _enqueue_object_sync_admitted(
         self,
@@ -3192,6 +3254,7 @@ class DaemonRuntime:
         except (TypeError, ValueError):
             return None
 
+    @managed_entry
     def start_remote_run(
         self,
         object_name: str,
@@ -4450,8 +4513,12 @@ class DaemonRuntime:
                     pass
             raise
         finally:
-            lease.detach_current_thread()
-            lease.complete(seal_lineage=True)
+            try:
+                lease.detach_current_thread()
+                lease.complete(seal_lineage=True)
+            finally:
+                with self._publication_condition:
+                    self._publication_condition.notify_all()
 
     def _sync_once_admitted(
         self,
@@ -4477,6 +4544,8 @@ class DaemonRuntime:
                 "jobs": [],
                 "sync": self.sync_visibility.summary(),
             }
+        from spl.fleet import claims_allowed
+        claim_jobs = claim_jobs and claims_allowed(credentials.get("capabilities") or {})
         credentials = {
             **credentials,
             "capabilities": self._authoritative_server_capabilities(credentials.get("capabilities")),
@@ -4861,6 +4930,10 @@ class DaemonRuntime:
                     self.lifecycle.record_unknown_work()
                 else:
                     for job in batch_jobs:
+                        if not claim_jobs:
+                            invalid_response = True
+                            self.lifecycle.record_unknown_work()
+                            continue
                         if not isinstance(job, dict) or not isinstance(job.get("run"), dict):
                             invalid_response = True
                             self.lifecycle.record_unknown_work()
@@ -5372,6 +5445,10 @@ class DaemonRuntime:
     ) -> None:
         """Run one server job in a background thread."""
 
+        from spl.fleet import FleetError, claims_allowed
+        connection = self.store.get_server_connection(connection_id)
+        if not claims_allowed(connection.get("capabilities") or {}):
+            raise FleetError("fleet_remote_execution_disabled", 409)
         lease = (
             self.lifecycle.admit_remote_claim(parent_sync_lease)
             if parent_sync_lease is not None
@@ -5430,6 +5507,10 @@ class DaemonRuntime:
             raise ValueError("server job claim_id must be a non-empty string when provided")
         return claim_id
 
+    def _server_run_cancellation_state(self, connection_id: str, run_id: str) -> str:
+        credentials = self.store.get_server_connection_credentials(connection_id)
+        return self._server_client_for_credentials(credentials).get_remote_run(run_id)['status']
+
     def _execute_server_job(self, job: dict[str, Any], connection_id: str) -> None:
         """Execute one server-assigned job locally and sync the result back."""
 
@@ -5456,6 +5537,11 @@ class DaemonRuntime:
             return
 
         try:
+            before_start = self._server_run_cancellation_state(connection_id, run_id)
+            if before_start in {'cancelling', 'cancel_unknown'}:
+                self._send_server_run_update(connection_id, run_id=run_id, status='cancelled',
+                    payload={'cancellation': {'exit_confirmed': True, 'process_started': False}}, claim_id=claim_id)
+                return
             if runtime_library_claim is not None and runtime_claim is None:
                 raise RuntimePortAdapterContractError(
                     "library_adapter_transport_missing",
@@ -5615,8 +5701,21 @@ class DaemonRuntime:
                 1.0,
                 min(float(credentials["heartbeat_interval_seconds"]), 60.0),
             )
+            progress_interval = min(progress_interval, 1.0)
+            cancellation_requested = False
 
             def report_progress() -> None:
+                nonlocal cancellation_requested
+                try:
+                    remote_state = self._server_run_cancellation_state(connection_id, run_id)
+                except ServerClientError:
+                    # No acknowledgement and no replay while transport is
+                    # uncertain. The server's cancellation deadline is separate.
+                    return
+                if remote_state in {'cancelling', 'cancel_unknown'}:
+                    cancellation_requested = True
+                    self.cancel_run(local_run['id'])
+                    return
                 if not self._send_server_run_update(
                     connection_id,
                     run_id=run_id,
@@ -5632,6 +5731,22 @@ class DaemonRuntime:
                 progress_callback=report_progress,
                 progress_interval_seconds=progress_interval,
             )
+            # A cancellation can race with the final poll. Recheck it after
+            # the ordinary worker exit, before emitting a success/failure.
+            if final_state['status'] in {'succeeded', 'failed'}:
+                try:
+                    cancellation_requested = cancellation_requested or self._server_run_cancellation_state(connection_id, run_id) in {'cancelling', 'cancel_unknown'}
+                except ServerClientError:
+                    pass  # The normal terminal report remains durably queued.
+            if final_state['status'] == 'cancelled' or cancellation_requested and final_state['status'] in {'succeeded', 'failed'}:
+                queued = self._send_server_run_update(connection_id, run_id=run_id, status='cancelled',
+                    payload={'cancellation': {'exit_confirmed': True, 'local_run_id': final_state['id']},
+                             'local_run': self._local_run_delivery_proof(final_state)}, claim_id=claim_id)
+                self._mark_remote_local_terminal_queued(final_state, queued=queued,
+                    effective_status='cancelled', outcome_reason='worker-process-end-confirmed')
+                return
+            if final_state['status'] == 'cancel_unknown':
+                return  # Never promote an unproven process/group END.
             if final_state["status"] != "succeeded":
                 manifest_evidence, _ = self._claim_bound_manifest_evidence(
                     final_state,
@@ -5942,7 +6057,7 @@ class DaemonRuntime:
         next_progress = started + progress_interval_seconds
         while True:
             state = self.store.get_run(run_id)
-            if state["status"] in {"succeeded", "failed"}:
+            if state["status"] in {"succeeded", "failed", "cancelled", "cancel_unknown"}:
                 return state
             now = time.monotonic()
             if timeout_seconds is not None and now - started > timeout_seconds:
@@ -5978,6 +6093,7 @@ class DaemonRuntime:
                 raise TimeoutError(f"remote node run did not finish within {timeout_seconds} seconds")
             time.sleep(0.5)
 
+    @managed_entry
     def run_remote_node(
         self,
         node: dict[str, Any],
@@ -6492,6 +6608,7 @@ class DaemonRuntime:
         except EnvironmentBuildError:
             return backend.status_for_object(object_record)
 
+    @managed_entry
     def start_run(
         self,
         object_name: str,
@@ -6780,6 +6897,7 @@ class DaemonRuntime:
         self._start_run_thread(state["id"], report_local_run)
         return self.store.get_run(state["id"])
 
+    @managed_entry
     def start_guarded_local_run(
         self,
         admission: GuardedLocalRunAdmission,
@@ -7013,6 +7131,7 @@ class DaemonRuntime:
                     extra={"spl_event": "guarded_local_run_scheduling_failure"},
                 )
 
+    @managed_entry
     def resume_run(
         self,
         run_id: str,
@@ -7170,6 +7289,17 @@ class DaemonRuntime:
         self._start_run_thread(state["id"], report_local_run)
         return self.store.get_run(state["id"])
 
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        state = self.store.get_run(run_id)
+        if state['status'] in {'succeeded', 'failed', 'cancelled', 'cancel_unknown'}:
+            return state
+        with self._run_threads_lock:
+            event = self._run_cancellations.get(run_id)
+            if event is None:
+                raise RuntimeError('The owning worker process is unavailable; cancellation END is unknown.')
+            event.set()
+        return self.store.update_run(run_id, status='cancelling')
+
     def _start_run_thread(self, run_id: str, report_local_run: bool) -> None:
         thread = threading.Thread(
             target=self._execute_run_with_lifecycle,
@@ -7178,6 +7308,7 @@ class DaemonRuntime:
             daemon=True,
         )
         with self._run_threads_lock:
+            self._run_cancellations[run_id] = threading.Event()
             self._run_threads = [candidate for candidate in self._run_threads if candidate.is_alive()]
             self._run_threads.append(thread)
         try:
@@ -7212,6 +7343,8 @@ class DaemonRuntime:
                 extra={"spl_event": "local_run_outcome_unproven", "run_id": run_id},
             )
         finally:
+            with self._run_threads_lock:
+                self._run_cancellations.pop(run_id, None)
             lease.detach_current_thread()
             self._release_lifecycle_run_lease(run_id)
 
@@ -7273,6 +7406,8 @@ class DaemonRuntime:
         *,
         report_local_run: bool,
     ) -> dict[str, Any]:
+        if self.host_manager is not None:
+            return self.host_manager.prepared(state)
         input_payload = dict(state.get("input") or {})
         object_record = self.store.get_object_version(state["object_version_id"])
         pipeline = self._load_optional_pipeline_entrypoint(object_record, str(state["entrypoint"]))
@@ -7516,11 +7651,18 @@ class DaemonRuntime:
                 worker_runtime_adapter_failure_path.unlink(missing_ok=True)
                 try:
                     try:
-                        completed = run_process_tree(
-                            command,
-                            cwd=workdir,
-                            env=env,
-                            timeout=timeout,
+                        process_runner = self.host_manager.process if self.host_manager is not None else None
+                        completed = (
+                            process_runner(run_id, command, cwd=workdir, env=env, timeout=timeout,
+                                           cancel_event=self._run_cancellations.get(run_id))
+                            if process_runner is not None
+                            else run_process_tree(
+                                command,
+                                cwd=workdir,
+                                env=env,
+                                timeout=timeout,
+                                cancel_event=self._run_cancellations.get(run_id),
+                            )
                         )
                     except subprocess.TimeoutExpired:
                         self.callback_capabilities.revoke_run(run_id)
@@ -7681,6 +7823,12 @@ class DaemonRuntime:
                         report_local_run=report_local_run,
                         **failure_changes,
                     )
+        except ProcessCancelled as exc:
+            if not exc.exit_confirmed:
+                self.lifecycle.record_unknown_work()
+            self._update_local_run_terminal(run_id, report_local_run=report_local_run,
+                status='cancelled' if exc.exit_confirmed else 'cancel_unknown', finished_at=utc_now(),
+                error=str(exc), stdout_text=exc.stdout, stderr_text=exc.stderr)
         except subprocess.TimeoutExpired as exc:
             stdout = self._subprocess_text(exc.stdout)
             stderr = self._subprocess_text(exc.stderr)
@@ -8574,7 +8722,8 @@ class DaemonRuntime:
             self._retention_scheduler.join(timeout=5.0)
         self.heartbeat_service.shutdown()
         self._join_run_threads(timeout_seconds=30.0)
-        self.docker_pool.shutdown()
+        if self.host_manager is None:
+            self.docker_pool.shutdown()
 
     def _join_run_threads(self, *, timeout_seconds: float) -> None:
         deadline = time.monotonic() + timeout_seconds
@@ -8634,6 +8783,7 @@ def _load_quart() -> tuple[Any, Any, Any]:
 def create_app(
     store: RegistryStore,
     *,
+    host_authority: Any | None = None,
     auto_build_envs: bool = True,
     env_build_timeout_seconds: float | None = None,
     env_stale_lock_seconds: float | None = None,
@@ -8671,6 +8821,7 @@ def create_app(
     app.api_token = local_api_token
     runtime = DaemonRuntime(
         store,
+        host_authority=host_authority,
         auto_build_envs=auto_build_envs,
         env_build_timeout_seconds=env_build_timeout_seconds,
         env_stale_lock_seconds=env_stale_lock_seconds,
@@ -8837,6 +8988,7 @@ def serve(
     """Run the local daemon until interrupted."""
 
     home_lock = DaemonHomeLock(home)
+    from spl.personal.deployment15 import core_lease_context15
     startup_binding, startup_supervisor_proof = load_startup_binding(
         startup_binding_fd,
         home=home_lock.home,
@@ -8846,74 +8998,76 @@ def serve(
     published_base_url: str | None = None
     app: Any | None = None
     try:
-        if startup_binding is not None:
-            revalidate_startup_binding(startup_binding, home=home_lock.home)
-        store = RegistryStore(home_lock.home)
-        selected_port = select_daemon_port(
-            host,
-            port,
-            auto_port=auto_port,
-            scan_limit=port_scan_limit,
-        )
-        client_host = _client_host_for_bind_host(host)
-        api_token = generate_daemon_api_token()
-        base_url = daemon_url(client_host, selected_port)
-        app = create_app(
-            store,
-            auto_build_envs=auto_build_envs,
-            env_build_timeout_seconds=env_build_timeout_seconds,
-            env_stale_lock_seconds=env_stale_lock_seconds,
-            daemon_base_url=base_url,
-            docker_pool_enabled=docker_pool_enabled,
-            docker_pool_size=docker_pool_size,
-            docker_idle_timeout_seconds=docker_idle_timeout_seconds,
-            docker_prewarm=docker_prewarm,
-            allow_remote_custom_adapters=allow_remote_custom_adapters,
-            telemetry=telemetry,
-            telemetry_sensitive_fields=telemetry_sensitive_fields,
-            api_token=api_token,
-            environment_manager=environment_manager,
-            docker_environment_manager=docker_environment_manager,
-            docker_pool=docker_pool,
-            runtime_backends=runtime_backends,
-            sync_visibility=sync_visibility,
-            server_client_factory=server_client_factory,
-            daemon_identity=daemon_identity,
-            daemon_home_lock=home_lock,
-            startup_binding=startup_binding,
-            startup_supervisor_proof=startup_supervisor_proof,
-        )
-        endpoint = write_daemon_endpoint(
-            store.home,
-            bind_host=host,
-            host=client_host,
-            port=selected_port,
-            api_token=api_token,
-            updated_at=utc_now(),
-        )
-        published_base_url = str(endpoint["base_url"])
-        if selected_port != port:
-            print(f"SPL daemon port {port} is busy; using {selected_port} instead")
-        print(f"SPL daemon listening on {daemon_url(host, selected_port)}")
-        print(f"SPL daemon client endpoint: {published_base_url}")
-        print(f"SPL daemon home: {store.home}")
+        with core_lease_context15(getattr(home_lock, "_core_boundary15", None)):
+            if startup_binding is not None:
+                revalidate_startup_binding(startup_binding, home=home_lock.home)
+            store = RegistryStore(home_lock.home)
+            selected_port = select_daemon_port(
+                host,
+                port,
+                auto_port=auto_port,
+                scan_limit=port_scan_limit,
+            )
+            client_host = _client_host_for_bind_host(host)
+            api_token = generate_daemon_api_token()
+            base_url = daemon_url(client_host, selected_port)
+            app = create_app(
+                store,
+                auto_build_envs=auto_build_envs,
+                env_build_timeout_seconds=env_build_timeout_seconds,
+                env_stale_lock_seconds=env_stale_lock_seconds,
+                daemon_base_url=base_url,
+                docker_pool_enabled=docker_pool_enabled,
+                docker_pool_size=docker_pool_size,
+                docker_idle_timeout_seconds=docker_idle_timeout_seconds,
+                docker_prewarm=docker_prewarm,
+                allow_remote_custom_adapters=allow_remote_custom_adapters,
+                telemetry=telemetry,
+                telemetry_sensitive_fields=telemetry_sensitive_fields,
+                api_token=api_token,
+                environment_manager=environment_manager,
+                docker_environment_manager=docker_environment_manager,
+                docker_pool=docker_pool,
+                runtime_backends=runtime_backends,
+                sync_visibility=sync_visibility,
+                server_client_factory=server_client_factory,
+                daemon_identity=daemon_identity,
+                daemon_home_lock=home_lock,
+                startup_binding=startup_binding,
+                startup_supervisor_proof=startup_supervisor_proof,
+            )
+            endpoint = write_daemon_endpoint(
+                store.home,
+                bind_host=host,
+                host=client_host,
+                port=selected_port,
+                api_token=api_token,
+                updated_at=utc_now(),
+            )
+            published_base_url = str(endpoint["base_url"])
+            if selected_port != port:
+                print(f"SPL daemon port {port} is busy; using {selected_port} instead")
+            print(f"SPL daemon listening on {daemon_url(host, selected_port)}")
+            print(f"SPL daemon client endpoint: {published_base_url}")
+            print(f"SPL daemon home: {store.home}")
         _run_daemon_app(app, host=host, port=selected_port)
     except KeyboardInterrupt:
         print("\nSPL daemon stopped")
     finally:
-        try:
-            if published_base_url is not None:
-                clear_daemon_endpoint(home_lock.home, base_url=published_base_url)
-        finally:
+        with core_lease_context15(getattr(home_lock, "_core_boundary15", None)):
             try:
-                if app is not None:
-                    try:
-                        app.runtime.shutdown()
-                    except Exception:
-                        pass
+                if published_base_url is not None:
+                    clear_daemon_endpoint(home_lock.home, base_url=published_base_url)
             finally:
                 try:
-                    if store is not None:
-                        store.close()
+                    if app is not None:
+                        try:
+                            app.runtime.shutdown()
+                        except Exception:
+                            pass
                 finally:
-                    home_lock.release()
+                    try:
+                        if store is not None:
+                            store.close()
+                    finally:
+                        home_lock.release()

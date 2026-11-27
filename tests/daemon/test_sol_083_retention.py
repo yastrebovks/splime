@@ -24,7 +24,6 @@ import spl.daemon.repositories.run as run_repository_module
 from spl.daemon.remote_client import ServerClientError
 from spl.daemon.server import DaemonRuntime, create_app
 from spl.daemon.storage_base import (
-    LIBRARY_ADAPTER_SCHEMA_VERSION,
     RUN_RETENTION_DELIVERY_MIGRATION_ID,
     RUN_RETENTION_MIGRATION_ID,
 )
@@ -538,7 +537,7 @@ def test_run_retention_migration_grandfathers_rows_and_is_idempotent(
                 ).fetchone()[0]
                 == 1
             )
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == LIBRARY_ADAPTER_SCHEMA_VERSION
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == 6  # additive Personal inbox migration; retention bytes remain asserted above
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
             assert [row[0] for row in conn.execute("PRAGMA integrity_check").fetchall()] == ["ok"]
     finally:
@@ -630,7 +629,7 @@ def test_recorded_retention_v1_adds_delivery_v2_without_data_loss(tmp_path: Path
             (RUN_RETENTION_DELIVERY_MIGRATION_ID,),
         ).fetchone()[0]
         assert v2_applied_at
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == LIBRARY_ADAPTER_SCHEMA_VERSION
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6  # additive Personal inbox migration; retention bytes remain asserted above
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert [row[0] for row in conn.execute("PRAGMA integrity_check").fetchall()] == ["ok"]
 
@@ -1163,6 +1162,8 @@ def test_failed_direct_artifact_handoff_uses_failed_effective_retention_outcome(
         },
     }
 
+    # This fixture exercises terminal delivery without cancellation.
+    monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
     runtime._execute_server_job(job, "connection-1")  # noqa: SLF001
 
     try:

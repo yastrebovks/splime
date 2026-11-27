@@ -87,6 +87,7 @@ class EnvironmentManager(BaseEnvironmentManager):
     def build_spec(self, object_record: dict[str, Any]) -> dict[str, Any]:
         """Build a deterministic venv specification from an object version."""
 
+        if self._restored_object15(object_record):raise EnvironmentBuildError('restored_object_requires_new_explicit_environment_binding')
         interpreter_resolution = self._resolve_interpreter(object_record)
         base_python = str(interpreter_resolution["resolved_python"])
         distributions = self._normalize_distributions(object_record["distributions"])
@@ -102,6 +103,14 @@ class EnvironmentManager(BaseEnvironmentManager):
             runtime_packages=runtime_packages,
             builder=builder,
         )
+        restore_provenance={}
+        if self.store.home.name=='core' and (self.store.home.parent/'restore15.json').exists():
+            from spl.personal.restore15 import info
+            import hashlib,json
+            # A new explicit binding gets a fresh build identity, conserving
+            # every old build row rather than overwriting a copied READY spec.
+            restore_provenance=dict(base_spec_hash=spec_hash,restore_instance=info(self.store.home.parent)['instance'])
+            spec_hash=hashlib.sha256(json.dumps(restore_provenance,sort_keys=True).encode()).hexdigest()
         env_dir = self.store.environment_builds_dir / spec_hash
         venv_path = env_dir / "venv"
         python_path = self._venv_python_path(venv_path)
@@ -113,6 +122,7 @@ class EnvironmentManager(BaseEnvironmentManager):
             "distributions": distributions,
             "runtime_packages": runtime_packages,
             "spec": {
+                **restore_provenance,
                 "base_python": base_python,
                 "python_version": python_version,
                 "builder": builder,
@@ -136,6 +146,7 @@ class EnvironmentManager(BaseEnvironmentManager):
     def _resolve_interpreter(self, object_record: dict[str, Any]) -> dict[str, Any]:
         """Resolve local interpreter metadata without building an environment."""
 
+        if self._restored_object15(object_record):raise EnvironmentBuildError('restored_object_requires_new_explicit_environment_binding')
         stored_python = Path(str(object_record["env_python"])).expanduser().absolute()
         authored_python = str(stored_python)
         authored_python_version = str(
@@ -258,6 +269,7 @@ class EnvironmentManager(BaseEnvironmentManager):
         }
 
     def _is_ready(self, record: dict[str, Any]) -> bool:
+        if self._restored15('core_build',record.get('spec_hash')):return False
         return record["status"] == READY and Path(record["python_path"]).exists()
 
     def _validate_rebuild_record(

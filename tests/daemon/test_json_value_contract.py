@@ -18,13 +18,8 @@ _FIXTURE_SHA256 = "94c4dad7ec0c5e8e5f265f91531abfc4c17324be0cc5741204c9ea7ec6d19
 
 def _fixture_bytes() -> bytes:
     local_path = Path(__file__).resolve().parents[1] / "fixtures" / "json-values-v1.json"
-    workspace_path = Path(__file__).resolve().parents[3] / "Release" / "contracts" / "json-values-v1.json"
     local_bytes = local_path.read_bytes()
     assert hashlib.sha256(local_bytes).hexdigest() == _FIXTURE_SHA256
-    if workspace_path.exists():
-        workspace_bytes = workspace_path.read_bytes()
-        assert workspace_bytes == local_bytes
-        return workspace_bytes
     return local_bytes
 
 

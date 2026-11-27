@@ -1,0 +1,81 @@
+.button,
+.ghost-button,
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 11px 16px;
+  color: var(--text);
+  font-weight: 900;
+}
+
+.button.primary {
+  border-color: transparent;
+  background: var(--cyan);
+  color: #031016;
+}
+
+.button.secondary,
+.ghost-button,
+.icon-button {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.button.full {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.ghost-button {
+  padding: 8px 11px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ghost-button.danger {
+  color: var(--rose);
+}
+
+.button.secondary.danger {
+  border-color: rgba(251, 113, 133, 0.34);
+  color: var(--rose);
+}
+
+.button:disabled,
+.ghost-button:disabled,
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.button.primary:disabled {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--muted);
+}
+
+.icon-button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+
+.topbar-actions,
+.button-row,
+.hero-actions,
+.request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.compact-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}

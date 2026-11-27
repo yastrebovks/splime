@@ -13,6 +13,7 @@ from spl.core.entities.artifact import DArtifactRef
 from spl.core.entities.control import DSPLImport, DSPLSelfImport
 from spl.core.entities.distribution import DDistribution, validate_distributions
 from spl.core.entities.function import DFunction
+from spl.core.entities.agent import DAgent
 from spl.core.entities.module import DImport, DImportFrom
 from spl.core.entities.node import (
     DFormattedOutputRef,
@@ -62,6 +63,7 @@ SPL_YAML_CONSTRUCTORS = {
     "!DSPLImport": _construct_dataclass(DSPLImport),
     "!DDistribution": _construct_dataclass(DDistribution),
     "!DFunction": _construct_dfunction,
+    "!DAgent": _construct_dataclass(DAgent),
     "!DImport": _construct_dataclass(DImport),
     "!DImportFrom": _construct_dataclass(DImportFrom),
     "!DFormattedOutputRef": _construct_dataclass(DFormattedOutputRef),

@@ -42,6 +42,7 @@ class HeartbeatService:
         self._lifecycle_lock = threading.Lock()
         self._stops: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
+        self._pending_restarts: dict[str, threading.Thread] = {}
         self._last_tick_monotonic: dict[str, float] = {}
         self._last_tick_at: dict[str, str] = {}
         self._watchdog_stop = threading.Event()
@@ -108,6 +109,7 @@ class HeartbeatService:
 
         with self._lifecycle_lock:
             with self._lock:
+                self._pending_restarts.pop(connection_id, None)
                 event = self._stops.get(connection_id)
                 thread = self._threads.get(connection_id)
                 if event is not None:
@@ -173,6 +175,15 @@ class HeartbeatService:
                     "heartbeat thread is wedged; duplicate restart refused for %s",
                     connection_id,
                 )
+                # Retain an explicit reconnect intent. Wait for this exact old
+                # thread's END; never race it with a second lease/claim loop.
+                if force:
+                    with self._lock:
+                        if connection_id not in self._pending_restarts:
+                            waiter = threading.Thread(target=self._restart_after_end,
+                                args=(connection_id, thread), name='spl-heartbeat-restart', daemon=True)
+                            self._pending_restarts[connection_id] = waiter
+                            waiter.start()
                 return
         with self._lock:
             current = self._threads.get(connection_id)
@@ -190,6 +201,25 @@ class HeartbeatService:
             self._last_tick_monotonic[connection_id] = time.monotonic()
             self._last_tick_at[connection_id] = utc_now()
             thread.start()
+
+    def _restart_after_end(self, connection_id: str, old: threading.Thread) -> None:
+        while old.is_alive() and not self._watchdog_stop.is_set():
+            old.join(timeout=.1)
+        with self._lifecycle_lock:
+            with self._lock:
+                requested = self._pending_restarts.get(connection_id) is threading.current_thread()
+                if requested:
+                    self._pending_restarts.pop(connection_id)
+            if not requested or self._watchdog_stop.is_set():
+                return
+            try:
+                credentials = self.store.current_server_connection_credentials()
+            except RuntimeError as exc:
+                if self._store_closed(exc):
+                    return
+                raise
+            if credentials is not None and str(credentials['id']) == connection_id:
+                self._ensure_server_heartbeat_locked(credentials)
 
     def _stop_and_join_all(self, *, except_connection_id: str | None = None) -> None:
         with self._lock:

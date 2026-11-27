@@ -29,6 +29,7 @@ from spl._http import urlopen_verified
 from spl.core import json_contract as m_json_contract
 from spl.daemon.storage_base import default_home, utc_now
 from spl.daemon_client import read_daemon_endpoint
+from spl.personal.deployment15 import acquire_core_lease15, core_lease_context15
 
 LOGGER = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ class DaemonHomeLock:
         self.identity_path = self.home / DAEMON_HOME_IDENTITY_FILENAME
         self._fd: int | None = None
         self.identity: DaemonInstanceIdentity | None = None
+        self._core_boundary15 = None
 
     def __enter__(self) -> DaemonHomeLock:
         self.acquire()
@@ -92,6 +94,19 @@ class DaemonHomeLock:
 
     def acquire(self) -> DaemonInstanceIdentity:
         """Acquire ownership before any store or endpoint mutation."""
+
+        if self._fd is not None or self._core_boundary15 is not None:
+            raise RuntimeError('daemon home lock is already acquired')
+        boundary=acquire_core_lease15(self.home)
+        try:
+            with core_lease_context15(boundary):identity=self._acquire15()
+        except BaseException:
+            if boundary is not None:boundary.release()
+            raise
+        self._core_boundary15=boundary
+        return identity
+
+    def _acquire15(self) -> DaemonInstanceIdentity:
 
         if self._fd is not None:
             raise RuntimeError("daemon home lock is already acquired")
@@ -178,6 +193,15 @@ class DaemonHomeLock:
 
     def release(self) -> None:
         """Record a clean stop, unlock, and retain metadata for recovery."""
+
+        boundary=self._core_boundary15
+        try:
+            with core_lease_context15(boundary):self._release15()
+        finally:
+            self._core_boundary15=None
+            if boundary is not None:boundary.release()
+
+    def _release15(self) -> None:
 
         fd = self._fd
         if fd is None:

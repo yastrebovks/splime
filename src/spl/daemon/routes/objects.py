@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+import math
 from typing import Any
 
 from spl.daemon.routes._helpers import RouteContext, RouteRegistrar
@@ -260,6 +261,10 @@ def register_object_routes(
     @route_errors
     async def register_object() -> Any:
         body = await context.read_json_body()
+        wait_for_server = context.strict_body_bool(body, "wait_for_server")
+        sync_timeout = body.get("sync_timeout_seconds", 30)
+        if type(sync_timeout) not in (int, float) or not math.isfinite(sync_timeout) or not 0 < sync_timeout <= 120:
+            raise ValueError("sync_timeout_seconds must be a finite number between 0 and 120")
         profile_description = body.get("profile_description")
         preserve_description = False
         description = body.get("description")
@@ -306,5 +311,22 @@ def register_object_routes(
             )
             record["sync"] = runtime._local_sync_status()
             runtime._kick_server_sync()
+            if wait_for_server:
+                confirmation = await context.run_blocking(
+                    runtime.confirm_object_publication,
+                    record["sync_event"],
+                    timeout_seconds=float(sync_timeout),
+                )
+                if confirmation is not None:
+                    record["server_publication"] = confirmation
+                    if not confirmation["confirmed"]:
+                        return json_response({
+                            "error": "The object is stored locally, but server publication was not confirmed. "
+                                     "Do not publish again: check client.sync_status() for this publication.",
+                            **confirmation,
+                            "local_object_id": record["id"],
+                            "version_id": record["version_id"],
+                        }, HTTPStatus.GATEWAY_TIMEOUT if confirmation["code"] == "publication_confirmation_timeout"
+                           else HTTPStatus.CONFLICT)
         record["environment_build"] = runtime.prepare_object_environment(record)
         return json_response(record, HTTPStatus.CREATED)

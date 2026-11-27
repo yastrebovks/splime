@@ -1,0 +1,17 @@
+{
+  "protocol": "bounded-context-arm-v1",
+  "protocol_version": 1,
+  "endpoint": "/personal/v1/model-inference-arm",
+  "campaign_source": "BOUNDED_CONTEXT_ARM_V1",
+  "request_keys": ["protocol_version", "plan_digest", "schema", "max_tokens", "step_seconds", "payload_deadline"],
+  "single_request_per_Task": true,
+  "max_output_tokens": 512,
+  "step_seconds": 90,
+  "runtime_aggregate_output_tokens": 512,
+  "inference_sequence_loop_seconds": 120,
+  "deadline": "One monotonic step deadline, clipped by the original campaign payload cutoff and remaining loop. Template, tokenize, cache and generate share it; no renewal at POST, reopen or retry.",
+  "funding": "Original standalone context_budget intent/receipt/Task/action, persisted plan/profile and immutable accepted runtime body/BOUND/current generation must agree before ordinal0 intent. Full context reservation, no generated-token refund.",
+  "END_only": "Only original source.context_arm.operations and the exact new request are eligible; existing registration barrier and positive current scope END remain mandatory. No replay or NULL refund.",
+  "legacy": {"unversioned_campaign_output": 64, "campaign85_output": 64, "campaign95_output": 256, "context_sequence_per_arm": 128, "legacy_step_seconds": 30, "self_test_output": 64, "self_test_seconds": 30},
+  "guarantee": "Finite observation envelope, not quality, speed, physical whole-Task duration or strict_host_total qualification."
+}

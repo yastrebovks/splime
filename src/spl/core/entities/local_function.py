@@ -47,6 +47,7 @@ from types import FunctionType
 from typing import Any, Generator, cast
 
 from spl.core.entities.control import DSPLImport
+from spl.core.entities.captured_values import is_captured_value
 from spl.core.entities.function import (
     DFunction,
     LOCATION_DUNDER_NAME,
@@ -251,7 +252,8 @@ def _local_dependencies(func: FunctionType, tree: ast.FunctionDef) -> Generator[
     for name in names:
         # Aliased imports are rebound by the handler below (which sees both the
         # bound name and the real def name), so this stays a plain dispatch.
-        yield ir_parse(namespace[name], name)
+        if not is_captured_value(namespace[name]):
+            yield ir_parse(namespace[name], name)
     yield from get_static_import_dependencies(tree)
 
 

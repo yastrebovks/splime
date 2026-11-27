@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal, Mapping
 
 from spl.core.manifest import KeepPolicy
+from spl.personal.deployment15 import core_operation15, core_guarded15
 from spl.daemon.repositories import (
     EnvRepository,
     LibraryAdapterRepository,
@@ -62,6 +63,14 @@ class RegistryStore:
     """Compatibility facade over focused daemon registry repositories."""
 
     def __init__(self, home: Path | None = None):
+        from spl.daemon.storage_base import default_home
+        with core_operation15(home or default_home()):
+            try:self._initialize(home)
+            except BaseException:
+                if '_storage' in self.__dict__:self._storage.close()
+                raise
+
+    def _initialize(self, home: Path | None = None):
         self._storage = StorageBase(home)
         self.envs = EnvRepository(self._storage)
         self.server_connections = ServerConnectionRepository(self._storage)
@@ -84,6 +93,7 @@ class RegistryStore:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._storage, name)
 
+    @core_guarded15(lambda store: store.home)
     def bootstrap(self) -> None:
         """Create the database schema and local run directories."""
 
@@ -97,6 +107,11 @@ class RegistryStore:
         )
         self.server_connections.backfill_local_machine_identity()
         self.server_connections.recover_lease_rejected_identity_rows()
+        # Data-only additive inbox migration; importing/opening the registry
+        # never enables Personal execution or starts a worker.
+        from spl.daemon.personal_dispatch_schema import migrate
+
+        migrate(self._storage)
 
     def close(self) -> None:
         """Close the SQLite connection held by this store."""
@@ -167,6 +182,7 @@ class RegistryStore:
         started_at: str | None = None,
         finished_at: str | None = None,
         error: str | None = None,
+        expected_creating_updated_at: str | None = None,
     ) -> dict[str, Any]:
         return self.envs.update_environment_build(
             spec_hash,
@@ -174,6 +190,7 @@ class RegistryStore:
             started_at=started_at,
             finished_at=finished_at,
             error=error,
+            expected_creating_updated_at=expected_creating_updated_at,
         )
 
     def environment_spec_hash_for(
@@ -596,6 +613,15 @@ class RegistryStore:
 
     def get_object_decomposition(self, object_version_id: str) -> dict[str, Any]:
         return self.objects.get_object_decomposition(object_version_id)
+
+    def object_version_exists(self,version_id: str) -> bool:
+        return self.objects.object_version_exists(version_id)
+
+    def opaque_source(self,version_id: str,*,max_bytes: int=32768) -> dict[str,Any]:
+        return self.objects.opaque_source(version_id,max_bytes=max_bytes)
+
+    def data_references(self,version_id: str | None=None) -> list[dict[str,Any]]:
+        return self.objects.data_references(version_id)
 
     def prepared_validation_facts(
         self,

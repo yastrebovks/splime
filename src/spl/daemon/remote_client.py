@@ -1616,6 +1616,16 @@ class ServerClient:
             )
         return body
 
+    def cancel_remote_run(self, run_id: str) -> dict[str, Any]:
+        try:
+            return _as_json_dict(self._json_request('POST', f'/remote-runs/{quote(run_id)}/cancel', {}, auth='user'))
+        except ServerClientError as exc:
+            if exc.status_code == 409 and "only queued remote runs can be cancelled" in str(exc):
+                raise ServerClientError(409, "Running-worker cancellation requires spl-server 0.6.0 or newer; "
+                                        "this server supports queued cancellation only.",
+                                        code="server_version_unsupported") from exc
+            raise
+
     def get_remote_run(self, run_id: str) -> dict[str, Any]:
         # A remote Run is created on behalf of the requesting user and may
         # target a different owner's granted Machine.  Polling it with the

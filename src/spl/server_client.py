@@ -597,10 +597,16 @@ class SPLServerClient:
         return target_path
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
-        return _view_dict(
-            self._json_request("POST", f"/remote-runs/{_url_part(run_id)}/cancel"),
-            RunRecordView,
-        )
+        try:
+            return _view_dict(
+                self._json_request("POST", f"/remote-runs/{_url_part(run_id)}/cancel"),
+                RunRecordView,
+            )
+        except ServerClientError as exc:
+            if exc.status_code == 409 and "only queued remote runs can be cancelled" in str(exc):
+                raise ServerClientError(409, "Running-worker cancellation requires spl-server 0.6.0 or newer; "
+                                        "this server supports queued cancellation only.") from exc
+            raise
 
     def retry_run(self, run_id: str) -> ServerRemoteRun:
         state = _view_dict(

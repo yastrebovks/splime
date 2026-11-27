@@ -30,6 +30,29 @@ def register_meta_routes(
     except Exception:
         release_version = None
 
+    @app.get("/meta/host-resources")
+    @context.route_errors
+    async def host_resources() -> Any:
+        manager = getattr(runtime, "host_manager", None)
+        if manager is None:
+            return context.json_response(
+                {
+                    "schema": "spl.managed-host-capability",
+                    "schema_version": 1,
+                    "available": False,
+                    "reason": "unmanaged_external_runtime",
+                }
+            )
+        return context.json_response(
+            {
+                "schema": "spl.managed-host-capability",
+                "schema_version": 1,
+                "available": True,
+                "resources": await context.run_blocking(manager.host.resources),
+                "error_schema": "spl.managed-host-error.v1",
+            }
+        )
+
     @app.get("/meta/capabilities")
     async def daemon_capabilities() -> Any:
         try:

@@ -926,7 +926,7 @@ def _read_bounded_regular(path: Path, *, maximum: int, label: str) -> bytes:
         before = path.lstat()
     except OSError:
         raise _error("public_artifact_unsafe", f"{label} is not a safe regular file") from None
-    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+    if not stat.S_ISREG(before.st_mode):
         raise _error("public_artifact_unsafe", f"{label} is not a safe regular file")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -937,8 +937,9 @@ def _read_bounded_regular(path: Path, *, maximum: int, label: str) -> bytes:
         details = os.fstat(descriptor)
         if (
             not stat.S_ISREG(details.st_mode)
-            or details.st_nlink != 1
             or (details.st_dev, details.st_ino) != (before.st_dev, before.st_ino)
+            or (details.st_size, details.st_mtime_ns, details.st_ctime_ns)
+            != (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
             or details.st_size < 0
             or details.st_size > maximum
         ):
@@ -953,11 +954,29 @@ def _read_bounded_regular(path: Path, *, maximum: int, label: str) -> bytes:
             if observed > maximum:
                 raise _error("public_artifact_unsafe", f"{label} exceeds the size limit")
             chunks.append(chunk)
+        # Filesystems may expose identical timestamps for same-sized writes.
+        # Verify the bounded snapshot against a second complete descriptor read;
+        # metadata alone cannot establish that the returned bytes stayed stable.
+        first_digest = hashlib.sha256(b"".join(chunks)).digest()
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        verification = hashlib.sha256()
+        verified = 0
+        while True:
+            chunk = os.read(descriptor, min(1024 * 1024, maximum + 1 - verified))
+            if not chunk:
+                break
+            verified += len(chunk)
+            if verified > maximum:
+                raise _error("public_artifact_unsafe", f"{label} changed while it was read")
+            verification.update(chunk)
+        if verified != observed or verification.digest() != first_digest:
+            raise _error("public_artifact_unsafe", f"{label} changed while it was read")
         after = os.fstat(descriptor)
         if (
             observed != details.st_size
             or (after.st_dev, after.st_ino) != (details.st_dev, details.st_ino)
             or after.st_size != observed
+            or (after.st_mtime_ns, after.st_ctime_ns) != (details.st_mtime_ns, details.st_ctime_ns)
         ):
             raise _error("public_artifact_unsafe", f"{label} changed while it was read")
         try:
@@ -966,9 +985,9 @@ def _read_bounded_regular(path: Path, *, maximum: int, label: str) -> bytes:
             raise _error("public_artifact_unsafe", f"{label} changed while it was read") from None
         if (
             not stat.S_ISREG(current.st_mode)
-            or current.st_nlink != 1
             or (current.st_dev, current.st_ino) != (after.st_dev, after.st_ino)
             or current.st_size != observed
+            or (current.st_mtime_ns, current.st_ctime_ns) != (after.st_mtime_ns, after.st_ctime_ns)
         ):
             raise _error("public_artifact_unsafe", f"{label} changed while it was read")
         return b"".join(chunks)
@@ -2245,6 +2264,10 @@ class EmbeddedBackend:
         if not python.is_file():
             return False
         try:
+            # The parent has the version parser and verifies the minimum.
+            # The projected runtime must expose exactly that checked identity;
+            # it need not carry packaging merely to parse a dev/local suffix.
+            expected_version = validate_installed_framework(PUBLIC_EMBEDDED_EXECUTOR)["version"]
             completed = run_process_tree(
                 [
                     str(python),
@@ -2255,7 +2278,7 @@ class EmbeddedBackend:
                         "import importlib.metadata as m; "
                         "from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT as c; "
                         "assert c == 'spl.public_embedded_host.v1'; "
-                        "assert tuple(map(int, m.version('splime').split('.'))) >= (0, 4, 9)"
+                        f"assert m.version('splime') == {expected_version!r}"
                     ),
                 ],
                 env={
@@ -2267,7 +2290,7 @@ class EmbeddedBackend:
                 },
                 timeout=30,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, ValueError):
             return False
         return completed.returncode == 0
 

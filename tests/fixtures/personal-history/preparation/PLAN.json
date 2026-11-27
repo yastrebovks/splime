@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "private-environment72-unbound",
+  "owner_id": "UNBOUND_NO_GRANT",
+  "installation_id": "UNBOUND_NO_GRANT",
+  "authority_id": "UNBOUND_NO_GRANT",
+  "generation": "UNBOUND_NO_GRANT",
+  "profile_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "prefix": "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/12/20261114-prepare72/environment72",
+  "inputs": {
+    "lima.yaml": {
+      "bytes": 880,
+      "sha256": "b227bc8f92eaf27880bcf371eb029b2b9f99d9709883a55ab5c3f74a260b9b71"
+    },
+    "daemon.json": {
+      "bytes": 732,
+      "sha256": "b57155d835f8d30c552dbdd84db1614daf9847ae80fe9cb5cfe25976307b8bb7"
+    },
+    "deny-egress.nft": {
+      "bytes": 229,
+      "sha256": "43c9ecc43ef218615c79395900784ffdcd6730658bb35f5d5b592f37e89a25f8"
+    },
+    "apparmor.profile": {
+      "bytes": 497,
+      "sha256": "6315db80a6da3a745387430a95a6c3eecde40983f3b4251b2af684f32c367e13"
+    },
+    "seccomp.json": {
+      "bytes": 2113,
+      "sha256": "562c2fd5b13a59728bed21ced6fe2989e70b2842041727dfb771705ea4dea03d"
+    },
+    "watchdog-policy.json": {
+      "bytes": 765,
+      "sha256": "408c4a153fa798f337b01d2c86045d36eff5cb621098bc7ded44b49bdfa56fa1"
+    },
+    "guest-prepare.sh": {
+      "bytes": 1686,
+      "sha256": "f2c4e839f78fb2da9486b2b395e8cd1f60ecdcd2d737477bc08e1d6c48923d07"
+    },
+    "Dockerfile": {
+      "bytes": 315,
+      "sha256": "2d979368c104e63440361052a9cdd46b520a9a4e96e4480468111ac325553c64"
+    },
+    "build-image.sh": {
+      "bytes": 922,
+      "sha256": "d26936382c4e613d82897ee687e28639aac635c19c671d13d19de3ef30d85bf6"
+    },
+    "GUEST_LOCK.json": {
+      "bytes": 32886,
+      "sha256": "f2edaf764d3d50f81cf31bb9e186d0bdd05ad46aeb6d15dd336d367b7d19bc39"
+    },
+    "requirements-linux-aarch64.lock": {
+      "bytes": 3370,
+      "sha256": "b85a0a724a22751d0ab07edeace9b68c022539d88180a0b4a6aae3e44fe7b9ea"
+    },
+    "SDK_INPUT.json": {
+      "bytes": 521,
+      "sha256": "808960786cdc8efd1fc8f360b122429d280f4120945754055f35a99cc221502e"
+    }
+  },
+  "steps": [
+    "stage_inputs",
+    "create_vm",
+    "install_engine",
+    "build_image"
+  ],
+  "platform": "lima-2.0.3-vz-ubuntu24.04-arm64-engine27.5.1-api1.47",
+  "limits": {
+    "memory_bytes": 2684354560,
+    "cpu_millicores": 2000,
+    "processes": 32,
+    "disk_bytes": 12884901888,
+    "control_bytes": 268435456
+  }
+}

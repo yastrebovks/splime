@@ -1,0 +1,88 @@
+.table-wrap::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(94, 234, 212, 0.34);
+}
+
+.table-wrap {
+  overflow: auto;
+}
+
+.table-wrap[role="region"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  scrollbar-gutter: stable;
+}
+
+.table-wrap[role="region"]:focus-visible {
+  border-color: var(--cyan);
+  outline: 3px solid rgba(94, 234, 212, 0.34);
+  outline-offset: 3px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 820px;
+}
+
+table.dense-table th,
+table.dense-table td {
+  padding: 8px 10px;
+}
+
+th,
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+th {
+  background: var(--panel-strong);
+  color: var(--soft);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.table-wrap[role="region"] thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+
+td strong,
+td small {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+td small {
+  margin-top: 5px;
+  color: var(--soft);
+}
+
+@media (forced-colors: active) {
+  .table-wrap[role="region"] {
+    border: 1px solid CanvasText;
+  }
+
+  .table-wrap[role="region"]:focus-visible {
+    border-color: Highlight;
+    outline: 3px solid Highlight;
+  }
+
+  .table-wrap[role="region"] thead th {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

@@ -8,6 +8,7 @@ plumbing, while still using only the standard library.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -340,19 +341,22 @@ def write_daemon_endpoint(
 ) -> dict[str, Any]:
     """Publish the current local daemon URL for clients started later."""
 
-    base_url = daemon_url(host, port)
-    payload = {
-        "base_url": base_url,
-        "bind_host": bind_host,
-        "host": host,
-        "port": port,
-    }
-    if api_token is not None:
-        payload["api_token"] = api_token
-    if updated_at is not None:
-        payload["updated_at"] = updated_at
-    _write_json_file(daemon_endpoint_file(home), payload)
-    return payload
+    from spl.personal.deployment15 import core_operation15
+
+    with core_operation15(daemon_endpoint_file(home).parent):
+        base_url = daemon_url(host, port)
+        payload = {
+            "base_url": base_url,
+            "bind_host": bind_host,
+            "host": host,
+            "port": port,
+        }
+        if api_token is not None:
+            payload["api_token"] = api_token
+        if updated_at is not None:
+            payload["updated_at"] = updated_at
+        _write_json_file(daemon_endpoint_file(home), payload)
+        return payload
 
 
 def resolve_api_token(
@@ -390,15 +394,18 @@ def clear_daemon_endpoint(
 ) -> None:
     """Remove a daemon endpoint file when it belongs to the stopping daemon."""
 
-    path = daemon_endpoint_file(home)
-    if base_url is not None:
-        current = read_daemon_endpoint(home)
-        if current is None or current.get("base_url") != base_url.rstrip("/"):
+    from spl.personal.deployment15 import core_operation15
+
+    with core_operation15(daemon_endpoint_file(home).parent):
+        path = daemon_endpoint_file(home)
+        if base_url is not None:
+            current = read_daemon_endpoint(home)
+            if current is None or current.get("base_url") != base_url.rstrip("/"):
+                return
+        try:
+            path.unlink()
+        except FileNotFoundError:
             return
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        return
 
 
 def resolve_base_url(
@@ -1486,6 +1493,8 @@ class Client:
         library_display_name: str | None = None,
         local_only: bool = False,
         profile_description: dict[str, Any] | None = None,
+        wait_for_server: bool = False,
+        sync_timeout_seconds: float = 30,
     ) -> dict[str, Any]:
         """Send a serialized SPL object to the daemon registry.
 
@@ -1523,7 +1532,15 @@ class Client:
             payload["create_library"] = True
         if library_display_name is not None:
             payload["library_display_name"] = library_display_name
-        return _as_json_dict(self._json_request("POST", "/objects", payload))
+        if type(wait_for_server) is not bool:
+            raise ValueError("wait_for_server must be a boolean")
+        if wait_for_server:
+            if type(sync_timeout_seconds) not in (int, float) or not math.isfinite(sync_timeout_seconds) or not 0 < sync_timeout_seconds <= 120:
+                raise ValueError("sync_timeout_seconds must be a finite number greater than 0 and at most 120")
+            payload["wait_for_server"] = True
+            payload["sync_timeout_seconds"] = sync_timeout_seconds
+        return _as_json_dict(self._json_request("POST", "/objects", payload,
+                                             timeout=sync_timeout_seconds + 5 if wait_for_server else DEFAULT_HTTP_TIMEOUT_SECONDS))
 
     def object_profile_status(
         self,
@@ -2073,6 +2090,16 @@ class Client:
             return _as_json_dict(self._json_request("POST", "/runs", payload, timeout=timeout_seconds))
         return _as_json_dict(self._json_request("POST", "/runs", payload))
 
+    def cancel_run(self, run_id: str, *, remote: bool = False) -> dict[str, Any]:
+        prefix = '/remote-runs/' if remote else '/runs/'
+        return _as_json_dict(self._json_request('POST', prefix + quote(run_id) + '/cancel', {}))
+
+    def list_remote_runs(self) -> list[dict[str, Any]]:
+        from spl.daemon.connected_ide import validate_remote_run_list_response
+        document = _as_json_dict(self._json_request('GET', '/server/runs'))
+        validate_remote_run_list_response(document)
+        return _as_json_dict_list(document['runs'])
+
     def get_remote_run(self, run_id: str) -> dict[str, Any]:
         """Read one server-side remote run state through the local daemon."""
 
@@ -2133,7 +2160,7 @@ class Client:
                 continue
             if on_state is not None:
                 on_state(state)
-            if state["status"] in {"succeeded", "failed", "cancelled", "stale"}:
+            if state["status"] in {"succeeded", "failed", "cancelled", "cancel_unknown", "stale"}:
                 return state
             if timeout_seconds is not None and time.monotonic() - started > timeout_seconds:
                 raise TimeoutError(f"remote run did not finish within {timeout_seconds} seconds")

@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from spl.core import json_contract as m_json_contract
 from spl.daemon.secret_store import SecretStore
+from spl.personal.deployment15 import core_operation15, guard_core_public15, CoreStoreLock15, _managed_core15, ManagedCoreBoundaryError
 from spl.daemon.name_validation import NAME_PATTERN as NAME_PATTERN
 from spl.daemon.name_validation import validate_name
 from spl.daemon.telemetry import (
@@ -173,17 +174,42 @@ def _chmod_owner_file(path: Path) -> None:
 
 
 class StorageBase:
+    managed_no_interpreter_probes: bool = False
     """Shared SQLite storage state, paths, locks, and schema bootstrap."""
 
     def __init__(self, home: Path | None = None):
+        with core_operation15(home or default_home()):
+            try:self._initialize(home)
+            except BaseException:
+                if '_connection'in self.__dict__:self._connection.close()
+                self._closed=True
+                raise
+
+    def _initialize(self, home: Path | None = None):
         self.home = (home or default_home()).absolute()
+        if self.home.name=='core' and (self.home.parent/'restore15.json').exists():
+            # Generic SDK callers must also get data-only restored metadata.
+            self.managed_no_interpreter_probes=True
         self.db_path = self.home / "daemon.sqlite3"
+        # Before bootstrap/DDL/legacy migration can lower user_version or change
+        # persistent bytes. Personal schema and daemon schema are independent.
+        if self.db_path.is_file():
+            # immutable forbids SQLite's otherwise writeful WAL/SHM recovery.
+            # This daemon uses DELETE journal mode. Nonempty external WAL needs
+            # an offline verified restore, never an implicit canonical open.
+            with sqlite3.connect(self.db_path.as_uri() + "?mode=ro&immutable=1", uri=True) as probe:
+                if int(probe.execute("PRAGMA user_version").fetchone()[0]) > 6:
+                    raise RuntimeError("daemon_schema_too_new")
+            wal = self.db_path.with_name(self.db_path.name + "-wal")
+            if wal.exists() and wal.stat().st_size:
+                raise RuntimeError("daemon_wal_requires_offline_recovery")
         self.registry_path = self.home / "registry.json"
         self.objects_dir = self.home / "objects"
         self.runs_dir = self.home / "runs"
         self.environment_builds_dir = self.home / "environment-builds"
         self.secret_store = SecretStore(self.home)
-        self._lock = RLock()
+        self._thread_lock = RLock()
+        self._lock = CoreStoreLock15(self._checked_home15, self._thread_lock)
         self._closed = False
         self._python_version_cache: dict[str, str] = {}
         # SQLite cannot create the database file when the parent directory is
@@ -191,6 +217,9 @@ class StorageBase:
         # --home path works on the first run.
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
         _chmod_owner_dir(self.home)
+        root_info=self.home.stat()
+        self._home_binding15=(root_info.st_dev,root_info.st_ino)
+        self._managed_binding15=_managed_core15(self.home) is not None
         self._connection = sqlite3.connect(self.db_path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         _chmod_owner_file(self.db_path)
@@ -203,6 +232,15 @@ class StorageBase:
     def _ensure_open_locked(self) -> None:
         if self._closed:
             raise RuntimeError("store is closed")
+        self._checked_home15()
+
+    def _checked_home15(self):
+        managed=_managed_core15(self.home) is not None
+        if self._managed_binding15 and not managed:raise ManagedCoreBoundaryError('managed_core_identity_missing')
+        if managed:
+            info=self.home.stat(follow_symlinks=False)
+            if (info.st_dev,info.st_ino)!=self._home_binding15:raise ManagedCoreBoundaryError('managed_core_path_changed')
+        return self.home
 
     def register_repositories(self, *repositories: object) -> None:
         """Register aggregate repositories for private cross-aggregate helpers."""
@@ -614,7 +652,8 @@ class StorageBase:
                 """,
                 (OBJECT_IDENTITY_MIGRATION_ID, utc_now()),
             )
-            self._conn.execute(f"PRAGMA user_version = {OBJECT_IDENTITY_SCHEMA_VERSION}")
+            current_version = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
+            self._conn.execute(f"PRAGMA user_version = {max(current_version, OBJECT_IDENTITY_SCHEMA_VERSION)}")
             self._migrate_run_retention_schema_locked()
             self._migrate_sync_event_telemetry_schema_locked()
             self._migrate_library_adapter_schema_locked()
@@ -623,7 +662,7 @@ class StorageBase:
     def close(self) -> None:
         """Close the SQLite connection held by this store."""
 
-        with self._lock:
+        with self._thread_lock:
             if self._closed:
                 return
             self._closed = True
@@ -1763,5 +1802,13 @@ class RepositoryBase:
     def __init__(self, storage: StorageBase):
         self.storage = storage
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        guard_core_public15(cls, lambda repository: getattr(repository.storage, '_checked_home15', lambda: repository.storage.home)())
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self.storage, name)
+
+
+# Public storage migrations/sidecars also span their full file+DB operation.
+guard_core_public15(StorageBase, lambda storage: storage._checked_home15(), skip=('close',))

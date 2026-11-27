@@ -209,17 +209,23 @@ def test_signed_release_retention_correction_is_bound_to_one_test_file(tmp_path)
     relative = "tests/daemon/test_sol_083_retention.py"
     headers = [line for line in patch.read_text().splitlines() if line.startswith("diff --git ")]
     assert headers == [f"diff --git a/{relative} b/{relative}"]
-    fixed = (SPL_ROOT / relative).read_bytes()
+    # This patch targets the published release, whose test has since changed in
+    # development. The frozen original must still match the workflow's own pin.
+    original = (SPL_ROOT / "tests/fixtures/published_retention.txt").read_bytes()
+    assert hashlib.sha256(original).hexdigest() in step["run"]
     target = tmp_path / relative
     target.parent.mkdir(parents=True)
-    target.write_bytes(fixed)
-    subprocess.run(["git", "apply", "--reverse", str(patch)], cwd=tmp_path, check=True)
-    original = target.read_bytes()
-    assert hashlib.sha256(original).hexdigest() in step["run"]
+    target.write_bytes(original)
     assert 'git apply --check "${RUNNER_TEMP}/v0.4.13-retention.patch"' in step["run"]
     assert f"test \"$(git diff --name-only)\" = '{relative}'" in step["run"]
+    subprocess.run(["git", "apply", "--check", str(patch)], cwd=tmp_path, check=True)
     subprocess.run(["git", "apply", str(patch)], cwd=tmp_path, check=True)
-    assert target.read_bytes() == fixed
+    # Reviewed corrected bytes from 4b1ce92:tests/daemon/test_sol_083_retention.py.
+    assert hashlib.sha256(target.read_bytes()).hexdigest() == (
+        "98460e2dddc5f337357b532650cf2af299509d798992ce668153d64ac8f1a108"
+    )
+    subprocess.run(["git", "apply", "--reverse", str(patch)], cwd=tmp_path, check=True)
+    assert target.read_bytes() == original
 
 
 def test_public_release_artifacts_exclude_private_server_bytes() -> None:

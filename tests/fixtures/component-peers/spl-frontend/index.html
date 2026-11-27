@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved theme before the stylesheet paints (no flash). Dark is
+      // the default; only an explicit "light" choice is applied.
+      (function () {
+        try {
+          if (localStorage.getItem("splime.console.theme") === "light") {
+            document.documentElement.setAttribute("data-theme", "light");
+          }
+        } catch (error) {
+          /* localStorage unavailable: stay on the dark default */
+        }
+      })();
+    </script>
+    <style>
+      html{background:#05080d;color:#f7fbff;color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+      html[data-theme="light"]{background:#f3f6fa;color:#152334;color-scheme:light}
+      body{margin:0}.startup-shell{box-sizing:border-box;min-height:100vh;display:grid;place-content:center;padding:32px;gap:18px;max-width:720px;margin:auto}
+      .startup-brand{font-size:36px;font-weight:800;letter-spacing:-1.5px}.startup-brand span{color:#5eead4}.startup-shell h1{font-size:22px;margin:0}.startup-shell p{line-height:1.6;margin:0;opacity:.82}
+      .startup-track{height:3px;overflow:hidden;background:#67809933;border-radius:4px}.startup-track:after{content:"";display:block;background:#5eead4;height:100%;width:35%;animation:startup-pulse 1.8s ease-in-out infinite alternate}
+      .startup-shell[aria-busy="false"] .startup-track{display:none}.startup-shell button{justify-self:start;padding:12px 20px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}.startup-shell button:focus-visible{outline:3px solid #5eead4;outline-offset:4px}
+      #startup-detail{font-size:13px;overflow-wrap:anywhere}@keyframes startup-pulse{to{transform:translateX(180%)}}@media(prefers-reduced-motion:reduce){.startup-track:after{animation:none;width:100%}}
+    </style>
+    <title>splime console</title>
+    <meta
+      name="description"
+      content="splime private execution network control plane console."
+    />
+    <link rel="icon" href="./assets/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="./assets/favicon.png" />
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  </head>
+  <body>
+    <div id="app">
+      <main class="startup-shell" id="startup-shell" aria-busy="true" aria-labelledby="startup-title">
+        <div class="startup-brand" aria-label="splime">splime<span>.</span></div>
+        <h1 id="startup-title">Loading Console</h1>
+        <p id="startup-status" role="status" aria-live="polite">Starting the application…</p>
+        <div class="startup-track" aria-hidden="true"></div>
+        <p id="startup-detail"></p>
+        <button id="startup-retry" type="button" hidden>Retry loading</button>
+        <noscript><p>JavaScript is disabled. Enable JavaScript for this site, then reload to use the splime Console.</p><style>.startup-track,#startup-status{display:none}</style></noscript>
+      </main>
+    </div>
+    <script>
+      // Runs from HTML, before the release gate, stylesheets, Firebase or APIs.
+      (function () {
+        var failed = false, finished = false, controller = new AbortController(), shell = document.getElementById("startup-shell");
+        function mark(name) { try { performance.mark("splime:" + name); } catch (_) {} }
+        function fail(error) {
+          if (failed) return;
+          if (!document.getElementById("startup-shell")) document.getElementById("app").replaceChildren(shell);
+          failed = true; controller.abort(); clearTimeout(timer);
+          document.getElementById("startup-shell").setAttribute("aria-busy", "false");
+          document.getElementById("startup-title").textContent = "Console could not start";
+          document.getElementById("startup-status").textContent = "Check your connection, then retry loading.";
+          // Only gate-generated diagnostics: never display arbitrary response bodies or URLs.
+          document.getElementById("startup-detail").textContent = String(error && error.code || "SPL-CONSOLE-STARTUP-001") + ": " + (error && error.safeMessage || "Application loading failed or exceeded 30 seconds.");
+          document.getElementById("startup-retry").hidden = false; mark("startup-failed");
+        }
+        var timer = setTimeout(function () { fail({code:"SPL-CONSOLE-STARTUP-TIMEOUT"}); }, 30000);
+        window.__SPLIME_STARTUP__ = {
+          signal: controller.signal,
+          stage: function (name, text) { if (failed) throw new Error("Startup cancelled"); var el=document.getElementById("startup-status"); if(el) el.textContent=text; mark(name); },
+          complete: function () { if (failed) throw new Error("Startup cancelled"); if (!finished) { finished=true; clearTimeout(timer); mark("shell-ready"); } },
+          fail: fail
+        };
+        document.getElementById("startup-retry").addEventListener("click", function () { this.disabled=true; location.reload(); });
+        mark("html-feedback");
+      })();
+    </script>
+    <script type="module">
+      const releaseId = "splime-0.6.0";
+      const bootstrapNonce = `${Date.now()}-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
+      window.__SPLIME_SHELL_RELEASE_ID__ = releaseId;
+      import(`./releaseGate.js?bootstrap=${encodeURIComponent(bootstrapNonce)}`)
+        .then(({ bootConsoleRelease }) => (
+          bootConsoleRelease({
+            releaseId,
+            shellReleaseId: releaseId,
+            documentNonce: bootstrapNonce,
+          })
+        ))
+        .catch((error) => window.__SPLIME_STARTUP__.fail(error));
+    </script>
+    <script>
+      // Theme toggle. Delegated on the document so it survives app re-renders
+      // (the console re-renders #app via innerHTML); the theme lives on <html>.
+      document.addEventListener("click", function (event) {
+        var trigger = event.target.closest && event.target.closest('[data-action="toggle-theme"]');
+        if (!trigger) return;
+        var isLight = document.documentElement.getAttribute("data-theme") === "light";
+        var next = isLight ? "dark" : "light";
+        if (next === "light") {
+          document.documentElement.setAttribute("data-theme", "light");
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        try {
+          localStorage.setItem("splime.console.theme", next);
+        } catch (error) {
+          /* ignore persistence failures */
+        }
+      });
+    </script>
+  </body>
+</html>

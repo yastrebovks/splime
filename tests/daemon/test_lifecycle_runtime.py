@@ -266,6 +266,7 @@ def test_preboundary_remote_claim_path_remains_a_blocker_after_drain(
             finished.set()
 
     monkeypatch.setattr(runtime, "_execute_server_job", execute)
+    monkeypatch.setattr(runtime.store, "get_server_connection", lambda _: {"capabilities": {}})
     runtime.accept_server_job(
         {"run": {"id": "remote-run-1"}},
         "connection-1",

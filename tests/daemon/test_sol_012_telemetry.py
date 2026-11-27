@@ -15,7 +15,6 @@ from spl.core.redaction import redact_text
 from spl.daemon import artifact_access
 from spl.daemon.cli import build_parser
 from spl.daemon.storage_base import (
-    LIBRARY_ADAPTER_SCHEMA_VERSION,
     SYNC_EVENT_TELEMETRY_MIGRATION_ID,
 )
 from spl.daemon.server import (
@@ -1001,7 +1000,7 @@ def test_existing_sync_schema_migrates_twice_and_backfills_run_link(tmp_path: Pa
             with upgraded._storage._lock:  # noqa: SLF001 - migration invariant fixture.
                 assert (  # noqa: SLF001
                     upgraded._storage._conn.execute("PRAGMA user_version").fetchone()[0]
-                    == LIBRARY_ADAPTER_SCHEMA_VERSION
+                    == 6
                 )
                 assert upgraded._storage._conn.execute("PRAGMA foreign_key_check").fetchall() == []  # noqa: SLF001
                 assert upgraded._storage._conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"  # noqa: SLF001

@@ -1,0 +1,1355 @@
+{
+  "catalog_revision": 5,
+  "changelog": "Added a distinct small-context512 CPU execution profile on existing Q4_K_M bytes. One family, two weight artifacts, three complete execution profiles. New identity unqualified; no inherited self-test/quality.",
+  "digest": "a7c56977f57f49e23d7ca25abb40e9fe5c690858523874e6d5c4621847c3dc91",
+  "entries": [
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": null,
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Текстовая instruct-модель. Возможности заявлены издателем; SPLime не проверял запуск или качество.",
+      "family": "Qwen2.5",
+      "id": "01a1a13c-1e7c-7b15-b722-7749b3c7a3d6",
+      "kind": "downloadable_profile",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 0.5B Instruct · Q4_K_M",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+        "checked_at": "2026-11-06T20:51:45.709641Z",
+        "license_name": "apache-2.0",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/README.md",
+        "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+      },
+      "revision": 2,
+      "technical": {
+        "bundle_sha256": "42ddbeca582c867877203fcbc324c6593ffe69395cc15768d5151f2ad9a7a057",
+        "embedded_metadata": {
+          "format": "gguf-metadata-v1",
+          "metadata_digest": "7f18f9a847b33bf09c3fad2b38158a46b260bc217011482c8b96ca8f39503941",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab",
+          "weights_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+        },
+        "files": [
+          {
+            "bytes": 491400032,
+            "format": "gguf",
+            "name": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "roles": [
+              "weights",
+              "tokenizer",
+              "template"
+            ],
+            "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+            ],
+            "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/llama-server"
+            },
+            "bytes": 49984,
+            "format": "raw",
+            "name": "llama-server",
+            "roles": [
+              "runtime_binary"
+            ],
+            "sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-server-impl.dylib"
+            },
+            "bytes": 9777736,
+            "format": "raw",
+            "name": "libllama-server-impl.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-common.0.8.0.dylib"
+            },
+            "bytes": 8052632,
+            "format": "raw",
+            "name": "libllama-common.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libmtmd.0.8.0.dylib"
+            },
+            "bytes": 1641088,
+            "format": "raw",
+            "name": "libmtmd.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama.0.8.0.dylib"
+            },
+            "bytes": 3735776,
+            "format": "raw",
+            "name": "libllama.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml.0.28.0.dylib"
+            },
+            "bytes": 60016,
+            "format": "raw",
+            "name": "libggml.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-cpu.0.28.0.dylib"
+            },
+            "bytes": 959216,
+            "format": "raw",
+            "name": "libggml-cpu.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-blas.0.28.0.dylib"
+            },
+            "bytes": 58776,
+            "format": "raw",
+            "name": "libggml-blas.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-metal.0.28.0.dylib"
+            },
+            "bytes": 5655000,
+            "format": "raw",
+            "name": "libggml-metal.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-rpc.0.28.0.dylib"
+            },
+            "bytes": 242800,
+            "format": "raw",
+            "name": "libggml-rpc.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-base.0.28.0.dylib"
+            },
+            "bytes": 770952,
+            "format": "raw",
+            "name": "libggml-base.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          }
+        ],
+        "identity": {
+          "artifact_sha256": "42ddbeca582c867877203fcbc324c6593ffe69395cc15768d5151f2ad9a7a057",
+          "context_tokens": 1024,
+          "evidence": "estimated_unqualified",
+          "files": "absent",
+          "id": "01a1a13c-1e7c-7b15-b722-7749b3c7a3d6",
+          "process": "unavailable",
+          "projector_digest": null,
+          "quantization": "Q4_K_M",
+          "revision": 2,
+          "runtime_digest": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "serving_settings_digest": "fa6470035fb7d1c2b1422a9b454f47ac73c4310063f3609ec6ce55beebb6d0d1",
+          "source_revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab"
+        },
+        "materialization_version": 2,
+        "resource_estimate": {
+          "checked_at": "2026-11-06T20:51:45.709628Z",
+          "evidence_refs": [
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/07/20261106-live46/evidence/actual-source-facts.json",
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/07/20261106-live46/evidence/RUNTIME_CLOSURE.json"
+          ],
+          "kv_bytes_per_context_token": 12288,
+          "loading_bytes": 134217728,
+          "method": "Conservative unqualified CPU estimate:600MiB weights/runtime/overhead +128MiB scratch +128MiB loading; FP16 K/V from actual GGUF dimensions. Exact RSS pending live measurement.",
+          "resident_bytes": 629145600,
+          "scratch_bytes": 134217728
+        },
+        "runtime": {
+          "binary_sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "build": "b12063",
+          "dependency_sha256": [
+            "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4"
+          ],
+          "family": "llama.cpp",
+          "platform": {
+            "accelerator": "cpu",
+            "arch": "arm64",
+            "os": "Darwin"
+          },
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+        },
+        "settings": {
+          "batch_tokens": 32,
+          "context_tokens": 1024,
+          "parallel_requests": 1,
+          "temperature": 0
+        },
+        "supported_settings": {
+          "batch_tokens": [
+            32
+          ],
+          "context_tokens": [
+            1024
+          ],
+          "parallel_requests": [
+            1
+          ],
+          "temperature": [
+            0
+          ]
+        }
+      }
+    },
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": null,
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Exact Q8_0 bytes and embedded metadata verified locally; bounded runtime self-test and pair qualification remain separate evidence.",
+      "family": "Qwen2.5",
+      "id": "01a1a13c-1e7c-7459-baf3-fbaf01ad84f5",
+      "kind": "downloadable_profile",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 0.5B Instruct · Q8_0",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+        "checked_at": "2026-11-15T20:35:43.564716Z",
+        "license_name": "apache-2.0",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/README.md",
+        "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+      },
+      "revision": 2,
+      "technical": {
+        "bundle_sha256": "e03fa31652dde37ad70be4ef1b59863b253002c24048f04cdec2c0d657451d9e",
+        "embedded_metadata": {
+          "format": "gguf-metadata-v1",
+          "metadata_digest": "2cc23b407de635a50aa1bc83395989143bd5b2e5bce7ff692d93ada81757646a",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab",
+          "weights_sha256": "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e"
+        },
+        "files": [
+          {
+            "bytes": 675710816,
+            "format": "gguf",
+            "name": "qwen2.5-0.5b-instruct-q8_0.gguf",
+            "roles": [
+              "weights",
+              "tokenizer",
+              "template"
+            ],
+            "sha256": "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q8_0.gguf"
+            ],
+            "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/llama-server"
+            },
+            "bytes": 49984,
+            "format": "raw",
+            "name": "llama-server",
+            "roles": [
+              "runtime_binary"
+            ],
+            "sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-server-impl.dylib"
+            },
+            "bytes": 9777736,
+            "format": "raw",
+            "name": "libllama-server-impl.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-common.0.8.0.dylib"
+            },
+            "bytes": 8052632,
+            "format": "raw",
+            "name": "libllama-common.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libmtmd.0.8.0.dylib"
+            },
+            "bytes": 1641088,
+            "format": "raw",
+            "name": "libmtmd.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama.0.8.0.dylib"
+            },
+            "bytes": 3735776,
+            "format": "raw",
+            "name": "libllama.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml.0.28.0.dylib"
+            },
+            "bytes": 60016,
+            "format": "raw",
+            "name": "libggml.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-cpu.0.28.0.dylib"
+            },
+            "bytes": 959216,
+            "format": "raw",
+            "name": "libggml-cpu.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-blas.0.28.0.dylib"
+            },
+            "bytes": 58776,
+            "format": "raw",
+            "name": "libggml-blas.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-metal.0.28.0.dylib"
+            },
+            "bytes": 5655000,
+            "format": "raw",
+            "name": "libggml-metal.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-rpc.0.28.0.dylib"
+            },
+            "bytes": 242800,
+            "format": "raw",
+            "name": "libggml-rpc.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-base.0.28.0.dylib"
+            },
+            "bytes": 770952,
+            "format": "raw",
+            "name": "libggml-base.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          }
+        ],
+        "identity": {
+          "artifact_sha256": "e03fa31652dde37ad70be4ef1b59863b253002c24048f04cdec2c0d657451d9e",
+          "context_tokens": 512,
+          "evidence": "estimated_unqualified",
+          "files": "absent",
+          "id": "01a1a13c-1e7c-7459-baf3-fbaf01ad84f5",
+          "process": "unavailable",
+          "projector_digest": null,
+          "quantization": "Q8_0",
+          "revision": 2,
+          "runtime_digest": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "serving_settings_digest": "1c496ee81fce21c7796811a0a37ac0194ac99dfc433cc6cf3a3fe9e999a450a7",
+          "source_revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab"
+        },
+        "materialization_version": 2,
+        "resource_estimate": {
+          "checked_at": "2026-11-15T20:35:43.564502Z",
+          "evidence_refs": [
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/11/20261115-completion83/B/transfer-01/source-facts.json",
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/11/20261115-completion83/B/transfer-01/exact-weights-hash.json",
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/07/20261106-live46/evidence/RUNTIME_CLOSURE.json"
+          ],
+          "kv_bytes_per_context_token": 12288,
+          "loading_bytes": 134217728,
+          "method": "Conservative unqualified CPU estimate:800MiB weights/runtime/overhead +128MiB scratch +128MiB loading; FP16 K/V from actual GGUF dimensions. Native monitoring, not an OS hard cap.",
+          "resident_bytes": 838860800,
+          "scratch_bytes": 134217728
+        },
+        "runtime": {
+          "binary_sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "build": "b12063",
+          "dependency_sha256": [
+            "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4"
+          ],
+          "family": "llama.cpp",
+          "platform": {
+            "accelerator": "cpu",
+            "arch": "arm64",
+            "os": "Darwin"
+          },
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+        },
+        "settings": {
+          "batch_tokens": 32,
+          "context_tokens": 512,
+          "parallel_requests": 1,
+          "temperature": 0
+        },
+        "supported_settings": {
+          "batch_tokens": [
+            32
+          ],
+          "context_tokens": [
+            512
+          ],
+          "parallel_requests": [
+            1
+          ],
+          "temperature": [
+            0
+          ]
+        }
+      }
+    },
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": {
+        "files": [
+          {
+            "bytes": 1117320736,
+            "format": "gguf",
+            "name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "roles": [
+              "weights"
+            ],
+            "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+            ],
+            "upstream_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9"
+          }
+        ],
+        "missing_facts": [
+          "Exact runtime executable SHA256 and complete extracted dependency manifest not published in inspected small release metadata; archive SHA256 is a different identity.",
+          "Embedded tokenizer/template exact identity and required runtime settings/dependency compatibility have not been inspected or qualified.",
+          "Real weights/runtime download budget is 0; no archive or GGUF fetched to infer missing facts."
+        ],
+        "quantization": "Q4_K_M",
+        "runtime_distribution": {
+          "binary_sha256": null,
+          "build": "b12063",
+          "bytes": 16548497,
+          "dependencies_verified": false,
+          "family": "llama.cpp",
+          "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+        }
+      },
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Текстовая instruct-модель. Возможности заявлены издателем; SPLime не проверял запуск или качество.",
+      "family": "Qwen2.5",
+      "id": "01a1a13c-1e7c-7443-a4a2-c7f3f497cf12",
+      "kind": "information_only",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 1.5B Instruct · Q4_K_M",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+        "checked_at": "2026-11-03T11:42:02Z",
+        "license_name": "apache-2.0",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/README.md",
+        "upstream_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9"
+      },
+      "revision": 1,
+      "technical": null
+    },
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": {
+        "files": [
+          {
+            "bytes": 1894532128,
+            "format": "gguf",
+            "name": "qwen2.5-1.5b-instruct-q8_0.gguf",
+            "roles": [
+              "weights"
+            ],
+            "sha256": "d7efb072e7724d25048a4fda0a3e10b04bdef5d06b1403a1c93bd9f1240a63c8",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q8_0.gguf"
+            ],
+            "upstream_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9"
+          }
+        ],
+        "missing_facts": [
+          "Exact runtime executable SHA256 and complete extracted dependency manifest not published in inspected small release metadata; archive SHA256 is a different identity.",
+          "Embedded tokenizer/template exact identity and required runtime settings/dependency compatibility have not been inspected or qualified.",
+          "Real weights/runtime download budget is 0; no archive or GGUF fetched to infer missing facts."
+        ],
+        "quantization": "Q8_0",
+        "runtime_distribution": {
+          "binary_sha256": null,
+          "build": "b12063",
+          "bytes": 16548497,
+          "dependencies_verified": false,
+          "family": "llama.cpp",
+          "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+        }
+      },
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Текстовая instruct-модель. Возможности заявлены издателем; SPLime не проверял запуск или качество.",
+      "family": "Qwen2.5",
+      "id": "01a1a13c-1e7c-7d43-a9e8-50c3d896bebd",
+      "kind": "information_only",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 1.5B Instruct · Q8_0",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+        "checked_at": "2026-11-03T11:42:02Z",
+        "license_name": "apache-2.0",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/README.md",
+        "upstream_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9"
+      },
+      "revision": 1,
+      "technical": null
+    },
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": {
+        "files": [
+          {
+            "bytes": 2104932768,
+            "format": "gguf",
+            "name": "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "roles": [
+              "weights"
+            ],
+            "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"
+            ],
+            "upstream_revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe"
+          }
+        ],
+        "missing_facts": [
+          "Exact runtime executable SHA256 and complete extracted dependency manifest not published in inspected small release metadata; archive SHA256 is a different identity.",
+          "Embedded tokenizer/template exact identity and required runtime settings/dependency compatibility have not been inspected or qualified.",
+          "Real weights/runtime download budget is 0; no archive or GGUF fetched to infer missing facts."
+        ],
+        "quantization": "Q4_K_M",
+        "runtime_distribution": {
+          "binary_sha256": null,
+          "build": "b12063",
+          "bytes": 16548497,
+          "dependencies_verified": false,
+          "family": "llama.cpp",
+          "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+        }
+      },
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Текстовая instruct-модель. Возможности заявлены издателем; SPLime не проверял запуск или качество. Лицензия Qwen Research: условия отличаются от Apache-2.0; см. первичный текст.",
+      "family": "Qwen2.5",
+      "id": "01a1a13c-1e7c-756d-9c4c-6b11f0c7dbfa",
+      "kind": "information_only",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 3B Instruct · Q4_K_M",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-3B-Instruct",
+        "checked_at": "2026-11-03T11:42:02Z",
+        "license_name": "qwen-research",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/blob/7dabda4d13d513e3e842b20f0d435c732f172cbe/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/blob/7dabda4d13d513e3e842b20f0d435c732f172cbe/README.md",
+        "upstream_revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe"
+      },
+      "revision": 1,
+      "technical": null
+    },
+    {
+      "author": "Qwen / Alibaba Cloud",
+      "candidate": null,
+      "declared_capabilities": [
+        "text-generation",
+        "chat (publisher-declared)"
+      ],
+      "description": "Explicit small-context CPU profile: 512 context / batch32 / parallel1 / temperature0. Same immutable Q4 bytes as the separately identified manual1024 profile. Resource estimate only; this new identity has no inherited runtime or quality evidence.",
+      "family": "Qwen2.5",
+      "id": "01a1f3aa-f761-7ff3-bacf-885e2cac160c",
+      "kind": "downloadable_profile",
+      "languages": [
+        "en"
+      ],
+      "modality": "text",
+      "name": "Qwen2.5 0.5B Instruct · Q4_K_M · small context 512",
+      "provenance": {
+        "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+        "checked_at": "2026-11-06T20:51:45.709641Z",
+        "license_name": "apache-2.0",
+        "license_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/LICENSE",
+        "model_card": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/README.md",
+        "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+      },
+      "revision": 1,
+      "technical": {
+        "bundle_sha256": "42ddbeca582c867877203fcbc324c6593ffe69395cc15768d5151f2ad9a7a057",
+        "embedded_metadata": {
+          "format": "gguf-metadata-v1",
+          "metadata_digest": "7f18f9a847b33bf09c3fad2b38158a46b260bc217011482c8b96ca8f39503941",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab",
+          "weights_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+        },
+        "files": [
+          {
+            "bytes": 491400032,
+            "format": "gguf",
+            "name": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "roles": [
+              "weights",
+              "tokenizer",
+              "template"
+            ],
+            "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+            "sources": [
+              "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+            ],
+            "upstream_revision": "9217f5db79a29953eb74d5343926648285ec7e67"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/llama-server"
+            },
+            "bytes": 49984,
+            "format": "raw",
+            "name": "llama-server",
+            "roles": [
+              "runtime_binary"
+            ],
+            "sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-server-impl.dylib"
+            },
+            "bytes": 9777736,
+            "format": "raw",
+            "name": "libllama-server-impl.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama-common.0.8.0.dylib"
+            },
+            "bytes": 8052632,
+            "format": "raw",
+            "name": "libllama-common.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libmtmd.0.8.0.dylib"
+            },
+            "bytes": 1641088,
+            "format": "raw",
+            "name": "libmtmd.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libllama.0.8.0.dylib"
+            },
+            "bytes": 3735776,
+            "format": "raw",
+            "name": "libllama.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml.0.28.0.dylib"
+            },
+            "bytes": 60016,
+            "format": "raw",
+            "name": "libggml.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-cpu.0.28.0.dylib"
+            },
+            "bytes": 959216,
+            "format": "raw",
+            "name": "libggml-cpu.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-blas.0.28.0.dylib"
+            },
+            "bytes": 58776,
+            "format": "raw",
+            "name": "libggml-blas.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-metal.0.28.0.dylib"
+            },
+            "bytes": 5655000,
+            "format": "raw",
+            "name": "libggml-metal.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-rpc.0.28.0.dylib"
+            },
+            "bytes": 242800,
+            "format": "raw",
+            "name": "libggml-rpc.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          },
+          {
+            "archive_member": {
+              "archive": {
+                "bytes": 16548497,
+                "sha256": "892b2823184bedbba35c7cbc52a368e2d83310631d25ebd950f5a5a48bfa131e",
+                "sources": [
+                  "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+                ],
+                "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+              },
+              "path": "llama-b12063/libggml-base.0.28.0.dylib"
+            },
+            "bytes": 770952,
+            "format": "raw",
+            "name": "libggml-base.0.dylib",
+            "roles": [
+              "dependency"
+            ],
+            "sha256": "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4",
+            "sources": [
+              "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-macos-arm64.tar.gz"
+            ],
+            "upstream_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+          }
+        ],
+        "identity": {
+          "artifact_sha256": "42ddbeca582c867877203fcbc324c6593ffe69395cc15768d5151f2ad9a7a057",
+          "context_tokens": 512,
+          "evidence": "estimated_unqualified",
+          "files": "absent",
+          "id": "01a1f3aa-f761-7ff3-bacf-885e2cac160c",
+          "process": "unavailable",
+          "projector_digest": null,
+          "quantization": "Q4_K_M",
+          "revision": 1,
+          "runtime_digest": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "serving_settings_digest": "1c496ee81fce21c7796811a0a37ac0194ac99dfc433cc6cf3a3fe9e999a450a7",
+          "source_revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+          "template_digest": "aec15e6c9e71a3a6b4e8c3628ce66aa6d74cabc073cccdbbfee2fc56c0992aaf",
+          "tokenizer_digest": "b4d65d4f3472eaff928080176c93480e18251413516aeca4541d2bff515941ab"
+        },
+        "materialization_version": 2,
+        "resource_estimate": {
+          "checked_at": "2026-11-06T20:51:45.709628Z",
+          "evidence_refs": [
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/07/20261106-live46/evidence/actual-source-facts.json",
+            "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/07/20261106-live46/evidence/RUNTIME_CLOSURE.json"
+          ],
+          "kv_bytes_per_context_token": 12288,
+          "loading_bytes": 134217728,
+          "method": "Conservative unqualified CPU estimate:600MiB weights/runtime/overhead +128MiB scratch +128MiB loading; FP16 K/V from actual GGUF dimensions. Exact RSS pending live measurement.",
+          "resident_bytes": 629145600,
+          "scratch_bytes": 134217728
+        },
+        "runtime": {
+          "binary_sha256": "3d81b7997317e5ffd13ed3ba32436658e0f4067172cea3674b4215b39d4635be",
+          "build": "b12063",
+          "dependency_sha256": [
+            "0040c823487cfb0b044f9d0cc9909db784ee3554e01c3d923874c970e5602bee",
+            "a651a6c04d8d2b1d241a4bc0b9f870ea9f928b734f64ff91d2226bfc0bfe8437",
+            "9df5aeb1a95c876272313fdd0cbe8833d0acea5cdb46113ab1ba6fad73913e49",
+            "2532198f83afd7ef9ec35c0308813213c67e1547a592db9423d37637d58021b9",
+            "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d",
+            "88648eb01a729e50b5fa70b6576ebcebf4ca222c4f80ee8e961c1922c95e0259",
+            "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603",
+            "81aa914fc540d60749be13ab5eef43d1c98e10df509afdd263fb0b7c0421c45a",
+            "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad",
+            "b4574610cf06acbb8b306300d4546ded70de69223bb9274ccf4b2712938a64f4"
+          ],
+          "family": "llama.cpp",
+          "platform": {
+            "accelerator": "cpu",
+            "arch": "arm64",
+            "os": "Darwin"
+          },
+          "source_revision": "2cbca389f515df455412dafa07e2b1359cc72a6d"
+        },
+        "settings": {
+          "batch_tokens": 32,
+          "context_tokens": 512,
+          "parallel_requests": 1,
+          "temperature": 0
+        },
+        "supported_settings": {
+          "batch_tokens": [
+            32
+          ],
+          "context_tokens": [
+            512
+          ],
+          "parallel_requests": [
+            1
+          ],
+          "temperature": [
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "published_at": "2026-11-19T12:14:17.046407Z",
+  "publisher": "splime-bundled",
+  "schema_version": 1
+}

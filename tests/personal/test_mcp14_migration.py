@@ -1,0 +1,32 @@
+"""17→18 additive migration rollback and immutable metadata history."""
+import sqlite3
+import pytest
+from spl.personal import PersonalStore, PersonalError
+from spl.personal.migrations import SCHEMA_VERSION
+from .fixtures.database import legacy_database
+
+
+def saved(db):
+    with sqlite3.connect(db) as c:
+        tables=[x[0] for x in c.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        return c.execute('PRAGMA user_version').fetchone()[0],{t:list(c.execute('SELECT * FROM '+t+' ORDER BY rowid')) for t in tables}
+
+
+@pytest.mark.parametrize('point',['mcp14_migration_statement','mcp14_migration_before_version','none'])
+def test_upgrade17_exact_retention_fault_repeat(tmp_path,ids,point):
+    home=tmp_path/'migration14'
+    legacy_database(home,ids,17)
+    db=home/'personal.sqlite3'
+    before=saved(db);seen=[]
+    def fail(name):
+        if name==point:seen.append(name);raise OSError('migration14 fixture')
+    if point!='none':
+        with pytest.raises(PersonalError):PersonalStore(home,*ids,reserve_bytes=0,fault=fail)
+        assert seen and saved(db)==before
+    for _ in range(2):
+        with PersonalStore(home,*ids,reserve_bytes=0) as s:assert s.health()['schema_version']==SCHEMA_VERSION
+        version,after=saved(db);assert version==SCHEMA_VERSION
+        assert {k:after[k] for k in before[1]}==before[1]
+        registry_tables={'agent_versions','agent_runs','agent_operations','function_versions','function_operations','function_tool_names','function_migrations','function_mcp_connections','function_mcp_commands','function_worker_tasks','model_api_connections','model_api_commands'}
+        assert all(k.startswith(('mcp14_','fleet')) or k in registry_tables for k in set(after)-set(before[1]))
+        assert all(not v for k,v in after.items() if k.startswith('mcp14_') or k in registry_tables)

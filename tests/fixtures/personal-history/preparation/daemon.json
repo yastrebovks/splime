@@ -1,0 +1,35 @@
+{
+  "hosts": [
+    "unix:///run/splime72/engine.sock"
+  ],
+  "data-root": "/var/lib/splime72/docker",
+  "exec-root": "/run/splime72/engine",
+  "pidfile": "/run/splime72/dockerd.pid",
+  "group": "root",
+  "iptables": false,
+  "ip6tables": false,
+  "ip-forward": false,
+  "ip-masq": false,
+  "bridge": "none",
+  "userland-proxy": false,
+  "live-restore": false,
+  "log-driver": "local",
+  "log-opts": {
+    "max-size": "1m",
+    "max-file": "1"
+  },
+  "default-ulimits": {
+    "nofile": {
+      "Name": "nofile",
+      "Hard": 1024,
+      "Soft": 1024
+    },
+    "fsize": {
+      "Name": "fsize",
+      "Hard": 1048576,
+      "Soft": 1048576
+    }
+  },
+  "no-new-privileges": true,
+  "seccomp-profile": "/run/splime72/seccomp.json"
+}

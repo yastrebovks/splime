@@ -1,0 +1,96 @@
+{
+  "schema": "splime.r1-function-migration-fixture/v1",
+  "solution": {
+    "approved_at": 1795594673.998764,
+    "created_at": 1795594673.997314,
+    "dependencies": [],
+    "entrypoint": "migrated_increment",
+    "filename": "my_function.py",
+    "id": "01a211c8-5f4d-770a-b968-b6b713dc18e2",
+    "input_order": [
+      "value"
+    ],
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "default": 41,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "migrated_increment",
+    "notice": "Runs on this computer with your user permissions. Not a sandbox.",
+    "operation_id": "52820fad-feeb-4d81-9e6b-6e0c3b2f4ce0",
+    "provenance": "owner",
+    "source": "def migrated_increment(value: int = 41) -> int:\n    return value + 1\n",
+    "source_digest": "0ad831f0e27fdf9a5c6a8edbe1e02e0340d0bf5b6c6929bb0aa1503744df3380",
+    "state": "approved",
+    "trust_mode": "trusted_local"
+  },
+  "task": {
+    "admission": {
+      "demand": {
+        "cpu_millicores": 1000,
+        "disk_bytes": 1048576,
+        "loading_bytes": 134217728,
+        "processes": 2,
+        "required_enforcement": "admission_monitoring",
+        "resident_bytes": 0,
+        "resource_class": "tool",
+        "schema_version": 1,
+        "scratch_bytes": 0,
+        "tool_bytes": 134217728,
+        "vram_bytes": 0
+      },
+      "notice": "Resource checks and usage tracking. Not OS-enforced limits.",
+      "policy_revision": 1,
+      "resource_mode": "admission_monitoring",
+      "trust_mode": "trusted_local"
+    },
+    "arguments": {
+      "value": 41
+    },
+    "created_at": 1795594674.046998,
+    "duration_seconds": 0.15412912506144494,
+    "error": null,
+    "events": [
+      {
+        "message": "running",
+        "phase": "running"
+      }
+    ],
+    "exit_confirmed": true,
+    "function": "migrated_increment",
+    "id": "01a211c8-5f7e-7080-8a5b-ceee022073af",
+    "logs_truncated": false,
+    "memory_bytes": 0,
+    "name": "migrated_increment",
+    "processes": 1,
+    "result": 42,
+    "revision": 8,
+    "solution_id": "01a211c8-5f4d-770a-b968-b6b713dc18e2",
+    "source": "Personal",
+    "state": "succeeded",
+    "stderr": "",
+    "stdout": "",
+    "supervisor": {
+      "pid": 12893,
+      "started_at": 1795594674.047424
+    },
+    "trust_mode": "trusted_local",
+    "worker_pid": 12894,
+    "worker_started_at": 1795594674.209343
+  },
+  "run_operation": "ab6f7605-1cba-42e3-acec-7f79ff053383",
+  "run_request": {
+    "operation_id": "ab6f7605-1cba-42e3-acec-7f79ff053383",
+    "solution_id": "01a211c8-5f4d-770a-b968-b6b713dc18e2",
+    "arguments": {},
+    "timeout_seconds": 30,
+    "source": "Personal",
+    "kind": "run"
+  }
+}

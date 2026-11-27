@@ -6,3 +6,15 @@ This product includes software developed as part of the splime project
 
 Licensed under the Apache License, Version 2.0. You may obtain a copy of
 the License at http://www.apache.org/licenses/LICENSE-2.0.
+
+The independently authored concise-output fragment
+caveman-derived-v4.0.0-spl09.1 is informed by Caveman v4.0.0,
+commit 060461c0826452f9fe1805dd4fe3311657d8686b.
+Caveman: Copyright 2026 Julius Brussee. Apache License, Version 2.0.
+Source: https://github.com/JuliusBrussee/caveman
+No Caveman runtime, proxy, engine, routing, or global skill is bundled.
+
+The schedule calendar resolver depends on tzdata2026.2 (IANA2026b),
+Python tzdata project. Package code is PSF-licensed; timezone data is
+Apache2.0-licensed. The offline bundle includes the distribution licenses
+and exact local RECORD-verified repack provenance.

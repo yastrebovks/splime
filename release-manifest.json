@@ -1,29 +1,29 @@
 {
   "schema_version": 2,
-  "release_id": "splime-0.4.13",
-  "version": "0.4.13",
+  "release_id": "splime-0.6.0",
+  "version": "0.6.0",
   "source_date_epoch": null,
   "packages": {
-    "framework": "0.4.13",
-    "daemon": "0.4.13",
-    "server": "0.4.13",
-    "console": "0.4.13"
+    "framework": "0.6.0",
+    "daemon": "0.6.0",
+    "server": "0.6.0",
+    "console": "0.6.0"
   },
   "python": {
     "distribution": "splime",
     "requires_python": ">=3.13",
-    "project_url": "https://pypi.org/project/splime/0.4.13/",
-    "install_requirement": "splime==0.4.13",
+    "project_url": "https://pypi.org/project/splime/0.6.0/",
+    "install_requirement": "splime==0.6.0",
     "artifacts": [
       {
-        "filename": "splime-0.4.13-py3-none-any.whl",
-        "path": "artifacts/python/splime-0.4.13-py3-none-any.whl",
+        "filename": "splime-0.6.0-py3-none-any.whl",
+        "path": "artifacts/python/splime-0.6.0-py3-none-any.whl",
         "url": null,
         "sha256": null
       },
       {
-        "filename": "splime-0.4.13.tar.gz",
-        "path": "artifacts/python/splime-0.4.13.tar.gz",
+        "filename": "splime-0.6.0.tar.gz",
+        "path": "artifacts/python/splime-0.6.0.tar.gz",
         "url": null,
         "sha256": null
       }
@@ -31,13 +31,13 @@
   },
   "console": {
     "url": "https://splime.io/app/",
-    "integrity_url": "https://splime.io/app/static-integrity.json?release=splime-0.4.13",
+    "integrity_url": "https://splime.io/app/static-integrity.json?release=splime-0.6.0",
     "integrity_path": "artifacts/console/static-integrity.json",
     "integrity_sha256": null,
     "cache_policy": "unhashed assets revalidate; only content-hashed assets are immutable"
   },
   "server": {
-    "schema_target": 49,
+    "schema_target": 54,
     "deployment_receipt_schema": 1
   },
   "official_registry": {
@@ -108,7 +108,34 @@
     "manifest_evidence": "spl.execution_manifest.v1",
     "console_persisted_data": 4,
     "release_manifest": 2,
-    "deployment_receipt": 1
+    "deployment_receipt": 1,
+    "device_fleet": {
+      "contract": "spl.device_fleet/v1",
+      "schema_min": 1,
+      "schema_max": 1,
+      "mode": "contract_only",
+      "executable": false
+    },
+    "device_fleet_offline": {
+      "contract": "spl.device_fleet.offline/v1",
+      "schema_min": 1,
+      "schema_max": 1,
+      "mandatory_features": [
+        "finite_escrow",
+        "original_occurrence",
+        "fenced_authority",
+        "separate_end",
+        "controller_continuity"
+      ],
+      "offline_default": false,
+      "max_permits": 8,
+      "max_live_permits_per_target": 8,
+      "max_wire_bytes": 524288,
+      "qualification": "SOFTWARE_ONLY_NOT_PHYSICAL",
+      "profile": "trusted_owner_text_v1",
+      "mode": "SOFTWARE_ONLY_SUPPORTED",
+      "executable": false
+    }
   },
   "compatibility": {
     "matrix": "release/compatibility-matrix.json",
@@ -119,10 +146,10 @@
   "components": {
     "framework": {
       "repository": "https://github.com/yastrebovks/splime",
-      "source_ref": "v0.4.13",
+      "source_ref": "v0.6.0",
       "source_binding": "signed_tag_external_provenance",
       "source_commit": null,
-      "package_version": "0.4.13",
+      "package_version": "0.6.0",
       "artifact": {
         "identifier": "splime",
         "path": null,
@@ -134,10 +161,10 @@
     },
     "daemon": {
       "repository": "https://github.com/yastrebovks/splime",
-      "source_ref": "v0.4.13",
+      "source_ref": "v0.6.0",
       "source_binding": "signed_tag_external_provenance",
       "source_commit": null,
-      "package_version": "0.4.13",
+      "package_version": "0.6.0",
       "artifact": {
         "identifier": "splime",
         "path": null,
@@ -176,10 +203,10 @@
     },
     "server": {
       "repository": "gitlab.com/spl894143/spl-server",
-      "source_ref": "v0.4.13",
+      "source_ref": "v0.6.0",
       "source_binding": "pinned_commit",
       "source_commit": null,
-      "package_version": "0.4.13",
+      "package_version": "0.6.0",
       "artifact": {
         "identifier": "spl-server",
         "path": null,
@@ -214,15 +241,42 @@
           "spl.sync.flush_without_claim.v1",
           "catalogue_manifest_v1"
         ],
-        "deployment_receipt": 1
+        "deployment_receipt": 1,
+        "device_fleet": {
+          "contract": "spl.device_fleet/v1",
+          "schema_min": 1,
+          "schema_max": 1,
+          "mode": "contract_only",
+          "executable": false
+        },
+        "device_fleet_offline": {
+          "contract": "spl.device_fleet.offline/v1",
+          "schema_min": 1,
+          "schema_max": 1,
+          "mandatory_features": [
+            "finite_escrow",
+            "original_occurrence",
+            "fenced_authority",
+            "separate_end",
+            "controller_continuity"
+          ],
+          "offline_default": false,
+          "max_permits": 8,
+          "max_live_permits_per_target": 8,
+          "max_wire_bytes": 524288,
+          "qualification": "SOFTWARE_ONLY_NOT_PHYSICAL",
+          "profile": "trusted_owner_text_v1",
+          "mode": "SOFTWARE_ONLY_SUPPORTED",
+          "executable": false
+        }
       }
     },
     "console": {
       "repository": "gitlab.com/spl894143/spl-frontend",
-      "source_ref": "v0.4.13",
+      "source_ref": "v0.6.0",
       "source_binding": "pinned_commit",
       "source_commit": null,
-      "package_version": "0.4.13",
+      "package_version": "0.6.0",
       "artifact": {
         "identifier": "splime-console",
         "path": null,
@@ -236,8 +290,8 @@
   },
   "install_page_urls": [
     "https://splime.io/install.html",
-    "https://pypi.org/project/splime/0.4.13/",
-    "https://github.com/yastrebovks/splime/releases/download/v0.4.13/release-manifest.json"
+    "https://pypi.org/project/splime/0.6.0/",
+    "https://github.com/yastrebovks/splime/releases/download/v0.6.0/release-manifest.json"
   ],
   "public_artifacts": [
     {
@@ -245,53 +299,53 @@
       "sha256": null
     }
   ],
-  "manifest_url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/release-manifest.json",
+  "manifest_url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/release-manifest.json",
   "github_release": {
-    "url": "https://github.com/yastrebovks/splime/releases/tag/v0.4.13",
+    "url": "https://github.com/yastrebovks/splime/releases/tag/v0.6.0",
     "assets": [
       {
         "name": "source-release-manifest.json",
         "path": "artifacts/source-release-manifest.json",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/source-release-manifest.json",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/source-release-manifest.json",
         "sha256": null
       },
       {
         "name": "release-artifact-bom.sha256",
         "path": "artifacts/release-artifact-bom.sha256",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/release-artifact-bom.sha256",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/release-artifact-bom.sha256",
         "sha256": null
       },
       {
-        "name": "splime-0.4.13-py3-none-any.whl",
-        "path": "artifacts/python/splime-0.4.13-py3-none-any.whl",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/splime-0.4.13-py3-none-any.whl",
+        "name": "splime-0.6.0-py3-none-any.whl",
+        "path": "artifacts/python/splime-0.6.0-py3-none-any.whl",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/splime-0.6.0-py3-none-any.whl",
         "sha256": null
       },
       {
-        "name": "splime-0.4.13.tar.gz",
-        "path": "artifacts/python/splime-0.4.13.tar.gz",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/splime-0.4.13.tar.gz",
+        "name": "splime-0.6.0.tar.gz",
+        "path": "artifacts/python/splime-0.6.0.tar.gz",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/splime-0.6.0.tar.gz",
         "sha256": null
       },
       {
-        "name": "splime-console-0.4.13.tar.gz",
-        "path": "artifacts/splime-console-0.4.13.tar.gz",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/splime-console-0.4.13.tar.gz",
+        "name": "splime-console-0.6.0.tar.gz",
+        "path": "artifacts/splime-console-0.6.0.tar.gz",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/splime-console-0.6.0.tar.gz",
         "sha256": null
       },
       {
         "name": "static-integrity.json",
         "path": "artifacts/console/static-integrity.json",
-        "url": "https://github.com/yastrebovks/splime/releases/download/v0.4.13/static-integrity.json",
+        "url": "https://github.com/yastrebovks/splime/releases/download/v0.6.0/static-integrity.json",
         "sha256": null
       }
     ]
   },
   "docker": {
     "repository": "yastrebovks/spl-daemon",
-    "tag": "0.4.13",
+    "tag": "0.6.0",
     "source_repository": "https://github.com/yastrebovks/splime",
-    "source_ref": "v0.4.13",
+    "source_ref": "v0.6.0",
     "source_path": "deploy/dockerhub",
     "manifest_digest": null,
     "platform_digests": {
@@ -299,8 +353,8 @@
       "linux/arm64": null
     },
     "advertised_in_console": false,
-    "verification_url": "https://hub.docker.com/v2/repositories/yastrebovks/spl-daemon/tags/0.4.13",
-    "publication_url": "https://hub.docker.com/r/yastrebovks/spl-daemon/tags?name=0.4.13"
+    "verification_url": "https://hub.docker.com/v2/repositories/yastrebovks/spl-daemon/tags/0.6.0",
+    "publication_url": "https://hub.docker.com/r/yastrebovks/spl-daemon/tags?name=0.6.0"
   },
   "publication_order": [
     "pypi",

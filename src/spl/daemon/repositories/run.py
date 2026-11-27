@@ -270,6 +270,7 @@ class RunRepository(RepositoryBase):
         _postcommit_confirm: Callable[[], None] | None = None,
         _browser_adapter_admission: dict[str, Any] | None = None,
         _runtime_adapter_semantic_claim: bool = False,
+        _personal_dispatch_marker: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create a run for an exact object version and persist initial state.
 
@@ -283,6 +284,10 @@ class RunRepository(RepositoryBase):
 
         if (_precommit_check is None) != (_postcommit_confirm is None):
             raise ValueError("guarded Run commit callbacks must be provided together")
+        if _personal_dispatch_marker is not None:
+            if _precommit_check is None or set(_personal_dispatch_marker) != {"scope_digest", "key", "digest"}:
+                raise ValueError("personal dispatch marker requires an atomic admission")
+            m_json_contract.validate_json_value(_personal_dispatch_marker)
         if _browser_adapter_admission is not None:
             if (
                 not isinstance(_browser_adapter_admission, dict)
@@ -308,6 +313,8 @@ class RunRepository(RepositoryBase):
         object_name, function = split_object_function_ref(object_name, function)
         if object_version_id is not None:
             object_record = self.get_object_version(object_version_id, include_yaml=False)
+            if object_record['kind'] == 'agent':
+                raise ValueError('Run Agent objects through client.agents; ordinary Function execution cannot execute an Agent.')
         else:
             object_record = self.get_object(
                 object_name,
@@ -316,6 +323,8 @@ class RunRepository(RepositoryBase):
                 owner_id=owner_id,
                 library=library,
             )
+        if object_record['kind'] == 'agent':
+            raise ValueError('Run Agent objects through client.agents; ordinary execution cannot execute an Agent.')
         entrypoint = self._run_entrypoint_for(object_record, function)
         signature = build_signature(object_record, function=function)
         runtime_config = runtime_config_for_run(
@@ -434,6 +443,9 @@ class RunRepository(RepositoryBase):
                 run_dir.chmod(0o700)
             except OSError:
                 pass
+
+            if _personal_dispatch_marker is not None:
+                write_json(run_dir / "personal-dispatch.json", _personal_dispatch_marker)
 
             staged_runtime_document = None
             if prepared_runtime_adapters is not None:
@@ -605,6 +617,7 @@ class RunRepository(RepositoryBase):
         """Merge changes into a run row and return the new state."""
 
         run_id = validate_name(run_id)
+        if self._restored15(run_id):raise RuntimeError('restored_core_run_is_read_only_history')
         target_status = changes.get("status")
         if target_status is not None and target_status not in LOCAL_RUN_STATUSES:
             raise ValueError(f"unknown local run status: {target_status}")
@@ -1271,6 +1284,7 @@ class RunRepository(RepositoryBase):
     def _write_run_state_file(self, state: dict[str, Any]) -> None:
         """Write a diagnostic state snapshot next to worker files."""
 
+        if self._restored15(state['id']):return
         run_dir = state.get("run_dir")
         if run_dir:
             write_json(Path(run_dir) / "state.json", state)
@@ -1301,12 +1315,14 @@ class RunRepository(RepositoryBase):
         return manifest
 
     def _run_list_fields(self, state: dict[str, Any]) -> dict[str, Any]:
-        run_dir = _state_run_dir(state)
+        historical=self._restored15(state['id'])
+        run_dir = None if historical else _state_run_dir(state)
         manifest = state.get("manifest")
         manifest_summary: dict[str, Any] = {}
         if isinstance(manifest, dict):
             manifest_summary = m_manifest.manifest_summary(manifest, run_dir=run_dir)
         return {
+            "restored_history": historical,
             "mode": "local",
             "output": (state.get("input") or {}).get("output") if isinstance(state.get("input"), dict) else None,
             "has_manifest": isinstance(manifest, dict),
@@ -1417,6 +1433,7 @@ class RunRepository(RepositoryBase):
         return False
 
     def _worker_runtime_marker(self, state: dict[str, Any]) -> dict[str, Any]:
+        if self._restored15(state['id']):return {}
         run_dir = state.get("run_dir")
         if not run_dir:
             return {}
@@ -1437,6 +1454,11 @@ class RunRepository(RepositoryBase):
         if marker.get("generated_module_name") is not None:
             result["generated_module_name"] = marker["generated_module_name"]
         return result
+
+    def _restored15(self,run_id):
+        if self.home.name!='core' or not(self.home.parent/'restore15.json').exists():return False
+        from spl.personal.restore15 import archived
+        return archived(self.home.parent,'core_run',run_id)
 
 
 def _state_run_dir(state: dict[str, Any]) -> Path | None:

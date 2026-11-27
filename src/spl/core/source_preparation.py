@@ -275,6 +275,15 @@ _JSON_TYPE_NAMES = frozenset(
 _STDLIB_MODULES = frozenset(
     {
         "base64",
+        # Exact Python3.13 standard-library roots, not dependency/grant facts.
+        "builtins",
+        "socket",
+        "sys",
+        "os",
+        "threading",
+        "subprocess",
+        "importlib",
+        "inspect",
         "collections",
         "csv",
         "dataclasses",

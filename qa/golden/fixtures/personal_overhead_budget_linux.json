@@ -1,0 +1,28 @@
+{
+  "reference": "Previous owner-accepted GPU build; Debian 13 arm64 container splime-release-l3 on Docker Desktop, Linux 6.12.76-linuxkit / glibc2.43 / Python3.13.16; 2026-11-27",
+  "duration_seconds": 300,
+  "measured_cpu_seconds": 0.74,
+  "measurements_cpu_seconds": [
+    0.76,
+    0.74,
+    0.7299999999999998
+  ],
+  "cpu_seconds": 0.888,
+  "rss_bytes": 121189172,
+  "threads": 10,
+  "children": 0,
+  "maintenance_polls": 0,
+  "session_heartbeats": 20,
+  "margin": 1.2,
+  "source_commits": {
+    "spl": {
+      "commit": "60a137779de590216164b0229165ae56af13be1a",
+      "version": "0.6.0.dev195+local120.1"
+    },
+    "spl-server": {
+      "commit": "83f41c070ebb69947614ad333ff41ba90b041cd0",
+      "version": "0.4.13+df119.1"
+    }
+  },
+  "method": "Median of three sequential 300-second runs, installed wheels in a clean venv, C locale, fresh home each run, same container/dependency versions as candidate; no concurrent tests/builds; RSS/thread limits unchanged."
+}

@@ -49,6 +49,9 @@ TRACKED_MUTATION_ROUTES: dict[tuple[str, str], frozenset[str]] = {
 
 NON_ROOT_MUTATION_ROUTES = frozenset(
     {
+        # Cleanup of an already-owned Run creates no executable root work.
+        ("runs.py", "cancel_local_run"),
+        ("runs.py", "cancel_remote_run"),
         ("adapter_runs.py", "cancel_adapter_run"),
         ("adapter_runs.py", "create_adapter_run_admission"),
         ("adapter_runs.py", "upload_adapter_run_input"),

@@ -399,9 +399,19 @@ def test_runtime_rehandshakes_after_one_rejected_lease_and_whoami_becomes_live(
         current = store.current_server_connection()
         assert current is not None
         store.record_server_connection_library_snapshot(current["id"], snapshot_hash=snapshot_hash)
+        completed = threading.Event()
+
+        def observe_completed_sync(**kwargs: Any) -> dict[str, Any]:
+            result = runtime.sync_once(**kwargs)
+            # connect_calls counts request entry, before the returned lease
+            # has been committed. Observe completion of the real sync instead.
+            if RecoveringServer.connect_calls:
+                completed.set()
+            return result
+
         service = HeartbeatService(
             store,
-            runtime.sync_once,
+            observe_completed_sync,
             initial_backoff_seconds=0.001,
             max_backoff_seconds=0.002,
             watchdog_interval_seconds=0.01,
@@ -409,10 +419,7 @@ def test_runtime_rehandshakes_after_one_rejected_lease_and_whoami_becomes_live(
         runtime.heartbeat_service = service
         service.restore_server_heartbeat()
 
-        deadline = time.monotonic() + 2
-        while RecoveringServer.connect_calls < 1 and time.monotonic() < deadline:
-            time.sleep(0.005)
-
+        assert completed.wait(timeout=2), "reconnect sync did not complete"
         assert RecoveringServer.connect_calls == 1
         assert store.current_server_connection_credentials()["status"] == "connected"
         assert runtime.server_whoami()["live"] is True
@@ -871,4 +878,45 @@ def test_later_batch_failure_keeps_acknowledged_prefix_and_returns_partial_succe
     finally:
         if runtime is not None:
             runtime.shutdown()
+        store.close()
+
+
+def test_explicit_reconnect_restarts_after_old_heartbeat_end_without_watchdog_delay(tmp_path, monkeypatch):
+    """A bounded join must retain the owner's restart request, never duplicate I/O."""
+    monkeypatch.setattr(heartbeat_service_module, 'HEARTBEAT_THREAD_JOIN_SECONDS', .01)
+    store = RegistryStore(tmp_path)
+    connection = store.save_server_connection(server_url='https://splime.io/api', token='machine-token-secret',
+        user_token='user-token-secret', connection=_remote_connection(), heartbeat_interval_seconds=60)
+    entered, release, restarted = threading.Event(), threading.Event(), threading.Event()
+    active = maximum = calls = 0
+    lock = threading.Lock()
+    def sync_once(**kwargs):
+        nonlocal active, maximum, calls
+        with lock:
+            active += 1
+            calls += 1
+            maximum = max(maximum, active)
+            number = calls
+        try:
+            if number == 1:
+                entered.set()
+                assert release.wait(3)
+            else:
+                restarted.set()
+            return {'connected': True}
+        finally:
+            with lock:
+                active -= 1
+    service = HeartbeatService(store, sync_once, watchdog_interval_seconds=300)
+    try:
+        service.restore_server_heartbeat()
+        assert entered.wait(1)
+        service.start_server_heartbeat(connection, token='machine-token-secret')
+        assert not restarted.is_set() and maximum == 1
+        release.set()
+        assert restarted.wait(1), 'Explicit restart was lost until the periodic watchdog'
+        assert maximum == 1
+    finally:
+        release.set()
+        service.shutdown()
         store.close()

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools==82.0.1", "wheel==0.47.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "splime-research06"
+version = "0.3.6"
+description = "Offline inert archive/Mach-O/GGUF research; staged bounded upstream requires separate authorization"
+requires-python = ">=3.13"
+dependencies = ["jsonschema==4.26.0"]
+
+[project.optional-dependencies]
+hostio = ["splime==0.5.3.dev7"]
+
+[project.scripts]
+splime-research06 = "splime_research06.cli:main"
+splime-research06-upstream = "splime_research06.upstream_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+splime_research06 = ["*.json"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true

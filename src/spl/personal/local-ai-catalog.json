@@ -1,0 +1,692 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "qwen3.5-0.8b",
+      "title": "Qwen/Qwen3.5-0.8B",
+      "revision": "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0",
+      "publisher_revision": "2fc06364715b967f1860aea9cf38778875588b17",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 532517120,
+      "files": [
+        {
+          "name": "Qwen3.5-0.8B-Q4_K_M.gguf",
+          "bytes": 532517120,
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17",
+      "kv_bytes_per_token": 49152,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.5-2b",
+      "title": "Qwen/Qwen3.5-2B",
+      "revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+      "publisher_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 1280835840,
+      "files": [
+        {
+          "name": "Qwen3.5-2B-Q4_K_M.gguf",
+          "bytes": 1280835840,
+          "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.5-2B/tree/15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.5-2B/tree/15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "kv_bytes_per_token": 49152,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.5-2B/tree/15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.5-4b",
+      "title": "Qwen/Qwen3.5-4B",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "publisher_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 2740937888,
+      "files": [
+        {
+          "name": "Qwen3.5-4B-Q4_K_M.gguf",
+          "bytes": 2740937888,
+          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.5-4B/tree/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.5-4B/tree/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "kv_bytes_per_token": 131072,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.5-4B/tree/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.5-9b",
+      "title": "Qwen/Qwen3.5-9B",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "publisher_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 5680522464,
+      "files": [
+        {
+          "name": "Qwen3.5-9B-Q4_K_M.gguf",
+          "bytes": 5680522464,
+          "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "kv_bytes_per_token": 131072,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.6-27b",
+      "title": "Qwen/Qwen3.6-27B",
+      "revision": "82d411acf4a06cfb8d9b073a5211bf410bfc29bf",
+      "publisher_revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 16817244384,
+      "files": [
+        {
+          "name": "Qwen3.6-27B-Q4_K_M.gguf",
+          "bytes": 16817244384,
+          "sha256": "5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.6-27B-GGUF/resolve/82d411acf4a06cfb8d9b073a5211bf410bfc29bf/Qwen3.6-27B-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.6-27B/tree/1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.6-27B/tree/1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "kv_bytes_per_token": 262144,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.6-27B/tree/1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.6-35b-a3b",
+      "title": "Qwen/Qwen3.6-35B-A3B",
+      "revision": "a483e9e6cbd595906af30beda3187c2663a1118c",
+      "publisher_revision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 22134528992,
+      "files": [
+        {
+          "name": "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+          "bytes": 22134528992,
+          "sha256": "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+      "kv_bytes_per_token": 81920,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.8-27b",
+      "title": "Qwen/Qwen3.8-27B",
+      "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+      "publisher_revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 16564259744,
+      "files": [
+        {
+          "name": "Qwen3.8-27B-UD-Q4_K_M.gguf",
+          "bytes": 16564259744,
+          "sha256": "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.8-27B/tree/37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.8-27B/tree/37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "kv_bytes_per_token": 262144,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.8-27B/tree/37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3.5-122b-a10b",
+      "title": "Qwen/Qwen3.5-122B-A10B",
+      "revision": "51eab4d59d53f573fb9206cb3ce613f1d0aa392b",
+      "publisher_revision": "dc4d348443bc740c68e2d77492492c11606384d5",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 76536964608,
+      "files": [
+        {
+          "name": "Qwen3.5-122B-A10B-Q4_K_M-00001-of-00003.gguf",
+          "bytes": 10943552,
+          "sha256": "467c9bd92ea518539cf75bf5a5fbfbd35e9a0b40d766ccaa67bf120e12041df3",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-122B-A10B-GGUF/resolve/51eab4d59d53f573fb9206cb3ce613f1d0aa392b/Q4_K_M/Qwen3.5-122B-A10B-Q4_K_M-00001-of-00003.gguf"
+          ]
+        },
+        {
+          "name": "Qwen3.5-122B-A10B-Q4_K_M-00002-of-00003.gguf",
+          "bytes": 49968146912,
+          "sha256": "90db14846413aebdac365b57206441437cac5f7e5037d94b325f0167f902e6e7",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-122B-A10B-GGUF/resolve/51eab4d59d53f573fb9206cb3ce613f1d0aa392b/Q4_K_M/Qwen3.5-122B-A10B-Q4_K_M-00002-of-00003.gguf"
+          ]
+        },
+        {
+          "name": "Qwen3.5-122B-A10B-Q4_K_M-00003-of-00003.gguf",
+          "bytes": 26557874144,
+          "sha256": "e3c24b8ebec070bb4f69ea0aca25a16531da7440cd515529953e046882901f97",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3.5-122B-A10B-GGUF/resolve/51eab4d59d53f573fb9206cb3ce613f1d0aa392b/Q4_K_M/Qwen3.5-122B-A10B-Q4_K_M-00003-of-00003.gguf"
+          ]
+        }
+      ],
+      "quantization": "00003",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3.5-122B-A10B/tree/dc4d348443bc740c68e2d77492492c11606384d5",
+      "languages": [
+        "201 languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3.5-122B-A10B/tree/dc4d348443bc740c68e2d77492492c11606384d5",
+      "kv_bytes_per_token": 98304,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 268435456,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3.5-122B-A10B/tree/dc4d348443bc740c68e2d77492492c11606384d5",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3-coder-next",
+      "title": "Qwen/Qwen3-Coder-Next",
+      "revision": "ce09c67b53bc8739eef83fe67b2f5d293c270632",
+      "publisher_revision": "a7fbcb5c0e12d62a448eaa0e260346bf5dcc0feb",
+      "family": "qwen3",
+      "kind": "chat",
+      "bytes": 48528320544,
+      "files": [
+        {
+          "name": "Qwen3-Coder-Next-Q4_K_M.gguf",
+          "bytes": 48528320544,
+          "sha256": "9e6032d2f3b50a60f17ce8bf5a1d85c71af9b53b89c7978020ae7c660f29b090",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Qwen3-Coder-Next-GGUF/resolve/ce09c67b53bc8739eef83fe67b2f5d293c270632/Qwen3-Coder-Next-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3-Coder-Next/tree/a7fbcb5c0e12d62a448eaa0e260346bf5dcc0feb",
+      "languages": [
+        "English / code"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3-Coder-Next/tree/a7fbcb5c0e12d62a448eaa0e260346bf5dcc0feb",
+      "kv_bytes_per_token": 98304,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3-Coder-Next/tree/a7fbcb5c0e12d62a448eaa0e260346bf5dcc0feb",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gemma-4-e2b-it",
+      "title": "google/gemma-4-E2B-it",
+      "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "publisher_revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 2841481184,
+      "files": [
+        {
+          "name": "gemma-4-E2B-it-Q4_0.gguf",
+          "bytes": 2841481184,
+          "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/gemma-4-E2B-it-Q4_0.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/google/gemma-4-E2B-it/tree/4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "languages": [
+        "35+ supported languages"
+      ],
+      "source": "https://huggingface.co/google/gemma-4-E2B-it/tree/4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "kv_bytes_per_token": 35840,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/google/gemma-4-E2B-it/tree/4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gemma-4-e4b-it",
+      "title": "google/gemma-4-E4B-it",
+      "revision": "8903cb408c7df39cde2ed15fac397e6d7be92951",
+      "publisher_revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 4590807392,
+      "files": [
+        {
+          "name": "gemma-4-E4B-it-Q4_0.gguf",
+          "bytes": 4590807392,
+          "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/google/gemma-4-E4B-it/tree/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "languages": [
+        "35+ supported languages"
+      ],
+      "source": "https://huggingface.co/google/gemma-4-E4B-it/tree/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "kv_bytes_per_token": 86016,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/google/gemma-4-E4B-it/tree/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gemma-4-12b-it",
+      "title": "google/gemma-4-12B-it",
+      "revision": "501d13dba70e3c02b1b12c78fd9e6b08ad413960",
+      "publisher_revision": "43c9d014b231474fa7212dbb48a762566c2b255d",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 7219673216,
+      "files": [
+        {
+          "name": "gemma-4-12B-it-Q4_0.gguf",
+          "bytes": 7219673216,
+          "sha256": "3712b9bd32cae83a22f67ee7a4466d8d7a4f21646ac8a07d19bf9418e8767a70",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF/resolve/501d13dba70e3c02b1b12c78fd9e6b08ad413960/gemma-4-12B-it-Q4_0.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/google/gemma-4-12B-it/tree/43c9d014b231474fa7212dbb48a762566c2b255d",
+      "languages": [
+        "35+ supported languages"
+      ],
+      "source": "https://huggingface.co/google/gemma-4-12B-it/tree/43c9d014b231474fa7212dbb48a762566c2b255d",
+      "kv_bytes_per_token": 393216,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/google/gemma-4-12B-it/tree/43c9d014b231474fa7212dbb48a762566c2b255d",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gemma-4-26b-a4b-it",
+      "title": "google/gemma-4-26B-A4B-it",
+      "revision": "1ca99aae748b4b01f609fa51eb23682ee5f00b85",
+      "publisher_revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 14618145824,
+      "files": [
+        {
+          "name": "gemma-4-26B-A4B-it-Q4_0.gguf",
+          "bytes": 14618145824,
+          "sha256": "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF/resolve/1ca99aae748b4b01f609fa51eb23682ee5f00b85/gemma-4-26B-A4B-it-Q4_0.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/google/gemma-4-26B-A4B-it/tree/4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "languages": [
+        "35+ supported languages"
+      ],
+      "source": "https://huggingface.co/google/gemma-4-26B-A4B-it/tree/4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "kv_bytes_per_token": 245760,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/google/gemma-4-26B-A4B-it/tree/4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gemma-4-31b-it",
+      "title": "google/gemma-4-31B-it",
+      "revision": "f39d380138390ea246513ff0f087352f3cfc3a1b",
+      "publisher_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 17992313088,
+      "files": [
+        {
+          "name": "gemma-4-31B-it-Q4_0.gguf",
+          "bytes": 17992313088,
+          "sha256": "031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/resolve/f39d380138390ea246513ff0f087352f3cfc3a1b/gemma-4-31B-it-Q4_0.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/google/gemma-4-31B-it/tree/842da3794eaa0b77d5f08bae87a17459d91ff475",
+      "languages": [
+        "35+ supported languages"
+      ],
+      "source": "https://huggingface.co/google/gemma-4-31B-it/tree/842da3794eaa0b77d5f08bae87a17459d91ff475",
+      "kv_bytes_per_token": 983040,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/google/gemma-4-31B-it/tree/842da3794eaa0b77d5f08bae87a17459d91ff475",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "mistral-small-4",
+      "title": "mistralai/Mistral-Small-4-119B-2603",
+      "revision": "bd93c721735aa32c035c0f19e738cb3371fd56ff",
+      "publisher_revision": "7ecb947bde3885a67436a956c76681660eb32456",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 73763180544,
+      "files": [
+        {
+          "name": "Mistral-Small-4-119B-2603-UD-Q4_K_M-00001-of-00003.gguf",
+          "bytes": 7875616,
+          "sha256": "fd3cc46082e4e64eb623eea4611b02583d1de4c20a59411bf1820925d5117dfe",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Mistral-Small-4-119B-2603-GGUF/resolve/bd93c721735aa32c035c0f19e738cb3371fd56ff/UD-Q4_K_M/Mistral-Small-4-119B-2603-UD-Q4_K_M-00001-of-00003.gguf"
+          ]
+        },
+        {
+          "name": "Mistral-Small-4-119B-2603-UD-Q4_K_M-00002-of-00003.gguf",
+          "bytes": 49299298464,
+          "sha256": "f357d8dc029824fa4515ae60d7a8b7e108546763614f16c00a1b4ea0cd94145c",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Mistral-Small-4-119B-2603-GGUF/resolve/bd93c721735aa32c035c0f19e738cb3371fd56ff/UD-Q4_K_M/Mistral-Small-4-119B-2603-UD-Q4_K_M-00002-of-00003.gguf"
+          ]
+        },
+        {
+          "name": "Mistral-Small-4-119B-2603-UD-Q4_K_M-00003-of-00003.gguf",
+          "bytes": 24456006464,
+          "sha256": "9dc960d67fb1ef23029d24878b4cf6c63b743ab26cf9137402549591bd770c50",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Mistral-Small-4-119B-2603-GGUF/resolve/bd93c721735aa32c035c0f19e738cb3371fd56ff/UD-Q4_K_M/Mistral-Small-4-119B-2603-UD-Q4_K_M-00003-of-00003.gguf"
+          ]
+        }
+      ],
+      "quantization": "00003",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/mistralai/Mistral-Small-4-119B-2603/tree/7ecb947bde3885a67436a956c76681660eb32456",
+      "languages": [
+        "24 language tags"
+      ],
+      "source": "https://huggingface.co/mistralai/Mistral-Small-4-119B-2603/tree/7ecb947bde3885a67436a956c76681660eb32456",
+      "kv_bytes_per_token": 589824,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/mistralai/Mistral-Small-4-119B-2603/tree/7ecb947bde3885a67436a956c76681660eb32456",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "devstral-small-2-24b",
+      "title": "mistralai/Devstral-Small-2-24B-Instruct-2512",
+      "revision": "6e458b8add42681bfd023de5eab93637694aaf82",
+      "publisher_revision": "d9ff3a2e073c5593f4d4fef4513eb067e862839f",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 14334446752,
+      "files": [
+        {
+          "name": "Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf",
+          "bytes": 14334446752,
+          "sha256": "d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF/resolve/6e458b8add42681bfd023de5eab93637694aaf82/Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/mistralai/Devstral-Small-2-24B-Instruct-2512/tree/d9ff3a2e073c5593f4d4fef4513eb067e862839f",
+      "languages": [
+        "English / code"
+      ],
+      "source": "https://huggingface.co/mistralai/Devstral-Small-2-24B-Instruct-2512/tree/d9ff3a2e073c5593f4d4fef4513eb067e862839f",
+      "kv_bytes_per_token": 163840,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/mistralai/Devstral-Small-2-24B-Instruct-2512/tree/d9ff3a2e073c5593f4d4fef4513eb067e862839f",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "glm-4.7-flash",
+      "title": "zai-org/GLM-4.7-Flash",
+      "revision": "7559e96b7e324ab405897dc2b91492b0f376ad4a",
+      "publisher_revision": "7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "family": "other",
+      "kind": "chat",
+      "bytes": 18244193920,
+      "files": [
+        {
+          "name": "GLM-4.7-Flash-Q4_K.gguf",
+          "bytes": 18244193920,
+          "sha256": "b6019edc5fbe37d3660d2e994d16c839a7855a6f03362c5dcf8142ba479cd0d2",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/GLM-4.7-Flash-GGUF/resolve/7559e96b7e324ab405897dc2b91492b0f376ad4a/GLM-4.7-Flash-Q4_K.gguf"
+          ]
+        }
+      ],
+      "quantization": "Q4_K",
+      "license": "MIT",
+      "license_url": "https://huggingface.co/zai-org/GLM-4.7-Flash/tree/7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "languages": [
+        "English",
+        "Chinese"
+      ],
+      "source": "https://huggingface.co/zai-org/GLM-4.7-Flash/tree/7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "kv_bytes_per_token": 383520,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/zai-org/GLM-4.7-Flash/tree/7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gpt-oss-20b",
+      "title": "openai/gpt-oss-20b",
+      "revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+      "publisher_revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+      "family": "gpt-oss",
+      "kind": "chat",
+      "bytes": 12109566624,
+      "files": [
+        {
+          "name": "gpt-oss-20b-MXFP4.gguf",
+          "bytes": 12109566624,
+          "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/41e8a94d15d62070b36cf4553a0250717ecf46b8/gpt-oss-20b-MXFP4.gguf"
+          ]
+        }
+      ],
+      "quantization": "MXFP4",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee",
+      "languages": [
+        "English"
+      ],
+      "source": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee",
+      "kv_bytes_per_token": 49152,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "gpt-oss-120b",
+      "title": "openai/gpt-oss-120b",
+      "revision": "f59990363fbbb67f01bce03e5e7bf0929e3e320b",
+      "publisher_revision": "b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+      "family": "gpt-oss",
+      "kind": "chat",
+      "bytes": 63387346208,
+      "files": [
+        {
+          "name": "gpt-oss-120b-MXFP4.gguf",
+          "bytes": 63387346208,
+          "sha256": "582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/ggml-org/gpt-oss-120b-GGUF/resolve/f59990363fbbb67f01bce03e5e7bf0929e3e320b/gpt-oss-120b-MXFP4.gguf"
+          ]
+        }
+      ],
+      "quantization": "MXFP4",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/openai/gpt-oss-120b/tree/b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+      "languages": [
+        "English"
+      ],
+      "source": "https://huggingface.co/openai/gpt-oss-120b/tree/b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+      "kv_bytes_per_token": 73728,
+      "kv_method": "Conservative full-attention FP16 upper bound from publisher config; hybrid state included separately",
+      "recurrent_bytes": 0,
+      "language_evidence": "https://huggingface.co/openai/gpt-oss-120b/tree/b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    },
+    {
+      "id": "qwen3-embedding-0.6b",
+      "title": "Qwen3-Embedding-0.6B",
+      "revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+      "family": "qwen3",
+      "kind": "embedding",
+      "bytes": 639150592,
+      "files": [
+        {
+          "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+          "bytes": 639150592,
+          "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+          "format": "gguf",
+          "sources": [
+            "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf"
+          ]
+        }
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/blob/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3/LICENSE",
+      "languages": [
+        "100+ languages"
+      ],
+      "source": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+      "kv_bytes_per_token": 114688,
+      "kv_method": "2 \u00d7 28 layers \u00d7 8 KV heads \u00d7 128 \u00d7 FP16",
+      "recurrent_bytes": 0,
+      "quantization": "Q8_0",
+      "language_evidence": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+      "language_note": "Publisher claim; model/language quality has not been qualified by splime."
+    }
+  ],
+  "runtime": {
+    "release": "b12722",
+    "bytes": 16827533,
+    "sha256": "e940a93856765eff3b2d9c663d123bbeafa06f3220ceaafb0f2382f33983ea3f",
+    "sources": [
+      "https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-macos-arm64.tar.gz"
+    ],
+    "os": "Darwin",
+    "arch": "arm64",
+    "license": "MIT"
+  }
+}

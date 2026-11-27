@@ -1,0 +1,25 @@
+:root {
+  --bg: #05080d;
+  --panel: #0c1118;
+  --panel-strong: #111821;
+  --panel-soft: #151c25;
+  --line: rgba(179, 204, 229, 0.16);
+  --line-strong: rgba(179, 204, 229, 0.28);
+  --text: #f7fbff;
+  --muted: #bcc7d4;
+  --soft: #97a5b7;
+  --cyan: #5eead4;
+  --mint: #86efac;
+  --blue: #93c5fd;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.38);
+  --radius: 8px;
+  --space-section: 14px;
+  --layer-content: 0;
+  --layer-sticky: 100;
+  --layer-chrome: 200;
+  --layer-toast: 800;
+  --layer-fullscreen: 900;
+  --layer-dialog: 1000;
+}

@@ -21,13 +21,16 @@ class RecordingClient(Client):
     def __init__(self) -> None:
         super().__init__("http://daemon.local")
         self.requests: list[tuple[str, str, dict[str, Any] | None]] = []
+        self.timeouts: list[float | None] = []
 
     def _json_request(
         self,
         method: str,
         path: str,
         payload: dict[str, Any] | None = None,
+        *, timeout: float | None = None,
     ) -> Any:
+        self.timeouts.append(timeout)
         self.requests.append((method, path, payload))
         return {"id": "remote-run-1", "status": "queued"}
 
@@ -2712,6 +2715,8 @@ def test_spl_client_publish_passes_library_to_daemon(monkeypatch) -> None:
             "create_library": True,
             "library_display_name": "Risk",
             "local_only": True,
+            "wait_for_server": True,
+            "sync_timeout_seconds": 30,
         },
         {
             "name": "risk_yaml",
@@ -2724,6 +2729,8 @@ def test_spl_client_publish_passes_library_to_daemon(monkeypatch) -> None:
             "create_library": True,
             "library_display_name": "Risk",
             "local_only": False,
+            "wait_for_server": True,
+            "sync_timeout_seconds": 30,
         },
     ]
 
@@ -3247,3 +3254,16 @@ def test_spl_client_draw_pipeline_returns_notebook_widget_for_node_remote() -> N
     assert "Remote Demo Pipeline" in rendered
     assert "demo_traktorist_pipeline" in rendered
     assert "pipeline-graph-shell" in rendered
+
+
+def test_daemon_client_publication_ack_bounds_transport_timeout():
+    client = RecordingClient()
+    client.register_object("score", entrypoint="score", env="default", yaml_text="objects: []\n",
+                           wait_for_server=True, sync_timeout_seconds=7)
+    assert client.requests[-1][2]["wait_for_server"] is True
+    assert client.requests[-1][2]["sync_timeout_seconds"] == 7
+    assert client.timeouts[-1] == 12
+    for value in [0, -1, float("inf"), float("nan"), True, 121]:
+        with pytest.raises(ValueError, match="sync_timeout_seconds"):
+            client.register_object("score", entrypoint="score", env="default", yaml_text="objects: []\n",
+                                   wait_for_server=True, sync_timeout_seconds=value)

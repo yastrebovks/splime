@@ -1,0 +1,22 @@
+{
+  "nvidia-smi.xml": {
+    "source": "https://github.com/influxdata/telegraf/issues/16569",
+    "kind": "reported real nvidia-smi -q -x; serial/UUID redacted",
+    "retrieved": "2026-11-27"
+  },
+  "rocminfo.txt": {
+    "source": "https://github.com/ROCm/legacy-rocm-build/issues/1399",
+    "kind": "real rocminfo excerpt; AMD Vega gfx900, fixture does not assert ROCm 10 support",
+    "retrieved": "2026-11-27"
+  },
+  "vulkan-summary.txt": {
+    "source": "https://github.com/KhronosGroup/Vulkan-Tools/issues/1195",
+    "kind": "real vulkaninfo summary; repeated devices intentionally retained",
+    "retrieved": "2026-11-27"
+  },
+  "nvidia-version.txt": {
+    "source": "https://forums.developer.nvidia.com/t/ubuntu-packaging-changes-for-590-branch-and-version-locking-for-debian-ubuntu/352043",
+    "kind": "reported real /proc/driver/nvidia/version excerpt",
+    "retrieved": "2026-11-27"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "sdk": "0.6.0.dev44",
+  "wheel": "/Users/kirill/Projects/SPL_v2/artifacts/personal-local/12/20261114-prepare72/candidate-01/wheels/splime-0.6.0.dev44-py3-none-any.whl",
+  "wheel_sha256": "0340c0231b591c6874fa1235f540e2f67a80ff52650256b8e1befc81e306303b",
+  "local_build": true,
+  "network_transfer": false,
+  "guest_execution": false,
+  "guest_consumer": "Linux aarch64 CPython3.13.15",
+  "qualification_guest_sha256": "2aaed5dd3a5bae612016ac92e60ebd992e34e00060444519722f522b0fc4431a",
+  "production_ready": false
+}

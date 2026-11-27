@@ -1,0 +1,28 @@
+.fleet112-panel, .fleet112-panel form, .fleet112-panel fieldset { min-width: 0; }
+.fleet112-panel fieldset { display: grid; gap: 14px; margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.fleet112-panel label { display: grid; gap: 7px; min-width: 0; }
+.fleet112-panel input, .fleet112-panel select, .fleet112-panel textarea { box-sizing: border-box; min-width: 0; max-width: 100%; width: 100%; }
+.fleet112-panel textarea { resize: vertical; }
+.fleet112-panel .fleet112-checkbox { display: flex; align-items: flex-start; gap: 9px; }
+.fleet112-panel .fleet112-checkbox input { width: auto; margin-top: 4px; }
+.fleet112-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.fleet112-grid > div, .fleet112-open-form { display: grid; gap: 6px; min-width: 0; }
+.fleet112-grid dt { color: var(--muted); font-size: 12px; }
+.fleet112-grid dd { margin: 0; overflow-wrap: anywhere; }
+.fleet112-key { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.fleet112-key code, .fleet112-identity, .fleet112-panel p, .fleet112-panel code { overflow-wrap: anywhere; }
+.fleet112-panel .button-row { flex-wrap: wrap; }
+.fleet112-panel .button-row button { white-space: normal; }
+.fleet112-open-form input { flex: 1 1 210px; }
+.fleet112-result { max-height: 360px; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--panel-soft, var(--panel)); border: 1px solid var(--line); border-radius: 10px; }
+.fleet112-history { padding-left: 22px; display: grid; gap: 10px; overflow-wrap: anywhere; }
+.fleet112-facts summary { cursor: pointer; margin-bottom: 12px; }
+.fleet114-autonomy, .fleet114-autonomy section, .fleet114-autonomy label { min-width: 0; }
+.fleet114-autonomy label { display: grid; gap: 7px; margin-block: 12px; }
+.fleet114-autonomy input, .fleet114-autonomy select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.fleet114-autonomy .fleet114-checkbox { display: flex; align-items: flex-start; gap: 9px; }
+.fleet114-autonomy .fleet114-checkbox input { width: auto; }
+.fleet114-autonomy p, .fleet114-autonomy code { overflow-wrap: anywhere; }
+.fleet114-autonomy .button-row, .fleet114-autonomy .local-actions { flex-wrap: wrap; }
+.fleet114-autonomy button { white-space: normal; }
+@media (max-width: 640px) { .fleet112-grid { grid-template-columns: minmax(0, 1fr); } .fleet112-panel .button-row > button { flex: 1 1 160px; } .fleet112-panel fieldset { padding: 12px; } }

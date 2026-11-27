@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.metadata
+import platform
 import socket
 import threading
 import time
@@ -215,7 +216,7 @@ def test_real_producer_multi_runtime_pipeline_runs_online_then_offline(
                 {
                     "id": "increment",
                     "name": "increment",
-                    "runtime_lock": {"python": "3.13.14", "dependencies": []},
+                    "runtime_lock": {"python": platform.python_version(), "dependencies": []},
                 },
             ],
         },

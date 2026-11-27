@@ -1,0 +1,70 @@
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+button.status-pill {
+  cursor: pointer;
+}
+
+.action-pill:hover,
+.account-chip:hover {
+  border-color: rgba(94, 234, 212, 0.54);
+  background: rgba(94, 234, 212, 0.09);
+}
+
+.status-pill.success {
+  border-color: rgba(134, 239, 172, 0.36);
+  background: rgba(134, 239, 172, 0.1);
+  color: var(--mint);
+}
+
+.status-pill.warning {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.08);
+  color: var(--amber);
+}
+
+.status-pill.danger {
+  border-color: rgba(251, 113, 133, 0.34);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--rose);
+}
+
+.status-pill.info {
+  border-color: rgba(147, 197, 253, 0.34);
+  background: rgba(147, 197, 253, 0.08);
+  color: var(--blue);
+}
+
+.toast {
+  position: relative;
+  max-width: 100%;
+  margin: 8px 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(12, 17, 24, 0.96);
+  padding: 14px 16px;
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.toast.success {
+  border-color: rgba(134, 239, 172, 0.44);
+}
+
+.toast.danger {
+  border-color: rgba(251, 113, 133, 0.44);
+}
+
+.toast.warning {
+  border-color: rgba(251, 191, 36, 0.44);
+}

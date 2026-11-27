@@ -6,6 +6,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import zipfile
@@ -41,8 +42,26 @@ from tools.release_chain import (
 )
 
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
-SPL_ROOT = WORKSPACE_ROOT / "spl"
+SPL_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = SPL_ROOT / "tests" / "fixtures" / "component-peers"
+
+
+@pytest.fixture(autouse=True)
+def isolated_release_workspace(tmp_path, monkeypatch):
+    """Exercise release tooling using only versioned component-local inputs."""
+    workspace = tmp_path / "declaration-inputs"
+    shutil.copytree(WORKSPACE_ROOT, workspace)
+    files = ["pyproject.toml", "README.md", "docs/source/conf.py",
+             "release-contract.json", "release-manifest.json", "release/compatibility-matrix.json",
+             "deploy/dockerhub/Dockerfile", "deploy/dockerhub/docker-compose.yml",
+             "deploy/dockerhub/publish.sh", "deploy/dockerhub/README.md"]
+    for name in files:
+        source = SPL_ROOT / name
+        if source.is_file():
+            target = workspace / "spl" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+    monkeypatch.setattr(__import__(__name__, fromlist=["WORKSPACE_ROOT"]), "WORKSPACE_ROOT", workspace)
 
 
 def test_old_tracked_commit_identity_cycle_cannot_name_its_final_clean_head(
@@ -71,15 +90,40 @@ def test_old_tracked_commit_identity_cycle_cannot_name_its_final_clean_head(
     assert _git(repository, "status", "--porcelain") == ""
 
 
-def test_declared_release_contract_is_coherent_but_not_built_evidence() -> None:
+def test_release_generator_preserves_existing_fleet_contract_declarations():
+    contract = deepcopy(load_json(SPL_ROOT / 'release-contract.json'))
+    fleet = {'contract': 'spl.device_fleet/v1', 'mode': 'contract_only', 'executable': False}
+    offline = {'contract': 'spl.device_fleet.offline/v1', 'offline_default': False, 'executable': False}
+    contract['contracts'].update(device_fleet=fleet, device_fleet_offline=offline)
+    identity = server_release_identity(contract)
+    manifest = release_manifest(contract)
+    for name, expected in [('device_fleet', fleet), ('device_fleet_offline', offline)]:
+        assert identity['contracts'][name] == expected
+        assert manifest['components']['server']['contracts'][name] == expected
+
+
+def test_declared_release_contract_is_coherent_but_not_built_evidence(tmp_path: Path) -> None:
     contract = load_json(SPL_ROOT / "release-contract.json")
     manifest = load_json(SPL_ROOT / "release-manifest.json")
 
-    validate_declared_contract(
-        contract,
-        manifest,
-        workspace_root=WORKSPACE_ROOT,
-    )
+    # Validate a coherent declaration, then prove that version drift is refused.
+    from tools.generate_release_identity import _render_text_versions
+
+    published = tmp_path / "published"
+    for source, content in _render_text_versions(workspace_root=WORKSPACE_ROOT, contract=contract).items():
+        target = published / source.relative_to(WORKSPACE_ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    matrix = published / "spl" / contract["compatibility_matrix"]
+    matrix.parent.mkdir(parents=True, exist_ok=True)
+    matrix.write_bytes((SPL_ROOT / contract["compatibility_matrix"]).read_bytes())
+    _write_json(published / "spl-server/src/daemon_server/release-identity.json", server_release_identity(contract))
+    validate_declared_contract(contract, manifest, workspace_root=published)
+    version_file = published / "spl" / "pyproject.toml"
+    version_file.write_text(version_file.read_text().replace(
+        f'version = "{contract["version"]}"', 'version = "0.0.0+drift"'))
+    with pytest.raises(ReleaseChainError, match="public version source is stale"):
+        validate_declared_contract(contract, manifest, workspace_root=published)
     assert manifest["evidence"] == {
         "state": "declared",
         "reason_code": "release_evidence_pending",
@@ -106,7 +150,7 @@ def test_release_bump_updates_installation_and_module_cache_identities() -> None
         source = rendered[WORKSPACE_ROOT / "spl-frontend" / relative]
         identities = re.findall(r"release=splime-[^\"']+", source)
         assert identities and set(identities) == {f"release=splime-0.4.99-schema{contract['server_schema_target']}"}
-    docker = SPL_ROOT / "deploy" / "dockerhub"
+    docker = WORKSPACE_ROOT / "spl" / "deploy" / "dockerhub"
     assert "ARG SPL_VERSION=0.4.99" in rendered[docker / "Dockerfile"]
     assert "yastrebovks/spl-daemon:0.4.99" in rendered[docker / "docker-compose.yml"]
     assert 'VERSION="${1:-0.4.99}"' in rendered[docker / "publish.sh"]

@@ -15,6 +15,7 @@ from spl.core._yaml import yaml
 
 import spl.core.entities.node as m_node
 from spl.core.entities.control import DSPLImport
+from spl.core.entities.captured_values import InlineValues, is_captured_value, value_expression
 from spl.core.entities.distribution import get_dependencies_from_module_name
 from spl.core.entities.node import DEFAULT_PORT, InputPort, OutputPort
 from spl.core.ir.common import DBase
@@ -119,7 +120,8 @@ def get_dependencies_from_bytecode(frame_offset: int, f: FunctionType | CodeType
         raise ValueError("missing names: {}".format(", ".join(sorted(missing_names))))
 
     for name in names:
-        yield ir_parse(g[name], name)
+        if not is_captured_value(g[name]):
+            yield ir_parse(g[name], name)
 
 
 def get_dependencies_from_ast(frame_offset: int, tree: ast.FunctionDef) -> Generator[Any]:
@@ -217,14 +219,23 @@ def serialize_function(func: FunctionType, tree: ast.FunctionDef | None = None) 
     _validate_live_function(func, tree)
     args = tree.args
 
+    names = set(get_dependency_names_from_bytecode(func))
+    for expr in [*args.defaults, *(a.annotation for a in args.args if a.annotation is not None)]:
+        names.update(get_dependency_names_from_bytecode(ast.unparse(expr)))
+    values = {name: func.__globals__[name] for name in sorted(names)
+              if name in func.__globals__ and is_captured_value(func.__globals__[name])}
+    assignments = [ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())],
+                              value=value_expression(value, name)) for name, value in values.items()]
+    inline = InlineValues(values)
+
     return DFunction(
         name=tree.name,
-        body=ast.unparse(cast(ast.AST, tree.body)),
+        body=ast.unparse(ast.fix_missing_locations(ast.Module(body=[*assignments, *tree.body], type_ignores=[]))),
         inputs=[
             InputPort(
                 name=a.arg,
-                typ_=ast.unparse(a.annotation) if a.annotation is not None else None,
-                default=ast.unparse(d) if d is not None else None,
+                typ_=ast.unparse(inline.visit(a.annotation)) if a.annotation is not None else None,
+                default=ast.unparse(inline.visit(d)) if d is not None else None,
             )
             for a, d in zip(args.args, [*[None] * (len(args.args) - len(args.defaults)), *args.defaults], strict=True)
         ],

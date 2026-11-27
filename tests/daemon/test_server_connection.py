@@ -622,6 +622,9 @@ def test_daemon_runtime_reconnect_restores_live_sync_channel(
     credentials = store.current_server_connection_credentials()
     assert result["connected"] is True
     assert result["reconcile"]["owner_id"] == "admin1"
+    # A refreshed lease must wake an old failed/backing-off heartbeat even
+    # when its persisted local connection identity is reused.
+    assert runtime.heartbeat_service.started == [(connection["id"], "machine-token-secret")]
     assert runtime._server_channel_is_live(credentials) is True  # noqa: SLF001
     capability = client.connect_kwargs[0]["capabilities"][RUNTIME_LIBRARY_ADAPTER_REF_CAPABILITY]
     expected_distributions = [

@@ -1,0 +1,158 @@
+{
+  "source": "https://www.rfc-editor.org/rfc/rfc8785#appendix-B",
+  "scope": "Official AppendixB binary64 serialization samples, manually transcribed independently of implementation; values constructed by bits, not by decimal JSON parsing. Domain raw-safe-integer validation tested separately.",
+  "checked_at": "2026-11-01T22:48:35.528706+00:00",
+  "vectors": [
+    {
+      "ieee754_hex": "0000000000000000",
+      "expected_utf8": "0",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "8000000000000000",
+      "expected_utf8": "0",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "0000000000000001",
+      "expected_utf8": "5e-324",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "8000000000000001",
+      "expected_utf8": "-5e-324",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "7fefffffffffffff",
+      "expected_utf8": "1.7976931348623157e+308",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "ffefffffffffffff",
+      "expected_utf8": "-1.7976931348623157e+308",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "4340000000000000",
+      "expected_utf8": "9007199254740992",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "c340000000000000",
+      "expected_utf8": "-9007199254740992",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "4430000000000000",
+      "expected_utf8": "295147905179352830000",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "7fffffffffffffff",
+      "expected_utf8": null,
+      "expected_reject": true
+    },
+    {
+      "ieee754_hex": "7ff0000000000000",
+      "expected_utf8": null,
+      "expected_reject": true
+    },
+    {
+      "ieee754_hex": "44b52d02c7e14af5",
+      "expected_utf8": "9.999999999999997e+22",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "44b52d02c7e14af6",
+      "expected_utf8": "1e+23",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "44b52d02c7e14af7",
+      "expected_utf8": "1.0000000000000001e+23",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "444b1ae4d6e2ef4e",
+      "expected_utf8": "999999999999999700000",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "444b1ae4d6e2ef4f",
+      "expected_utf8": "999999999999999900000",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "444b1ae4d6e2ef50",
+      "expected_utf8": "1e+21",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "3eb0c6f7a0b5ed8c",
+      "expected_utf8": "9.999999999999997e-7",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "3eb0c6f7a0b5ed8d",
+      "expected_utf8": "0.000001",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "41b3de4355555553",
+      "expected_utf8": "333333333.3333332",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "41b3de4355555554",
+      "expected_utf8": "333333333.33333325",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "41b3de4355555555",
+      "expected_utf8": "333333333.3333333",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "41b3de4355555556",
+      "expected_utf8": "333333333.3333334",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "41b3de4355555557",
+      "expected_utf8": "333333333.33333343",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "becbf647612f3696",
+      "expected_utf8": "-0.0000033333333333333333",
+      "expected_reject": false
+    },
+    {
+      "ieee754_hex": "43143ff3c1cb0959",
+      "expected_utf8": "1424953923781206.2",
+      "expected_reject": false
+    }
+  ],
+  "property_order_case": {
+    "source_section": "3.2.3",
+    "input": {
+      "€": "Euro Sign",
+      "\r": "Carriage Return",
+      "דּ": "Hebrew Letter Dalet With Dagesh",
+      "1": "One",
+      "😀": "Emoji: Grinning Face",
+      "": "Control",
+      "ö": "Latin Small Letter O With Diaeresis"
+    },
+    "expected_keys": [
+      "\r",
+      "1",
+      "",
+      "ö",
+      "€",
+      "😀",
+      "דּ"
+    ]
+  }
+}

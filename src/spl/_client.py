@@ -830,6 +830,18 @@ class RemoteResult:
         return f"<table><tbody>{body}</tbody></table>"
 
 
+class RunFailedError(RuntimeError):
+    """An owned failed run, with its retained user diagnostic and stable id."""
+
+    def __init__(self, run_id: str, mode: str, status: str, error: str):
+        self.run_id = run_id
+        self.user_traceback = error.partition("Traceback (user code):")[2].strip()
+        detail = re.search(r"function_failed: ([\w.]+): ([^\n]*)", error)
+        self.exception_type = detail.group(1) if detail else None
+        self.exception_message = detail.group(2) if detail else error
+        super().__init__(f"{mode} run {run_id!r} ended as {status!r}: {error}")
+
+
 class RemoteRun:
     """Handle for a run that was started on the daemon.
 
@@ -876,6 +888,12 @@ class RemoteRun:
             current = self._client._daemon.get_remote_run(self.id)
         else:
             current = self._client._daemon.get_run(self.id)
+        self.state = RunRecordView(_preserve_run_resolution(self.state, current))
+        return self.state
+
+    def cancel(self) -> dict[str, Any]:
+        """Request cancellation; cancelled is returned only after confirmed END."""
+        current = self._client._daemon.cancel_run(self.id, remote=self.server_side)
         self.state = RunRecordView(_preserve_run_resolution(self.state, current))
         return self.state
 
@@ -1004,7 +1022,7 @@ class RemoteRun:
             error = final_state.get("error") or "run returned no error message"
             if transient:
                 self._acknowledge_transient_delivery()
-            raise RuntimeError(f"{self.mode} run {self.id!r} ended as {final_state.get('status')!r}: {error}")
+            raise RunFailedError(self.id, self.mode, status, str(error))
 
         payload = self.result()
         raw_runtime_outputs = payload.get("runtime_port_adapter_outputs")
@@ -1653,6 +1671,14 @@ class _ObjectAdmin:
 class SPLClient:
     """High-level client used by SPL users to interact with the local daemon."""
 
+    def hardware(self=None, *, rescan=False):
+        """Read this client's local machine; this grants no execution rights."""
+        if self is not None and getattr(self,'_personal_home',None) is not None:
+            from spl.personal.local_python.mcp import PersonalClient
+            return PersonalClient(self._personal_home).call('/local-ai/hardware/rescan',{}) if rescan else PersonalClient(self._personal_home).call('/local-ai/hardware')
+        from spl.hardware import hardware
+        return hardware(rescan=rescan)
+
     def __init__(
         self,
         base_url: str | None = None,
@@ -1668,7 +1694,9 @@ class SPLClient:
         capabilities: dict[str, Any] | None = None,
         heartbeat_interval_seconds: float | None = DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
         api_token: str | None = None,
+        personal_home: str | Path | None = None,
     ):
+        self._personal_home = personal_home
         self._embedded_backend: Any | None = None
         self._daemon = Client(
             base_url,
@@ -1691,6 +1719,30 @@ class SPLClient:
                 capabilities=capabilities,
                 heartbeat_interval_seconds=heartbeat_interval_seconds,
             )
+
+    @property
+    def models(self):
+        from spl.model_client import ModelClient
+        import sys
+        if self._embedded_backend is not None:
+            raise ValueError('Owner models are unavailable in embedded public mode.')
+        task=sys.modules.get('splime_task')
+        if task is not None:return task.client.models
+        if self._personal_home is None:
+            raise ValueError('Provide personal_home=/absolute/path and start Personal for this home.')
+        if not hasattr(self,'_model_client'):self._model_client=ModelClient(self._personal_home)
+        return self._model_client
+
+    @property
+    def agents(self):
+        from spl.agent_client import AgentClient
+        if self._embedded_backend is not None:
+            raise ValueError('Owner agents are unavailable in embedded public mode.')
+        if self._personal_home is None:
+            raise ValueError('Provide personal_home=/absolute/path and start Personal for this home.')
+        if not hasattr(self, '_agent_client'):
+            self._agent_client = AgentClient(self._personal_home)
+        return self._agent_client
 
     @classmethod
     def embedded(
@@ -2171,6 +2223,8 @@ class SPLClient:
         library_display_name: str | None = None,
         local_only: bool = False,
         description: Any = UNSET,
+        wait_for_server: bool = True,
+        sync_timeout_seconds: float = 30,
     ) -> PublishedObject:
         """Serialize a live function/pipeline and store it in the daemon.
 
@@ -2216,6 +2270,8 @@ class SPLClient:
             create_library=create,
             library_display_name=library_display_name,
             local_only=local_only,
+            wait_for_server=wait_for_server,
+            sync_timeout_seconds=sync_timeout_seconds,
             **profile_options,
         )
         return PublishedObject(
@@ -2244,6 +2300,8 @@ class SPLClient:
         library_display_name: str | None = None,
         local_only: bool = False,
         description: Any = UNSET,
+        wait_for_server: bool = True,
+        sync_timeout_seconds: float = 30,
     ) -> PublishedObject:
         """Store an already generated SPL/YAML document in the daemon.
 
@@ -2279,6 +2337,8 @@ class SPLClient:
             create_library=create,
             library_display_name=library_display_name,
             local_only=local_only,
+            wait_for_server=wait_for_server,
+            sync_timeout_seconds=sync_timeout_seconds,
             **profile_options,
         )
         return PublishedObject(
@@ -3205,6 +3265,11 @@ class SPLClient:
             "environment build",
         )
 
+    def cancel(self, run: RemoteRun) -> dict[str, Any]:
+        if not isinstance(run, RemoteRun) or run._client is not self:
+            raise ValueError('Cancel a Run handle belonging to this client.')
+        return run.cancel()
+
     def runs(self, *, local: bool = False) -> list[dict[str, Any]]:
         """Return known daemon runs, newest first."""
 
@@ -3233,6 +3298,14 @@ class SPLClient:
         except ClientError as exc:
             if not _is_404_error(exc):
                 raise
+            if namespace != "local" and self._has_server_connection():
+                # Remote run results are owned server records, not local
+                # retained manifests. The authenticated proxy enforces access.
+                try:
+                    return RunRecordView(self._daemon.get_remote_run(run_id))
+                except ClientError as remote_error:
+                    if not _is_404_error(remote_error):
+                        raise
             raise ClientError(_run_show_not_found_message(run_id, namespace)) from None
         return RunRecordView(payload)
 

@@ -1,0 +1,2854 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:splime:hr-boundary-api:1",
+  "$defs": {
+    "Limits": {
+      "type": "object",
+      "properties": {
+        "memory_bytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 9007199254740991
+        },
+        "swap_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cpu_quota_us": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 6400000
+        },
+        "cpu_period_us": {
+          "const": 100000
+        },
+        "cpu_burst_us": {
+          "const": 0
+        },
+        "pids": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "storage_bytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 9007199254740991
+        },
+        "inodes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "gpu": {
+          "const": "deny"
+        }
+      },
+      "required": [
+        "memory_bytes",
+        "swap_bytes",
+        "cpu_quota_us",
+        "cpu_period_us",
+        "cpu_burst_us",
+        "pids",
+        "storage_bytes",
+        "inodes",
+        "gpu"
+      ],
+      "additionalProperties": false
+    },
+    "Bound_memory_bytes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Bound_swap_bytes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Bound_cpu_quota_us": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 6400000
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Bound_pids": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65536
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Bound_storage_bytes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Bound_inodes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "cap"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ModelLimits": {
+      "type": "object",
+      "properties": {
+        "memory_bytes": {
+          "$ref": "#/$defs/Bound_memory_bytes"
+        },
+        "swap_bytes": {
+          "$ref": "#/$defs/Bound_swap_bytes"
+        },
+        "cpu_quota_us": {
+          "$ref": "#/$defs/Bound_cpu_quota_us"
+        },
+        "pids": {
+          "$ref": "#/$defs/Bound_pids"
+        },
+        "storage_bytes": {
+          "$ref": "#/$defs/Bound_storage_bytes"
+        },
+        "inodes": {
+          "$ref": "#/$defs/Bound_inodes"
+        }
+      },
+      "required": [
+        "memory_bytes",
+        "swap_bytes",
+        "cpu_quota_us",
+        "pids",
+        "storage_bytes",
+        "inodes"
+      ],
+      "additionalProperties": false
+    },
+    "Member": {
+      "type": "object",
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "profile_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "technical_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_revision",
+        "technical_digest"
+      ],
+      "additionalProperties": false
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "model_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "membership": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "membership_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "cache_domain": {
+          "const": "model_private_inode_first_charge"
+        },
+        "limits": {
+          "$ref": "#/$defs/ModelLimits"
+        }
+      },
+      "required": [
+        "scope_id",
+        "model_key",
+        "membership",
+        "membership_digest",
+        "cache_domain",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "ResourcePolicy": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "policy_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "control_scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "workload_scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "required_scope": {
+          "const": "strict_host_total"
+        },
+        "root": {
+          "$ref": "#/$defs/Limits"
+        },
+        "control_reserve": {
+          "$ref": "#/$defs/Limits"
+        },
+        "workload": {
+          "$ref": "#/$defs/Limits"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Model"
+          },
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "schema_version",
+        "authority_id",
+        "installation_id",
+        "policy_id",
+        "control_scope_id",
+        "workload_scope_id",
+        "revision",
+        "required_scope",
+        "root",
+        "control_reserve",
+        "workload",
+        "models"
+      ],
+      "additionalProperties": false
+    },
+    "Tuple": {
+      "type": "object",
+      "properties": {
+        "os": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "kernel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "arch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "runtime_sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "image_sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "permissions_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "adapter_version": {
+          "const": "hr-adapter-v1"
+        }
+      },
+      "required": [
+        "os",
+        "kernel",
+        "arch",
+        "runtime_sha256",
+        "image_sha256",
+        "filesystem",
+        "permissions_digest",
+        "adapter_version"
+      ],
+      "additionalProperties": false
+    },
+    "Dimension": {
+      "type": "object",
+      "properties": {
+        "resource": {
+          "enum": [
+            "ram",
+            "swap",
+            "cpu_bandwidth",
+            "pids_threads",
+            "storage_blocks",
+            "storage_inodes",
+            "gpu_denial",
+            "pre_exec_placement"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "host_total",
+            "guest_only",
+            "process_only"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "bytes",
+            "microseconds_per_period",
+            "tasks",
+            "inodes",
+            "boolean"
+          ]
+        },
+        "mechanism": {
+          "enum": [
+            "none",
+            "cgroup_v2_memory",
+            "cgroup_v2_swap",
+            "cgroup_v2_cpu",
+            "cgroup_v2_pids",
+            "fs_hard_quota",
+            "device_deny",
+            "pre_exec_service_placement",
+            "native_rlimit",
+            "guest_vm_config"
+          ]
+        },
+        "strength": {
+          "enum": [
+            "hard",
+            "admission_monitoring",
+            "per_process",
+            "unavailable"
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "proven",
+            "unsupported",
+            "not_tested"
+          ]
+        },
+        "min": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "maxItems": 64
+        },
+        "semantics": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "resource",
+        "scope",
+        "unit",
+        "mechanism",
+        "strength",
+        "verdict",
+        "min",
+        "max",
+        "step",
+        "evidence_refs",
+        "semantics"
+      ],
+      "additionalProperties": false
+    },
+    "Capability": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "tuple": {
+          "$ref": "#/$defs/Tuple"
+        },
+        "evidence_kind": {
+          "enum": [
+            "actual_probe",
+            "source_documentation",
+            "synthetic_fixture"
+          ]
+        },
+        "current_available": {
+          "type": "boolean"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Dimension"
+          },
+          "maxItems": 8,
+          "minItems": 8
+        },
+        "required_resources": {
+          "const": [
+            "ram",
+            "swap",
+            "cpu_bandwidth",
+            "pids_threads",
+            "storage_blocks",
+            "storage_inodes",
+            "gpu_denial",
+            "pre_exec_placement"
+          ]
+        },
+        "verified_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "valid_until_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "schema_version",
+        "authority_id",
+        "installation_id",
+        "generation",
+        "tuple",
+        "evidence_kind",
+        "current_available",
+        "dimensions",
+        "required_resources",
+        "verified_at_ms",
+        "valid_until_ms",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "ActualField": {
+      "type": "object",
+      "properties": {
+        "scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "field": {
+          "enum": [
+            "memory_bytes",
+            "swap_bytes",
+            "cpu_quota_us",
+            "cpu_period_us",
+            "cpu_burst_us",
+            "pids",
+            "storage_bytes",
+            "inodes",
+            "gpu"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "bytes",
+            "microseconds",
+            "tasks",
+            "inodes",
+            "gpu_mode"
+          ]
+        },
+        "status": {
+          "enum": [
+            "confirmed",
+            "unknown",
+            "stale"
+          ]
+        },
+        "value": {
+          "oneOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "enum": [
+                    "deny",
+                    "unbounded"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "boot_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "evidence_ref": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scope_id",
+        "field",
+        "unit",
+        "status",
+        "value",
+        "observed_at_ms",
+        "boot_id",
+        "generation",
+        "evidence_ref"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "confirmed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "evidence_ref": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "memory_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "bytes"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "swap_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "bytes"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_quota_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "microseconds"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_period_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "microseconds"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_burst_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "microseconds"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "pids"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "tasks"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "storage_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "bytes"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "inodes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "inodes"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "const": "unbounded"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "gpu"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "gpu_mode"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "deny",
+                      "unbounded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Step": {
+      "type": "object",
+      "properties": {
+        "ordinal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "field": {
+          "enum": [
+            "memory_bytes",
+            "swap_bytes",
+            "cpu_quota_us",
+            "cpu_period_us",
+            "cpu_burst_us",
+            "pids",
+            "storage_bytes",
+            "inodes",
+            "gpu"
+          ]
+        },
+        "old_value": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "enum": [
+                "deny",
+                "unbounded"
+              ]
+            }
+          ]
+        },
+        "new_value": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "const": "deny"
+            }
+          ]
+        },
+        "guard": {
+          "enum": [
+            "idle_or_drained",
+            "bounded_increase",
+            "current_usage_fits",
+            "owned_end_proven",
+            "quota_usage_fits"
+          ]
+        },
+        "readback_required": {
+          "const": true
+        }
+      },
+      "required": [
+        "ordinal",
+        "scope_id",
+        "field",
+        "old_value",
+        "new_value",
+        "guard",
+        "readback_required"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "memory_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 1048576,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "swap_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_quota_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 6400000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_period_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "const": 100000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "cpu_burst_us"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "const": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "pids"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65536
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "storage_bytes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 1048576,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "inodes"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "const": "unbounded"
+                  }
+                ]
+              },
+              "new_value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "const": "gpu"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "old_value": {
+                "enum": [
+                  "deny",
+                  "unbounded"
+                ]
+              },
+              "new_value": {
+                "const": "deny"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Preview": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "preview_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "preview_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "capability_generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "auth_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "proposed": {
+          "$ref": "#/$defs/ResourcePolicy"
+        },
+        "current_actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualField"
+          },
+          "maxItems": 256
+        },
+        "mode": {
+          "enum": [
+            "safe",
+            "drain",
+            "force"
+          ]
+        },
+        "force_confirmation_required": {
+          "type": "boolean"
+        },
+        "affected_tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "maxItems": 64
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "maxItems": 256
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "host_boundary_unproven",
+              "capability_stale",
+              "model_unfit",
+              "shared_model_domain",
+              "usage_unknown",
+              "requires_drain",
+              "requires_cleanup",
+              "invalid_control_reserve",
+              "permission_missing",
+              "version_conflict",
+              "revoked",
+              "unsupported_gpu",
+              "quota_unproven"
+            ]
+          },
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "schema_version",
+        "preview_id",
+        "preview_digest",
+        "authority_id",
+        "installation_id",
+        "expected_revision",
+        "capability_generation",
+        "actor_id",
+        "auth_revision",
+        "expires_at_ms",
+        "proposed",
+        "current_actual",
+        "mode",
+        "force_confirmation_required",
+        "affected_tasks",
+        "steps",
+        "blockers"
+      ],
+      "additionalProperties": false
+    },
+    "ApplyRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preview_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "preview_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation_id",
+        "request_digest",
+        "preview_id",
+        "preview_digest",
+        "expected_revision",
+        "grant_id"
+      ],
+      "additionalProperties": false
+    },
+    "CancelRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "expected_operation_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation_id",
+        "expected_operation_revision"
+      ],
+      "additionalProperties": false
+    },
+    "ApplyReceipt": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "accepted",
+            "draining",
+            "applying",
+            "reconciling",
+            "effective",
+            "cancelled",
+            "refused",
+            "failed",
+            "needs_attention"
+          ]
+        },
+        "first_write": {
+          "enum": [
+            "not_attempted",
+            "attempted",
+            "confirmed"
+          ]
+        },
+        "desired_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "pending_digest": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_fully_effective_digest": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effective_valid_now": {
+          "type": "boolean"
+        },
+        "actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualField"
+          },
+          "maxItems": 256
+        },
+        "go_fenced": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cleanup_errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "stage",
+              "type",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation_id",
+        "request_digest",
+        "authority_id",
+        "installation_id",
+        "policy_revision",
+        "operation_revision",
+        "state",
+        "first_write",
+        "desired_digest",
+        "pending_digest",
+        "last_fully_effective_digest",
+        "effective_valid_now",
+        "actual",
+        "go_fenced",
+        "reason",
+        "cleanup_errors"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "applying",
+                  "reconciling",
+                  "needs_attention"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "go_fenced": {
+                "const": true
+              },
+              "effective_valid_now": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "effective"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "pending_digest": {
+                "type": "null"
+              },
+              "effective_valid_now": {
+                "const": true
+              },
+              "actual": {
+                "minItems": 1
+              },
+              "last_fully_effective_digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "cancelled"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "first_write": {
+                "const": "not_attempted"
+              },
+              "pending_digest": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CounterEvidence": {
+      "type": "object",
+      "properties": {
+        "boot_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "baseline": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "current": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "delta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "baseline_ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "current_ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "boot_id",
+        "scope_id",
+        "generation",
+        "baseline",
+        "current",
+        "delta",
+        "baseline_ref",
+        "current_ref"
+      ],
+      "additionalProperties": false
+    },
+    "Event": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "event_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "operation_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "boot_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "observed_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "enum": [
+            "admission_wait",
+            "cpu_throttled",
+            "quota_refused",
+            "proven_memory_oom",
+            "external_kill",
+            "end_unknown",
+            "capability_gap",
+            "apply_progress",
+            "version_conflict",
+            "auth_revoked",
+            "cleanup_failed"
+          ]
+        },
+        "counter_evidence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CounterEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "physical_end": {
+          "enum": [
+            "not_applicable",
+            "proven_ended",
+            "unknown"
+          ]
+        },
+        "effect_outcome": {
+          "enum": [
+            "not_applicable",
+            "known",
+            "unknown"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "maxItems": 64
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "authority_id",
+        "installation_id",
+        "operation_id",
+        "task_id",
+        "attempt_id",
+        "scope_id",
+        "boot_id",
+        "generation",
+        "policy_revision",
+        "observed_at_ms",
+        "kind",
+        "counter_evidence",
+        "physical_end",
+        "effect_outcome",
+        "evidence_refs",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Actor": {
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "role": {
+          "const": "owner"
+        }
+      },
+      "required": [
+        "owner_id",
+        "actor_id",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "PreviewOutput": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "preview_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "preview_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "capability_generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "auth_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "proposed": {
+          "$ref": "#/$defs/ResourcePolicy"
+        },
+        "current_actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualField"
+          },
+          "maxItems": 256
+        },
+        "mode": {
+          "enum": [
+            "safe",
+            "drain",
+            "force"
+          ]
+        },
+        "force_confirmation_required": {
+          "type": "boolean"
+        },
+        "affected_tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "maxItems": 64
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "maxItems": 256
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 256
+        },
+        "replacement_of": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "preview_id",
+        "preview_digest",
+        "authority_id",
+        "installation_id",
+        "expected_revision",
+        "capability_generation",
+        "actor_id",
+        "auth_revision",
+        "expires_at_ms",
+        "proposed",
+        "current_actual",
+        "mode",
+        "force_confirmation_required",
+        "affected_tasks",
+        "steps",
+        "blockers",
+        "replacement_of"
+      ],
+      "additionalProperties": false
+    },
+    "JournalReceipt": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "accepted",
+            "draining",
+            "applying",
+            "reconciling",
+            "effective",
+            "cancelled",
+            "refused",
+            "failed",
+            "needs_attention"
+          ]
+        },
+        "first_write": {
+          "enum": [
+            "not_attempted",
+            "attempted",
+            "confirmed"
+          ]
+        },
+        "desired_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "pending_digest": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_fully_effective_digest": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effective_valid_now": {
+          "type": "boolean"
+        },
+        "actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualField"
+          },
+          "maxItems": 256
+        },
+        "go_fenced": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cleanup_errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "stage",
+              "type",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 8
+        },
+        "preview": {
+          "$ref": "#/$defs/PreviewOutput"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "grant_expires_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "auth_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "confirmed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "evidence_kind": {
+          "enum": [
+            "source_documentation",
+            "synthetic_fixture"
+          ]
+        },
+        "strict_host_total_ready": {
+          "const": false
+        },
+        "primary_error": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "type",
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation_id",
+        "request_digest",
+        "authority_id",
+        "installation_id",
+        "policy_revision",
+        "operation_revision",
+        "state",
+        "first_write",
+        "desired_digest",
+        "pending_digest",
+        "last_fully_effective_digest",
+        "effective_valid_now",
+        "actual",
+        "go_fenced",
+        "reason",
+        "cleanup_errors",
+        "preview",
+        "actor",
+        "grant_expires_at_ms",
+        "auth_revision",
+        "epoch",
+        "confirmed",
+        "evidence_kind",
+        "strict_host_total_ready",
+        "primary_error"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "applying",
+                  "reconciling",
+                  "needs_attention"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "go_fenced": {
+                "const": true
+              },
+              "effective_valid_now": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "effective"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "pending_digest": {
+                "type": "null"
+              },
+              "effective_valid_now": {
+                "const": true
+              },
+              "actual": {
+                "minItems": 1
+              },
+              "last_fully_effective_digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "cancelled"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "first_write": {
+                "const": "not_attempted"
+              },
+              "pending_digest": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "effective_valid_now": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "go_fenced": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CapabilityStatus": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "available": {
+          "const": false
+        },
+        "strict_host_total_ready": {
+          "const": false
+        },
+        "operations_available": {
+          "type": "boolean"
+        },
+        "evidence_kind": {
+          "enum": [
+            "source_documentation",
+            "synthetic_fixture"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "required_resources": {
+          "const": [
+            "ram",
+            "swap",
+            "cpu_bandwidth",
+            "pids_threads",
+            "storage_blocks",
+            "storage_inodes",
+            "gpu_denial",
+            "pre_exec_placement"
+          ]
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "mechanism": {
+                "const": "none"
+              },
+              "scope": {
+                "const": "host_total"
+              },
+              "verdict": {
+                "const": "not_tested"
+              }
+            },
+            "required": [
+              "resource",
+              "unit",
+              "mechanism",
+              "scope",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "schema_version",
+        "available",
+        "strict_host_total_ready",
+        "operations_available",
+        "evidence_kind",
+        "reason",
+        "authority_id",
+        "installation_id",
+        "generation",
+        "required_resources",
+        "dimensions"
+      ],
+      "additionalProperties": false
+    },
+    "BoundaryState": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "desired": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ResourcePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/JournalReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_fully_effective": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ResourcePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_operation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/JournalReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualField"
+          },
+          "maxItems": 256
+        },
+        "guards": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 16
+        },
+        "go_fenced": {
+          "type": "boolean"
+        },
+        "strict_required": {
+          "const": true
+        },
+        "evidence_kind": {
+          "enum": [
+            "source_documentation",
+            "synthetic_fixture"
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "revision",
+        "desired",
+        "pending",
+        "last_fully_effective",
+        "last_operation",
+        "actual",
+        "guards",
+        "go_fenced",
+        "strict_required",
+        "evidence_kind"
+      ],
+      "additionalProperties": false
+    },
+    "BoundaryEvent": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "operation_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authority_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "installation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "observed_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "consumer": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sequence",
+        "kind",
+        "reason",
+        "operation_id",
+        "authority_id",
+        "installation_id",
+        "epoch",
+        "observed_at_ms",
+        "consumer"
+      ],
+      "additionalProperties": false
+    },
+    "BoundaryEvents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BoundaryEvent"
+      },
+      "maxItems": 100
+    },
+    "DefinitiveRejection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "operation_id",
+        "request_digest"
+      ],
+      "properties": {
+        "outcome": {
+          "const": "not_accepted"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/BoundaryState"
+    },
+    {
+      "$ref": "#/$defs/CapabilityStatus"
+    },
+    {
+      "$ref": "#/$defs/PreviewOutput"
+    },
+    {
+      "$ref": "#/$defs/JournalReceipt"
+    },
+    {
+      "$ref": "#/$defs/BoundaryEvents"
+    }
+  ]
+}

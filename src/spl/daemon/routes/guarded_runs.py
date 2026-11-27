@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from spl.personal.errors import PersonalError
+
 from http import HTTPStatus
 from typing import Any, cast
 
@@ -98,6 +100,8 @@ def register_guarded_run_routes(
             )
         except GuardedLocalRunError as error:
             return _error_response(context, error)
+        except PersonalError as error:
+            return context.host_error(error)
         except Exception:
             return _error_response(
                 context,

@@ -25,6 +25,7 @@ from spl.core.entities.artifact import DArtifactRef
 from spl.core.entities.control import DSPLImport, DSPLSelfImport
 from spl.core.entities.distribution import DDistribution
 from spl.core.entities.function import DFunction
+from spl.core.entities.agent import DAgent
 from spl.core.entities.module import DImport, DImportFrom
 from spl.core.entities.node import (
     DFormattedOutputRef,
@@ -53,7 +54,7 @@ class ObjectIR:
 
     documents: tuple[ObjectDocument, ...]
     entrypoint: str
-    root: DFunction | DPipeline
+    root: DFunction | DPipeline | DAgent
     remote_signatures: Mapping[RemoteSignatureKey, Mapping[str, Any]]
     runtime_config: Mapping[str, Any]
     source: Path
@@ -136,7 +137,7 @@ def load_object_ir(
                     f"`{node.name}` ({node.uuid}), got {type(signature).__name__}"
                 )
             remote_signatures[_remote_signature_key(pipeline, node)] = _stable_remote_signature(signature)
-    if not isinstance(root, DFunction | DPipeline):
+    if not isinstance(root, DFunction | DPipeline | DAgent):
         raise TypeError(f"entrypoint must be a DFunction or DPipeline, got {type(root).__name__}")
     return ObjectIR(
         documents=tuple((document_root, tuple(dependencies)) for document_root, dependencies in documents),
@@ -168,6 +169,13 @@ def _validate_object_ir(
     require_remote_signatures: bool,
     syntax_mode: SyntaxValidationMode = "legacy_compile",
 ) -> None:
+    if isinstance(ir.root, DAgent):
+        import json
+        if (len(ir.documents) != 1 or ir.documents[0][1]
+                or ir.root.name != 'agent' or type(ir.root.definition) is not dict
+                or len(json.dumps(ir.root.definition, allow_nan=False).encode()) > 65536):
+            raise ValueError('Agent must be one bounded data-only definition without executable dependencies.')
+        return
     if syntax_mode not in {"legacy_compile", "static_ast"}:
         raise ValueError("object IR syntax validation mode is not recognized")
     _validate_document_roots(ir)
@@ -210,6 +218,9 @@ def extract_object_ir_metadata(
     imports = _collect_imports(documents)
     root = ir.root
 
+    if isinstance(root, DAgent):
+        return {'entrypoint':ir.entrypoint, 'kind':'agent', 'inputs':[], 'outputs':[],
+                'pipeline_nodes':[], 'internal_objects':[], 'distributions':[], 'imports':[]}
     if isinstance(root, DFunction):
         inputs = [_input_port_to_dict(port) for port in root.inputs]
         outputs = [_output_port_to_dict(port) for port in (root.outputs or [])]
@@ -306,7 +317,7 @@ def _validate_identifier(value: Any, *, description: str, location: str) -> None
 def _validate_document_roots(ir: ObjectIR) -> None:
     for document_index, (root, _) in enumerate(ir.documents):
         location = f"{ir.source}:documents[{document_index}].root"
-        if not isinstance(root, DFunction | DPipeline):
+        if not isinstance(root, DFunction | DPipeline | DAgent):
             raise ValueError(
                 "SPL YAML document root must be a DFunction or DPipeline entrypoint, got `{}` "
                 "(location: `{}`); register a self-contained executable object bundle".format(
@@ -367,7 +378,7 @@ def _validate_function_definitions(
 
 
 def _validate_declared_symbol_references(ir: ObjectIR) -> None:
-    root_symbols = {item.name for item, _ in _iter_object_items(ir) if isinstance(item, DFunction | DPipeline)}
+    root_symbols = {item.name for item, _ in _iter_object_items(ir) if isinstance(item, DFunction | DPipeline | DAgent)}
     for item, location in _iter_object_items(ir):
         if isinstance(item, DSPLImport):
             raise ValueError(
@@ -394,7 +405,7 @@ def _validate_executable_symbols(ir: ObjectIR) -> None:
             symbol: str | None = None
             semantic_key: tuple[Any, ...] = ()
             allow_identical_rebinding = False
-            if isinstance(item, DFunction | DPipeline):
+            if isinstance(item, DFunction | DPipeline | DAgent):
                 symbol = item.name
                 semantic_key = (type(item).__name__, item.name)
             elif isinstance(item, DImport):

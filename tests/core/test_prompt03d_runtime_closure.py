@@ -7,6 +7,7 @@ import json
 import stat
 import subprocess
 import sys
+import tomllib
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -28,14 +29,17 @@ from spl.runtime_environment import (
 )
 
 
-WORKSPACE = Path(__file__).parents[3]
+SDK_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE = SDK_ROOT / "tests" / "fixtures" / "component-peers"
 
 
 def test_installed_distribution_exposes_the_public_embedded_host_contract() -> None:
     from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT
 
     declared = json.loads((Path(__file__).parents[2] / "release-contract.json").read_text(encoding="utf-8"))
-    assert importlib.metadata.version("splime") == declared["version"]
+    current = tomllib.loads((SDK_ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert declared["version"] == current
+    assert importlib.metadata.version("splime") == current
     assert PUBLIC_EMBEDDED_HOST_CONTRACT == "spl.public_embedded_host.v1"
 
 
@@ -576,7 +580,7 @@ def test_isolated_public_bridge_executes_the_authoritative_contract_surface(
         assert completed.returncode == 0, completed.stderr
         return json.loads(result_path.read_text(encoding="utf-8"))
 
-    corpus = WORKSPACE / "spl" / "tests" / "compat" / "corpus" / "v02x"
+    corpus = SDK_ROOT / "tests" / "compat" / "corpus" / "v02x"
     assert (
         invoke(
             corpus / "functional_node.yaml",

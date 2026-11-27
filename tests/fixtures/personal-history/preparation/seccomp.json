@@ -1,0 +1,113 @@
+{
+  "defaultAction": "SCMP_ACT_KILL_PROCESS",
+  "architectures": [
+    "SCMP_ARCH_AARCH64"
+  ],
+  "syscalls": [
+    {
+      "names": [
+        "read",
+        "write",
+        "close",
+        "fstat",
+        "newfstatat",
+        "statx",
+        "lseek",
+        "pread64",
+        "pwrite64",
+        "readlinkat",
+        "getdents64",
+        "openat",
+        "access",
+        "faccessat",
+        "faccessat2",
+        "mmap",
+        "mprotect",
+        "munmap",
+        "mremap",
+        "madvise",
+        "brk",
+        "rt_sigaction",
+        "rt_sigprocmask",
+        "rt_sigreturn",
+        "rt_sigtimedwait",
+        "sigaltstack",
+        "futex",
+        "set_tid_address",
+        "set_robust_list",
+        "rseq",
+        "getrandom",
+        "clock_gettime",
+        "clock_getres",
+        "clock_nanosleep",
+        "nanosleep",
+        "gettimeofday",
+        "getpid",
+        "getppid",
+        "gettid",
+        "getuid",
+        "geteuid",
+        "getgid",
+        "getegid",
+        "prlimit64",
+        "getrlimit",
+        "sched_getaffinity",
+        "sched_yield",
+        "uname",
+        "fcntl",
+        "ioctl",
+        "dup",
+        "dup3",
+        "pipe2",
+        "poll",
+        "ppoll",
+        "pselect6",
+        "epoll_create1",
+        "epoll_ctl",
+        "epoll_pwait",
+        "eventfd2",
+        "getcwd",
+        "chdir",
+        "umask",
+        "mkdirat",
+        "unlinkat",
+        "renameat",
+        "renameat2",
+        "ftruncate",
+        "fsync",
+        "fdatasync",
+        "execve",
+        "exit",
+        "exit_group",
+        "tgkill",
+        "kill",
+        "wait4",
+        "waitid",
+        "setitimer",
+        "getitimer"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "names": [
+        "clone"
+      ],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [
+        {
+          "index": 0,
+          "value": 2114060288,
+          "valueTwo": 0,
+          "op": "SCMP_CMP_MASKED_EQ"
+        }
+      ]
+    },
+    {
+      "names": [
+        "clone3"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 38
+    }
+  ]
+}

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splime"
-version = "0.4.13"
+version = "0.6.0"
 
 description = "Reuse Python functions across projects without rewriting or redeploying them."
 readme = "README.md"
@@ -18,12 +18,18 @@ authors = [
 requires-python = ">= 3.13"
 
 dependencies = [
+  "uv==0.11.25",
   "packaging>=24",
+  "psutil>=7,<8",
+  "tzdata==2026.2",
   "certifi==2026.6.17",
   "cryptography==50.0.0",
   "pyyaml==6.0.3",
   "keyring==25.7.0",
   "quart==0.20.0",
+  "jsonschema==4.26.0",
+  "rfc8785==0.1.4",
+  "referencing==0.37.0",
 ]
 
 classifiers = [
@@ -38,6 +44,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+context = ["toon-format==1.2.0"]
 dev = [
   "ipykernel==7.3.0",
   "ipywidgets==8.1.8",
@@ -53,6 +60,8 @@ dev = [
   "dominate==2.9.1"]
 
 test = [
+  "pillow==12.3.0",
+  "openpyxl==3.1.5",
   "numpy==2.5.0",
   "pandas==2.2.3",
   "python-dotenv[cli]",
@@ -61,7 +70,8 @@ test = [
   "pytest==9.1.1",
   "pytest-asyncio",
   "ruff==0.15.20",
-  "types-PyYAML==6.0.12.20260518"]
+  "types-PyYAML==6.0.12.20260518",
+  "types-jsonschema==4.26.0.20261006"]
 
 docs = [
   "sphinx==9.1.0",
@@ -74,7 +84,14 @@ build = [
 
 
 [project.scripts]
+spl = "spl.cli:main"
+splime-headless = "spl.fleet.headless110:main"
 spl-daemon = "spl.daemon.cli:main"
+splime-personal = "spl.personal.launcher:main"
+splime-personal-strict = "splime_strict_bootstrap:main"
+splime-functions = "spl.personal.registry_mcp:main"
+splime-mcp = "spl.personal.mcp_wrapper14:main"
+splime-approved-solutions = "spl.personal.local_python.mcp:main"
 
 
 [project.urls]
@@ -84,6 +101,9 @@ Repository = "https://github.com/yastrebovks/splime"
 Issues = "https://github.com/yastrebovks/splime/issues"
 
 
+[tool.setuptools]
+py-modules = ["splime_strict_bootstrap"]
+
 [tool.setuptools.packages.find]
 namespaces = true
 where = ["src"]
@@ -91,6 +111,7 @@ include = ["spl*"]
 
 [tool.setuptools.package-data]
 "*" = ["py.typed", "*.json"]
+"spl.personal" = ["console/**/*", "console/*", "mcp14-component.json"]
 
 [tool.uv]
 constraint-dependencies = [

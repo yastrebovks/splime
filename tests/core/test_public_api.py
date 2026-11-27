@@ -27,6 +27,7 @@ EXPECTED_ALL = {
     "UNSET",
     "RemoteRun",
     "RemoteResult",
+    "RunFailedError",
     "PublishedObject",
     "PublicObjectRef",
     "NodeRemote",
@@ -74,7 +75,7 @@ SHIM_FACADES = (
         canonical_exports=(
             CanonicalExports(
                 "spl._client",
-                ("PublishedObject", "RemoteResult", "RemoteRun", "SPLClient"),
+                ("PublishedObject", "RemoteResult", "RemoteRun", "RunFailedError", "SPLClient"),
             ),
             CanonicalExports("spl.server_client", ("SPLServerClient",)),
             CanonicalExports("spl.core.publications", ("UNSET",)),
