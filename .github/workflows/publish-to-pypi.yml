@@ -181,7 +181,30 @@ jobs:
           subprocess.run([sys.executable, '-I', '-c', f"from importlib.metadata import version; import spl; assert version('splime') == {version!r}; assert 'site-packages' in spl.__file__"], check=True)
           PY
       - name: Run portable execution and sync response tests outside the checkout
+        if: runner.os != 'Windows'
         run: python sdk-source/integration_tests/installed_contract.py
+      - name: Run embedded contracts on Windows (daemon unsupported)
+        if: runner.os == 'Windows'
+        run: |
+          python - <<'PYCODE'
+          import os, shutil, subprocess, sys, tempfile
+          from pathlib import Path
+          # 0.6.0 Windows scope is embedded/current-process only. POSIX runners
+          # above retain both full sync/catalogue suites on the same exact wheel.
+          source = Path('sdk-source').resolve()
+          with tempfile.TemporaryDirectory(prefix='splime-installed-embedded-') as directory:
+              root = Path(directory)
+              (root / 'tests/core').mkdir(parents=True)
+              (root / 'tests/fixtures').mkdir()
+              for relative in ('__init__.py', 'conftest.py',
+                  'core/test_public_current_process.py', 'core/test_unified_result_access.py',
+                  'core/test_public_registry_transport.py', 'fixtures/legacy_public_verifier_0_4_10.txt'):
+                  shutil.copyfile(source / 'tests' / relative, root / 'tests' / relative)
+              (root / 'pytest.ini').write_text('[pytest]\nasyncio_mode = strict\n')
+              env = {k: v for k, v in os.environ.items() if not k.startswith(('SPL', 'PYTHON'))}
+              env.update(SPL_DAEMON_HOME=str(root / 'daemon-home'), SPL_RUNS_HOME=str(root / 'runs'), SPL_DAEMON_SECRET_BACKEND='file')
+              subprocess.run([sys.executable, '-I', '-m', 'pytest', '-q', str(root / 'tests/core')], cwd=root, env=env, check=True)
+          PYCODE
 
   publish-sdk:
     needs: [build-sdk, sdk-install-test]
