@@ -257,7 +257,8 @@ def test_sdk_preparation_is_signed_independent_and_installed_on_each_platform() 
     assert "SPL_RELEASE_GITLAB" not in text and "--emit-built-evidence" not in text
     assert "SDK artifacts are not reproducible" in text
     matrix = jobs["sdk-install-test"]["strategy"]["matrix"]
-    assert set(matrix["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    # Match the approved 0.6.0 support policy; Windows failures remain recorded.
+    assert set(matrix["os"]) == {"ubuntu-latest", "macos-latest"}
     assert len(matrix["dependencies"]) == 2
     assert jobs["sdk-install-test"]["needs"] == "build-sdk"
     assert jobs["sdk-install-test"]["defaults"]["run"]["shell"] == "bash"
