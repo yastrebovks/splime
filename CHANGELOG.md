@@ -1,3 +1,10 @@
+# 0.6.2
+
+- Cancel local model streams when their HTTP client disconnects; require confirmed process END for Cancelled.
+- Make the generated official OpenAI client example connect directly to loopback.
+- Refresh the closed MCP component integrity manifest for the tested modules.
+- Coordinate SDK, private server and Console identity; schema 54 unchanged.
+
 # 0.6.1
 
 - Fix server Worker-detail reads blocking concurrent worker connect and heartbeat.

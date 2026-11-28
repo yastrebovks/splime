@@ -1,6 +1,6 @@
 # Personal on this computer
 
-Install with `uv tool install splime==0.6.1` (Python 3.13 or newer), then run `splime-personal --home /absolute/path/to/personal-data serve`. Open the loopback URL printed by the launcher and use its one-time code. Each code is single-use and valid for60 seconds from its own issuance; issuing another code does not revoke an unused earlier one. After a rejected code the sign-in form can be used again. To get another code, run `splime-personal code` with the same `--home` option, if set. The local session has no time expiry; logout, session rotation and restarting Personal revoke it. Console's development loopback session also has no time expiry; its bootstrap sign-in code is short-lived and single-use.
+Install with `uv tool install splime==0.6.2` (Python 3.13 or newer), then run `splime-personal --home /absolute/path/to/personal-data serve`. Open the loopback URL printed by the launcher and use its one-time code. Each code is single-use and valid for60 seconds from its own issuance; issuing another code does not revoke an unused earlier one. After a rejected code the sign-in form can be used again. To get another code, run `splime-personal code` with the same `--home` option, if set. The local session has no time expiry; logout, session rotation and restarting Personal revoke it. Console's development loopback session also has no time expiry; its bootstrap sign-in code is short-lived and single-use.
 
 ## Agents
 

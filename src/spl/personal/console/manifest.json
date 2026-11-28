@@ -72,5 +72,5 @@
   },
   "build_sha256": "2faaa7635c2ca582be81ebb97f5c72d75313447c0d3bf1bf884a3f03e940e694",
   "source": "spl-frontend finite Local static ESM graph; parser only at build time; no central composition",
-  "version": "0.6.1"
+  "version": "0.6.2"
 }

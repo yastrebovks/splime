@@ -26,7 +26,7 @@ redeploying.
 ## Install
 
 ```bash
-python3.13 -m pip install "splime==0.6.1"
+python3.13 -m pip install "splime==0.6.2"
 ```
 
 The distribution is named `splime`; the Python import package is `spl`.
@@ -186,7 +186,7 @@ pytest
 
 ## Project status
 
-Release **0.6.1**. See [release notes](docs/releases/release-notes-0.6.1.md) for features, trust boundaries and known limitations.
+Release **0.6.2**. See [release notes](docs/releases/release-notes-0.6.2.md) for features, trust boundaries and known limitations.
 
 Alpha. The API may change between releases. Feedback and issues are welcome at
 the [issue tracker](https://github.com/yastrebovks/splime/issues).
