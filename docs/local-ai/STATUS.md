@@ -1,3 +1,7 @@
+# Release 0.6.1
+
+Patch release for concurrent Console Worker reads and worker connections. Schema 54 is unchanged. SDK/server/Console release identity is coordinated; previous 0.6.0 evidence remains historical. See `docs/releases/release-notes-0.6.1.md`.
+
 # Release candidate 0.6.0
 
 The coordinated SDK/server/Console candidate is 0.6.0 (schema 54). Release-gate results, compatibility and remaining NOT_RUN checks are recorded in `Release/release-0.6.0-report.md` at the workspace root. Publication and production deployment are separate owner actions.

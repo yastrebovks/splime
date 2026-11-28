@@ -1,3 +1,9 @@
+# 0.6.1
+
+- Fix server Worker-detail reads blocking concurrent worker connect and heartbeat.
+- Keep Console/server release identity aligned; schema 54 unchanged.
+- Log safe connection-error stack locations without private exception values.
+
 # Changelog
 
 All notable changes to the `splime` package are documented here.
