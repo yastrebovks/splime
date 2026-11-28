@@ -152,6 +152,7 @@ def test_published_verification_downloads_an_explicit_external_manifest() -> Non
     assert 'docker pull "$IMAGE_REF"' in text
     assert 'docker run -d --name splime-release-smoke "$IMAGE_REF"' in text
     assert jobs["clean-install"]["needs"] == "verify-urls"
+    assert jobs["clean-install"]["strategy"]["matrix"]["os"] == ["ubuntu-latest", "macos-latest"]
     assert jobs["docker-smoke"]["needs"] == "verify-urls"
 
 
