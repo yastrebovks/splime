@@ -2,7 +2,7 @@
 """Draft B6 contract: official client, local tokens and positive native END."""
 import json,os,secrets,time
 from pathlib import Path
-from openai import OpenAI,AuthenticationError,PermissionDeniedError,APIError
+from openai import OpenAI,DefaultHttpxClient,AuthenticationError,PermissionDeniedError,APIError
 from support import Personal,main,operation,wait
 from model_support import prepare,PROFILE
 
@@ -10,12 +10,18 @@ def connection(app,profiles):
     saved=app.request('/model-api/connections',{'operation_id':operation(),'name':'Official OpenAI SDK',
                        'profiles':profiles,'operations':['chat','embeddings'],'expires_seconds':300})
     config=app.request('/model-api/connections/'+saved['id']+'/config')
-    return saved,OpenAI(base_url=config['base_url'],api_key=config['api_key'],max_retries=0,timeout=180)
+    return saved,OpenAI(base_url=config['base_url'],api_key=config['api_key'],max_retries=0,timeout=180,http_client=DefaultHttpxClient(trust_env=False))
 
 def ended(app,identity):
     entity=identity.removeprefix('chatcmpl-').removeprefix('embd-')
-    result=wait(lambda:app.request('/local-ai/generations/'+entity),lambda g:g['state'] in {'succeeded','failed','cancelled','unknown'},seconds=12)
+    states=[]
+    def observe():
+        value=app.request('/local-ai/generations/'+entity)
+        if not states or states[-1]['state']!=value['state']:states.append({'at':time.time(),'state':value['state']})
+        return value
+    result=wait(observe,lambda g:g['state'] in {'succeeded','failed','cancelled','unknown'},seconds=12)
     assert result['request_end_confirmed'] and result['state']!='unknown',result
+    result['golden_states']=states
     return result
 
 def check():
@@ -29,7 +35,7 @@ def check():
         limited=app.request('/model-api/connections',{'operation_id':operation(),'name':'Chat only',
                             'profiles':[PROFILE],'operations':['chat'],'expires_seconds':300})
         limited_cfg=app.request('/model-api/connections/'+limited['id']+'/config')
-        with OpenAI(base_url=limited_cfg['base_url'],api_key=limited_cfg['api_key'],max_retries=0,timeout=30) as scoped:
+        with OpenAI(base_url=limited_cfg['base_url'],api_key=limited_cfg['api_key'],max_retries=0,timeout=30,http_client=DefaultHttpxClient(trust_env=False)) as scoped:
             assert [m.id for m in scoped.models.list()]==[PROFILE]
             for request in [lambda:scoped.chat.completions.create(model='qwen3.6-35b-a3b',messages=[{'role':'user','content':'Hello.'}]),
                             lambda:scoped.embeddings.create(model='qwen3-embedding-0.6b',input='A note')]:
@@ -64,18 +70,29 @@ def check():
         ended(app,tool.id)
         embeddings=client.embeddings.create(model='qwen3-embedding-0.6b',input=['orchid','brook'])
         assert len(embeddings.data)==2 and all(len(row.embedding)==1024 for row in embeddings.data)
-        invalid=OpenAI(base_url=str(client.base_url),api_key='wrong',max_retries=0)
+        invalid=OpenAI(base_url=str(client.base_url),api_key='wrong',max_retries=0,http_client=DefaultHttpxClient(trust_env=False))
         try:invalid.models.list()
         except AuthenticationError:pass
         else:raise AssertionError('Wrong token accepted')
         finally:invalid.close()
+        opened_at=time.time()
         live=client.chat.completions.create(model=PROFILE,messages=[{'role':'user','content':'List one hundred unusual place names with descriptions.'}],max_tokens=1024,stream=True)
+        headers_at=time.time()
         identity=None
         for chunk in live:
             identity=chunk.id
             if chunk.choices and (chunk.choices[0].delta.content or getattr(chunk.choices[0].delta,'reasoning_content',None)):break
-        assert identity;live.close();disconnected=ended(app,identity)
-        assert disconnected['state']=='cancelled'
+        first_visible_at=time.time()
+        response_state={'closed':live.response.is_closed,'consumed':live.response.is_stream_consumed,
+            'headers':{k:live.response.headers.get(k) for k in ('content-type','content-length','connection','transfer-encoding')}}
+        wire_stream=live.response.extensions.get('network_stream')
+        wire_socket=wire_stream.get_extra_info('socket') if wire_stream else None
+        assert identity;live.close();closed_at=time.time();disconnected=ended(app,identity)
+        response_state['socket_fd_after_close']=wire_socket.fileno() if wire_socket else None
+        out=Path(os.environ['SPL_GOLDEN_EVIDENCE']);out.mkdir(parents=True,exist_ok=True)
+        (out/'gp39-disconnect.json').write_text(json.dumps({'opened_at':opened_at,'headers_at':headers_at,'first_visible_at':first_visible_at,'closed_at':closed_at,'response':response_state,
+            'native':{k:disconnected.get(k) for k in ('state','first_token_at','ended_at','elapsed_seconds','finish_reason','request_end_confirmed','output_tokens','golden_states')}},indent=2))
+        assert disconnected['state']=='cancelled',{k:disconnected.get(k) for k in ('state','finish_reason','error_code','request_end_confirmed','output_tokens')}
         # Revocation also drains an already generating request, not just later reads.
         live=client.chat.completions.create(model=PROFILE,messages=[{'role':'user','content':'List one hundred unusual place names with descriptions.'}],max_tokens=1024,stream=True)
         identity=None
@@ -84,13 +101,13 @@ def check():
             if chunk.choices and chunk.choices[0].delta.content:break
         assert identity
         current=app.request('/local-ai/generations/'+identity.removeprefix('chatcmpl-'))
-        assert current['state']=='generating' and not current['request_end_confirmed']
+        assert current['state']=='generating' and not current['request_end_confirmed'],{k:current.get(k) for k in ('state','finish_reason','error_code','request_end_confirmed','output_tokens')}
         app.request('/model-api/connections/'+scope['id']+'/revoke',{'operation_id':operation()})
         try:
             for _ in live:pass
         except APIError:pass  # SSE error after HTTP200; never a successful final chunk.
         finally:live.close()
-        revoked=ended(app,identity);assert revoked['state']=='cancelled'
+        revoked=ended(app,identity);assert revoked['state']=='cancelled',{k:revoked.get(k) for k in ('state','finish_reason','error_code','request_end_confirmed','output_tokens')}
         try:client.models.list()
         except AuthenticationError:pass
         else:raise AssertionError('Revoked token accepted')

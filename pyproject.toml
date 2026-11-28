@@ -60,6 +60,7 @@ dev = [
   "dominate==2.9.1"]
 
 test = [
+  "openai==3.59.0",
   "pillow==12.3.0",
   "openpyxl==3.1.5",
   "numpy==2.5.0",

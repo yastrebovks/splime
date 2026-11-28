@@ -1414,6 +1414,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                         self.loaded["last_used"] = time.monotonic()
                 else:
                     state = "unknown"
+                if end and cancel.is_set():state = "cancelled"
                 self._generation(
                     entity, state=state, request_end_confirmed=end, elapsed_seconds=time.monotonic() - started,ended_at=time.time() if end else None
                 )

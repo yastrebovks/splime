@@ -73,6 +73,35 @@ def test_queued_cancellation_does_not_query_the_human_queue_description(native_w
     assert stopped['request_end_confirmed'] and not wire['requests']
 
 
+@pytest.mark.parametrize('end_confirmed',[True,False])
+def test_cancellation_after_last_chunk_requires_end(native_wire,monkeypatch,end_confirmed):
+    from threading import Event
+    from spl.personal.model_catalog import ModelError
+    ai,wire=native_wire
+    waiting,end_allowed=Event(),Event()
+    original=ai._json
+    def native(method,path,*args,**kwargs):
+        if method=='GET' and path=='/slots':
+            waiting.set()
+            assert end_allowed.wait(3),'Test did not release native END'
+            if not end_confirmed:raise ModelError('native_end_unproven')
+        return original(method,path,*args,**kwargs)
+    monkeypatch.setattr(ai,'_json',native)
+    g=ai.chat({'profile_id':'qwen3.5-4b','session_id':'cancel-before-end','messages':[{'role':'user','content':'A note'}],
+        'tools':[],'max_tokens':64,'cache':False})
+    try:
+        assert waiting.wait(3),'Generation did not reach native END verification'
+        stopped=ai.cancel(g['id'])
+        assert stopped['state']=='cancelling' and not stopped['request_end_confirmed']
+    finally:end_allowed.set()
+    ai.threads[g['id']].join(3)
+    assert not ai.threads[g['id']].is_alive()
+    stopped=ai.generation(g['id'])
+    assert stopped['state']==('cancelled' if end_confirmed else 'unknown'),stopped
+    assert stopped['request_end_confirmed'] is end_confirmed
+    assert len(wire['requests'])==1 and ai.slots[0]['busy'] is not end_confirmed
+
+
 def test_api_context_overflow_is_a_known_predispatch_failure(native_wire):
     ai,wire=native_wire;ai.loaded['context_tokens']=4096
     g=finish(ai,max_tokens=4096,options={'check_context':True})

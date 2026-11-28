@@ -144,12 +144,17 @@ def register(app,service,auth,envelope):
     api=service.model_api;prefix='/personal/v1/model-api/connections'
     class ModelHTTP(ASGIHTTPConnection):
         async def __call__(self,receive,send):
-            try:await super().__call__(receive,send)
-            finally:
+            def cancel_control():
                 control=self.scope.get('_spl_model_api_request')
                 if control:
                     control['cancel'].set()
                     if control['request'] is not None:api.cancel(control['request'])
+            async def observed_receive():
+                message=await receive()
+                if message['type']=='http.disconnect':cancel_control()
+                return message
+            try:await super().__call__(observed_receive,send)
+            finally:cancel_control()
     app.asgi_http_class=ModelHTTP
     async def new_request(connection,profile,operation):
         control={'cancel':Event(),'request':None};request.scope['_spl_model_api_request']=control

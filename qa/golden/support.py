@@ -208,6 +208,9 @@ def main(number, check):
     if failure is not None:
         # Never include private startup logs, cookies, codes or environment.
         message='Interrupted' if isinstance(failure,(KeyboardInterrupt,SystemExit)) else str(failure)[:900]
-        print(f'GP{number} FAIL: {message}',flush=True)
+        frame=failure.__traceback__
+        while frame is not None and frame.tb_next is not None:frame=frame.tb_next
+        location=f' [{Path(frame.tb_frame.f_code.co_filename).name}:{frame.tb_lineno}]' if frame is not None else ''
+        print(f'GP{number} FAIL: {message}{location}',flush=True)
         raise SystemExit(130 if isinstance(failure,KeyboardInterrupt) else 1) from None
     print(f'GP{number} PASS ({time.monotonic() - started:.1f}s)', flush=True)

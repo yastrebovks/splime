@@ -120,7 +120,7 @@ class ModelAPI:
             config=self.service.registry_mcp.config(mcp_connection,origin)
             openclaw['mcp']={'servers':{'splime':{'url':config['url'],'transport':'streamable-http','headers':config['headers']}}}
         return {'base_url':origin+'/v1','api_key':token,'scope':self.view(saved),
-            'python':"import httpx\nfrom openai import OpenAI\nclient = OpenAI(base_url="+repr(origin+'/v1')+", api_key="+repr(token)+", max_retries=0, timeout=2400, http_client=httpx.Client(trust_env=False))\n",
+            'python':"from openai import OpenAI, DefaultHttpxClient\nclient = OpenAI(base_url="+repr(origin+'/v1')+", api_key="+repr(token)+", max_retries=0, timeout=2400, http_client=DefaultHttpxClient(trust_env=False))\n",
             'openclaw':openclaw or None,'note':'Keep Personal running. This provider uses text Chat Completions. Tools are returned as data; pair a separate scoped MCP connection to execute approved Functions and Agents. Both tokens keep their own expiry and revocation.'}
     def new_request(self,connection,profile,operation):
         connection_record=self.require(connection,profile,operation)
