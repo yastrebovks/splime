@@ -222,3 +222,47 @@ injected loopback runtime now survives backend refresh, the closed MCP component
 set matches its pins, and unrelated Function actions do not read CUDA controls.
 No invocation was interrupted and no test subsets followed the green gate.
 See [GPU_REPORT](../../docs/local-ai/GPU_REPORT.md) and its Linux owner instructions.
+
+
+Personal UX/Chat (2026-11-30): GP50 model preferences and total-fit filtering,
+GP51 first-run/server step, GP52 real cached multi-turn chat/restart/END/context,
+GP53 loopback-only remote chat/privacy, GP54 desktop install/start/handoff/reuse.
+`browser_personal_ux_chat.py` supplies the accessible Models controls, safe Markdown,
+actual edit/resend and hidden-route polling assertions. Chromium/Chrome and Python
+Playwright must already be installed; this runner never installs a browser.
+The testing interpreter also needs the SDK test dependencies, `mcp==2.3.0`,
+the OpenAI client and an existing axe-core script (`SPL_AXE_MODULE`). Standalone
+Node checks use SPL_NODE/PATH and skip explicitly if Node is absent.
+The runner checks these prerequisites before the long Personal suite.
+For the bounded owner-approved round, run
+`python qa/golden/run_personal_ux_chat.py` with the testing interpreter.
+It runs only Personal, the specified goldens, changed-screen smoke and the
+existing Linux image's desktop checks; it does not run server/Console suites.
+
+Iteration 2 adds GP55 per-chat settings/native sampling and actual Metal↔CPU,
+GP56 canonical Agent chat/whole-turn history/Ask-Deny restart/remote opt-in and
+invalid-tool failure, and GP57 distinct loopback server failures including TLS.
+GP53 also exercises length-limit Continue and provider removal.
+`browser_personal_ux_iter2.py` checks settings, Run on, inline approval and provider
+confirmation at1440/375 in both themes, including keyboard input and axe.
+Eight PNGs are kept (1440 dark and375 light); the iteration1 browser still runs
+without extra screenshots. The existing network-disabled Linux image runs the new
+non-UI tests and GP54 against the candidate wheel. Node uses SPL_NODE, then PATH;
+standalone Node checks explicitly skip if neither provides an executable.
+
+UI polish / 0.6.3: GP58 preserves the Continue action through restart/export.
+`browser_ui_polish.py` checks pinned composer geometry, stream-follow/reader
+scroll preservation, Jump to latest, settings keyboard focus, collapsed and
+expanded Agent turns, model primary action and editor save with collapsed limits.
+It checks 28 cells (1440/375, both themes, seven states), axe and overflow.
+`python qa/golden/run_ui_polish_release.py` is the single bounded final command:
+artifact hashes/identity, complete macOS golden/SDK/server/Console with Docker,
+offline Linux tests/personal + GP54, then the three Personal browser suites.
+It requires the already built candidate under `Release/release-0.6.3`, the existing
+Debian QA image and cached model/runtime/container images. Linux installs candidate wheels and the approved pinned QA dependencies from a
+read-only local wheelhouse, without network. Nothing is published.
+
+
+GP59 (`gp59_composer_focus.py`) checks the real loopback provider path: Enter/completion focus, typing before HTTP acceptance and during streaming, disabled duplicate Send/Enter, deliberate focus elsewhere, Stop/Regenerate/Continue and retained drafts. No screenshots or model downloads.
+
+`run_ui_polish_release.py` now runs `preflight_release_env.py` on macOS and `linux_ui_polish.py --preflight-only` before the complete macOS gate. Preflight checks runtime/test/context requirements, pip consistency, native OpenAI imports, pinned uv, Node/Git and an actual browser launch. Linux installs only the approved pinned test/runtime/context dependency closure from `Release/release-0.6.3/qa-wheels-linux`, offline in a disposable existing image; no image build. Then full macOS, Linux Personal/GP54 and all three existing browser matrices run in one sequence.

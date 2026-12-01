@@ -1,3 +1,7 @@
+import {ownerDialog} from './dialog.js';
+import {takeHandoff} from './handoff.js';
+import {ChatScreen} from './chat.js';
+import {ExperienceScreen} from './experience.js';
 import {SandboxSettingsScreen} from './sandbox.js';
 import {patchContent} from '../ui/patchContent.js';
 import {ApprovedToolsScreen} from './approved-tools.js';
@@ -24,6 +28,7 @@ import { captureFormDraft, restoreFormDrafts } from "../state/formDrafts.js";
 import { captureRenderContinuity, restoreRenderContinuity, focusRouteHeading } from "../ui/renderContinuity.js";
 import { LocalClient, LocalError, escapeText as e, operationKey } from "./client.js";
 
+let handoffCode=takeHandoff(location,history);
 const client = new LocalClient();
 const app = document.getElementById("app");
 const state = { plans: [], drafts: [], tasks: [], history: [], caps: null, saved: null, edit: { text: "", plan: "" }, dirty: false, seq: 0, editor: 0, editorRoute: "", formDrafts: {}, buffer: null, buffers: new Map(), correlation: null, operation: null, busySave: false, busyOp: false, message: "", conflict: null, ready: false, authBusy: false, routeError: "" };
@@ -113,9 +118,11 @@ function questionKey08(view) {return `${client.session?.installation_id}:${view.
 const approvedTools = new ApprovedToolsScreen(client,{supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,render,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||'')});
 const nativeModels = new NativeModelScreen(client,{supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,legacyDraft:()=>state.editorRoute==='new'||state.editorRoute.startsWith('draft/'),render,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||'')});
 const agentScreen = new AgentScreen(client,{sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,supported:()=>state.caps?.capabilities?.agents?.implemented===true&&!fleet112.isRemote(),render,route,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
-const pythonScreen = new PythonScreen(client,{sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,registry:()=>state.caps?.capabilities?.registry_functions?.implemented===true,agents:()=>state.caps?.capabilities?.agents?.implemented===true,supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,remote:()=>fleet112.isRemote(),render,route,owner:resultOwner,owns:ownsNavigation,sort:()=>state.taskSort13,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
+const pythonScreen = new PythonScreen(client,{sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,registry:()=>state.caps?.capabilities?.registry_functions?.implemented===true,agents:()=>state.caps?.capabilities?.agents?.implemented===true,supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,remote:()=>fleet112.isRemote(),setupIncomplete:()=>!experience.state?.completed&&!experience.state?.dismissed,render,route,owner:resultOwner,owns:ownsNavigation,sort:()=>state.taskSort13,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
 const sandboxScreen = new SandboxSettingsScreen(client,{render,owner:resultOwner,owns:ownsNavigation});
-function privateGone(error, lostSession = null) { sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
+const chatScreen=new ChatScreen(client,{render,owner:resultOwner,owns:ownsNavigation,route,open:hash=>{location.hash=hash;}});
+const experience=new ExperienceScreen(client,{render,python:pythonScreen});
+function privateGone(error, lostSession = null) { experience.reset();chatScreen.reset();sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
 const messages = { buffer_capacity: "This tab holds eight unsaved drafts from different installations. Save them in their original installations or open another tab. Nothing was discarded.", session_expired: "You have been signed out. Get a new code to continue.", bootstrap_invalid: "That code is invalid, used or expired. Get a new code and try again.", bootstrap_rate_limited: "Too many attempts. Wait 60 seconds, then try again.", connection_lost: "Connection lost. Start Personal on this computer, then check the connection.", identity_mismatch: "This installation changed. Sign in again. Data from another installation stays separate.", pin_missing: "That solution version is unavailable. Choose an existing version or save without one.", revision_conflict: "This draft changed elsewhere. Review the saved version before saving yours.", summary_changed: "The launch details changed. Review the saved draft before running.", queue_full: "The queue is full (32 tasks). Close the pending request or wait for room.", receipt_pending: "The outcome is not confirmed. Check the previous request before starting another.", missing_entity: "This item was not found. Return to Tasks.", storage_reserve: "Not enough disk space after the reserve. Check what was saved.", invalid_schema: "Check the request fields. Changes are not confirmed.", input_too_large: "This input is too large. Shorten it; accepted tasks need a separate new task.", csrf_denied: "Your session changed. Sign in again.", stale_response: "An outdated response was ignored.", request_failed: "The action is not confirmed. Check the connection and saved state." };
 function explain(err) { return messages[err?.code] || "The action is not confirmed. Check its status again."; }
 function showError(error) {
@@ -144,12 +151,15 @@ function components13(){const w=state.contextWorkspace13;return `<section class=
 function installationPanel15(){const p=state.installationPlan15;if(!p)return '';const r=p.resource_composition;return `<section class="local-card"><h2>Local installation</h2><p>${p.restore_rebind_required?"History was restored. Reconnect execution explicitly; readiness was not transferred.":"Opening Personal keeps the execution and queue settings."}</p><p>Use the installed manager to update or back up after owned processes have stopped. Original models and data are kept.</p>${r?`<h3>Combined resource plan</h3><p>${r.state==='admissible'?"The plan fits the current limits.":"The plan exceeds the limits: "+e(r.reason)}. Reviewing the plan does not start execution or change limits.</p><p>CPU: required ${r.required.cpu_millicores} mCPU, available ${r.available.cpu_millicores}. Memory: ${r.required.memory_bytes} / ${r.available.memory_bytes} bytes; processes ${r.required.processes} / ${r.available.processes}.</p><ul>${r.items.map(x=>`<li>${e(x.kind)}: ${x.cpu_millicores} mCPU, ${x.memory_bytes} bytes, ${x.processes} processes</li>`).join('')}</ul><p>Choose a plan and limits that fit. Hard system limits are unavailable.</p>`:''}</section>`;}
 function diagnostics() { const pythonCapability=state.caps?.capabilities?.trusted_local_python;const setup=pythonCapability&&!pythonCapability.available?'<section class="local-card"><h2>Python needs setup</h2><p>Open Setup and choose Set up Python to run your own approved functions.</p><a class="button secondary" href="#setup">Open setup</a></section>':'';return setup+installationPanel15()+components13()+`<section class="local-card"><h2>This installation</h2><dl class="local-table"><dt>Installation</dt><dd><code>${e(client.session.installation_id)}</code></dd><dt>Generation</dt><dd><code>${e(client.session.generation)}</code></dd><dt>Version</dt><dd>${e(state.caps?.version)} · HTTP design ${e(state.caps?.http_design_revision)} · storage ${e(state.caps?.storage_schema)}/API${e(state.caps?.storage_design_revision)}</dd></dl><p>The operating-system account is the trust boundary. This is not a sandbox.</p></section>${capabilitiesView(state.caps)}<button class="button secondary" data-action="rotate">Rotate local session</button>`; }
 function pageContent() {
+  if(chatScreen.handles(route()))return chatScreen.page();
+  if(route()==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote')return '<a href="#settings/integrations">Functions and Agents · MCP / Model API</a>'+experience.remoteForm();
+
   if(approvedTools.handles(route()))return approvedTools.page();
   if(nativeModels.handles(route()))return nativeModels.page();
   if(agentScreen.handles(route()))return agentScreen.page(route());
   if(pythonScreen.handles(route()))return pythonScreen.page(route());
   const r = route();
-  if(r==='devices')return fleet112.page()+fleet112.offlinePanel();
+  if(r==='devices')return experience.serverForm()+fleet112.page()+fleet112.offlinePanel();
   if(r.startsWith('remote/'))return fleet112.detail()+fleet112.offlinePanel();
   if(state.targetRead13?.route===r)return `<section class="local-card"><h2>${r.startsWith('draft/')?"Opening draft":"Opening task"}</h2><p role="status">${state.targetRead13.failed?"This item could not be read. Previous input stays in this tab. Return to the list and choose an item.":"Loading the selected item. The previous editor is unavailable."}</p><a href="#tasks">Back to Tasks</a></section>`;
   if (r.startsWith("draft/") && (state.editorRoute !== r || state.saved?.draft.id !== r.slice(6))) {
@@ -185,7 +195,8 @@ function pageContent() {
   return homeWorkspace.page(overview13.sources.tasks?.data || state.tasks, {restore:restoreCard(),operation:operationCard()});
 }
 function page() {
- const content=pageContent(),r=route();
+ const extras=route()==='setup'?'<p><button class="button secondary" data-setup="open">Open setup wizard</button></p>':route()==='mcp'?'<p><a href="#settings/integrations?tab=remote">Remote models</a></p>':route()==='general'?desktopSettings():'';
+ const content=extras+pageContent(),r=route();
  if(r.startsWith('task/')&&!state.targetRead13&&!state.routeError&&state.taskViews.has(r.slice(5)))return masterDetail('<section class="local-card">'+taskFilters13()+filteredTaskCards13()+'</section>','<a class="personal-detail-back" href="#tasks">Back to Tasks</a>'+content,{selected:true});
  return content;
 }
@@ -194,12 +205,14 @@ function render() {
     app.innerHTML = `<main class="login-screen"><section class="login-panel"><div class="local-brand"><img src="/assets/assets/logo.svg" alt="">splime Personal</div><h1 id="route-title" tabindex="-1">Sign in</h1><p>Connect to Personal on this computer.</p>${state.message?`<p class="local-message local-error" role="alert">${e(state.message)}</p>`:''}<form method="post" id="connect" class="local-form"><label for="bootstrap-code">One-time code<input id="bootstrap-code" class="local-private-code" name="bootstrap-code" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off" required></label><button class="button primary" type="submit" ${state.authBusy?'disabled':''}>${state.authBusy?'Signing in…':'Sign in'}</button></form><p>Get a code: run <code>splime-personal code</code></p><details><summary>Connection help</summary><p>If Personal is not running, start it with <code>splime-personal serve</code>.</p><button class="button secondary" data-action="reconnect">Check connection</button>${state.buffers.size?'<p>Unsaved text stays in this tab until you sign back into the same installation.</p>':''}</details></section></main>`;
     return;
   }
+  const chatScroll=chatScreen.captureScroll();
   const continuity = captureRenderContinuity(document, window);
-  const r=route(),titles={sandbox:'Advanced',setup:'Setup',overview:'Home',tasks:'Tasks',solutions:'Functions',models:'Models',resources:'Resources',diagnostics:'Diagnostics',general:'General',about:'About',rules:'Context',mcp:'Integrations',devices:'Devices',schedules:'Scheduled tasks',inbox:'Inbox',new:'New task',missing:'Page not found'};
-  const title=agentScreen.title(r)||pythonScreen.title(r)||titles[r]||(r.startsWith('task/')?'Task':r.startsWith('solution/')?'Function':r.startsWith('schedule/')?'Schedule':r.startsWith('draft/')?'Draft':'Remote task');
+  const r=route(),titles={chat:'Chat',sandbox:'Advanced',setup:'Setup',overview:'Home',tasks:'Tasks',solutions:'Functions',models:'Models',resources:'Resources',diagnostics:'Diagnostics',general:'General',about:'About',rules:'Context',mcp:'Integrations',devices:'Devices',schedules:'Scheduled tasks',inbox:'Inbox',new:'New task',missing:'Page not found'};
+  const title=(chatScreen.handles(r)?'Chat':null)||agentScreen.title(r)||pythonScreen.title(r)||titles[r]||(r.startsWith('task/')?'Task':r.startsWith('solution/')?'Function':r.startsWith('schedule/')?'Schedule':r.startsWith('draft/')?'Draft':'Remote task');
   const source=overview13.sources.resources,life=source?.data?.lifecycle||state.resources?.lifecycle;
   const status=pythonScreen.environment?.state==='ready'?'Python ready':life?.queue_paused?'Paused':life?.execution_enabled?'Execution enabled':'Setup needed';
-  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.svg" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="Main navigation">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarCollapsed?'Expand':'Collapse'} sidebar</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><span class="personal-status">${status}${status==='Setup needed'?' · <a href="#setup">Set up</a>':''}</span></div><div class="local-actions"><button class="button secondary" data-action="theme" aria-label="Change theme">${icon('theme')}</button><button class="button secondary" data-action="logout">Sign out</button></div></header>`,content:`<div class="local-stack"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${title}</h1></div>${navigation13(r).subnav}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}${page()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
+  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.svg" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="Main navigation">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarCollapsed?'Expand':'Collapse'} sidebar</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><span class="personal-status">${experience.state&&!experience.state.completed&&!experience.state.dismissed?'<button class="personal-row-link personal-setup-link" data-setup="open">Finish setup</button>':experience.state?.completed||experience.state?.dismissed?'':status+(status==='Setup needed'?' · <a href="#setup">Set up</a>':'')}</span></div><div class="local-actions"><button class="button secondary" data-action="theme" aria-label="Change theme">${icon('theme')}</button><button class="button secondary" data-action="logout">Sign out</button></div></header>`,content:`<div class="local-stack"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${title}</h1></div>${navigation13(r).subnav}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}<div class="personal-page-body" ${experience.open?'inert':''}>${page()}</div>${experience.wizard()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
+  for(const element of app.querySelectorAll('.sidebar,.local-topbar,.personal-page-heading,.local-subnav'))element.inert=experience.open||chatScreen.handles(route())&&chatScreen.settingsOpen;
   // These controls survive background Fleet readback as well as explicit
   // commands; distinct action ordinals keep detail and intent reads separate.
   const fleetFocusCounts112=new Map();
@@ -211,6 +224,7 @@ function render() {
   }
   if (route() === state.editorRoute) restoreFormDrafts(state, app);
   restoreRenderContinuity(document, window, continuity);
+  chatScreen.afterRender(chatScroll);
   if(state.resourceEditor?.confirm&&route()==='resources'){const modal=app.querySelector('.personal-dialog');if(modal&&!modal.contains(document.activeElement))modal.focus({preventScroll:true});}
   if (modelSelection?.editor===state.editor) {
     const field=document.getElementById('request-text');
@@ -229,6 +243,7 @@ async function load(isCurrent = () => true) {
   const [plans, drafts, tasks, pending, caps, history, recommendations] = await Promise.all([client.call("/plans"), client.call("/drafts"), client.call("/tasks"), client.call("/intents/pending"), client.call("/capabilities"), client.call("/operations"),client.call("/model-recommendations",{method:"POST",body:{purpose:"answer",language:"en",manual:null}})]);
   if (!session || session !== client.session || epoch !== client.epoch || !isCurrent()) return;
   Object.assign(state, { plans, drafts, tasks, caps, history, recommendations, ready: true });
+  await experience.offer();
   state.buffer = state.buffers.get(client.session.installation_id) || null;
   if (state.correlation?.installation_id !== client.session.installation_id) {
     state.correlation = readMeta(); state.operation = null;
@@ -237,11 +252,14 @@ async function load(isCurrent = () => true) {
 }
 async function navigate() {
   canonicalRoute13();beginRoute13();
-  navigationGeneration += 1; approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
+  navigationGeneration += 1; chatScreen.retire();approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
   const nav13=navigationGeneration;state.targetRead13=null;
   taskPoll = null;
   const r = route();
   resourceRead = null;
+  if(chatScreen.handles(r)){if(!client.session){render();return;}await chatScreen.enter(r);finishRoute13(r,nav13);return;}
+  if(r==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote'){await experience.loadProviders();finishRoute13(r,nav13);return;}
+  if(r==='general'){try{state.desktop=await client.call('/desktop');}catch{state.desktop=null;}}
   if(r==='devices'||r.startsWith('remote/')){if(!client.session){render();return;}rememberBuffer();await fleet112.enter(r.startsWith('remote/')?r.slice(7):null);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(r==='sandbox'){if(!client.session){render();return;}await sandboxScreen.enter();finishRoute13(r,nav13);return;}
   if (r === "resources") { state.resourceEditor = null; state.resourceTicks = 0; await Promise.all([refreshResources(true),hardResources.refresh()]); finishRoute13(r,nav13);return; }
@@ -252,7 +270,7 @@ async function navigate() {
   if(approvedTools.handles(r)){await approvedTools.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(nativeModels.handles(r)){await nativeModels.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(agentScreen.handles(r)){await agentScreen.enter(r);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
-  if(pythonScreen.handles(r)){await pythonScreen.enter(r);if(pythonScreen.handles(r)){if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}}
+  if(pythonScreen.handles(r)){if(r==='overview')pythonScreen.recentChats=await client.call('/chats');await pythonScreen.enter(r);if(pythonScreen.handles(r)){if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}}
   if ((["schedules","inbox"].includes(r)||r.startsWith("schedule/"))) { await schedule10.enter(); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
   if(r === "mcp") { await mcp14.enter(); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
   if (r === "solutions" || r.startsWith("solution/")) { await solutions12.enter(r); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
@@ -626,6 +644,7 @@ async function operationAction(action) {
   }
 }
 app.addEventListener('keydown',ev=>{
+  if(chatScreen.keydown(ev))return;
   if(!state.resourceEditor?.confirm||route()!=='resources')return;
   const modal=app.querySelector('.personal-dialog');if(!modal)return;
   if(ev.key==='Escape'){ev.preventDefault();state.resourceEditor.confirm=null;render();document.getElementById('memory-cap')?.focus();return;}
@@ -637,6 +656,9 @@ app.addEventListener('focusout',ev=>{
   if(value!==ev.target.value){ev.target.value=value;ev.target.dispatchEvent(new Event('input',{bubbles:true}));}
 });
 app.addEventListener("input", ev => {
+  if(ev.target.id==='desktop-autostart'){client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}}).then(d=>{state.desktop=d;render();}).catch(showError);return;}
+
+  if(chatScreen.input(ev.target))return;
   if(approvedTools.input(ev.target))return;
   if(nativeModels.input(ev.target))return;
   if(agentScreen.input(ev.target))return;
@@ -725,6 +747,10 @@ async function extraTask08(action) {
   finally { finishTaskCommand13(id, owner); }
 }
 app.addEventListener("submit", async ev => {
+  if(['chat-create','chat-send'].includes(ev.target.id)){ev.preventDefault();await chatScreen.submit(ev.target);return;}
+  if(ev.target.id==='setup-server'){ev.preventDefault();await experience.server(ev.target,ev.submitter?.value==='connect');return;}
+  if(ev.target.id==='remote-provider'){ev.preventDefault();await experience.saveProvider(ev.target);return;}
+
   if(ev.target.id==='native-model-import-preview'){ev.preventDefault();await nativeModels.imports.preview();return;}
   if(ev.target.id==='native-model-import-create'){ev.preventDefault();await nativeModels.imports.create();return;}
   if(ev.target.id==="native-model-generate"){ev.preventDefault();await nativeModels.action("generate");return;}
@@ -748,6 +774,12 @@ app.addEventListener("submit", async ev => {
   try { await client.connect(code); state.message = ""; await load(); await navigate(); } catch (err) { showError(err); } finally { endAuthAction(authToken); }
 });
 app.addEventListener("click", async ev => {
+ const setupAction=ev.target.closest?.('[data-setup]');if(setupAction){ev.preventDefault();await experience.action(setupAction.dataset.setup);return;}
+ const leaveSetup=ev.target.closest?.('[data-setup-leave]');if(leaveSetup){ev.preventDefault();await experience.action('close');location.hash='models';return;}
+ const chatAction=ev.target.closest?.('[data-chat]');if(chatAction){ev.preventDefault();await chatScreen.action(chatAction.dataset.chat,chatAction.dataset.id,chatAction);return;}
+ const providerAction=ev.target.closest?.('[data-chat-provider]');if(providerAction){ev.preventDefault();await experience.providerAction(providerAction.dataset.chatProvider,providerAction.dataset.id);return;}
+ const desktopAction=ev.target.closest?.('[data-desktop]');if(desktopAction){ev.preventDefault();const owner=resultOwner();if(desktopAction.dataset.desktop==='uninstall'&&(!await ownerDialog({title:'Uninstall desktop launcher?',message:'Remove this Personal launcher and its autostart entry. Saved conversations and the Personal home remain on disk.',action:'Uninstall launcher',destructive:true})||!ownsNavigation(owner)))return;try{state.desktop=await client.call('/desktop/'+desktopAction.dataset.desktop,{method:'POST',body:{}});render();}catch(error){state.message=error.publicMessage||'Desktop integration could not be changed.';render();}return;}
+
  const mountAction=ev.target.closest?.('[data-sandbox-mount-add],[data-sandbox-mount-remove]');if(mountAction){ev.preventDefault();if(route()==='sandbox')sandboxScreen.input(mountAction);else if(!agentScreen.input(mountAction))pythonScreen.input(mountAction);return;}
  if(ev.target.closest?.('[data-import-file-choose]')){ev.preventDefault();document.getElementById('model-import-file')?.click();return;}
  if(ev.target.closest?.('[data-python-file]')){ev.preventDefault();document.getElementById('python-upload')?.click();return;}
@@ -831,13 +863,16 @@ app.addEventListener("click", async ev => {
     if (action === "reconnect") { if (!client.session) await client.probe(); await load(); state.message = ""; await navigate(); }
   } catch (err) { showError(err); }
 });
-window.addEventListener("hashchange", () => { navigate().catch(showError); });
+window.addEventListener("hashchange", async () => {
+ const code=takeHandoff(location,history);
+ try{if(code){await client.connect(code);await load();}await navigate();}catch(error){showError(error);}
+});
 window.addEventListener("beforeunload", ev => { if (state.dirty || state.buffers.size || fleet112.preparing || [...resourceBuffers.values()].some(v => v.dirty || v.pending)) { ev.preventDefault(); ev.returnValue = ""; } });
 setInterval(() => { pollTask().catch(showError); }, 500);
 setInterval(() => { if (client.session && state.ready && route() === "resources" && document.visibilityState === "visible" && state.resourceTicks > 0) { state.resourceTicks--; refreshResources(false); } }, 2000);
 // Bounded observation only: no automatic admission, key issuance or model wake.
 setInterval(() => { if (client.session && document.visibilityState === "visible") client.call("/session").catch(showError); }, 15000);
-try { await client.probe(); await load(); await navigate(); } catch (err) { if (err.code === "session_expired") { state.message = ""; render(); } else showError(err); }
+try { if(handoffCode){try{await client.probe();}catch(err){if(err.code!=='session_expired')throw err;}const code=handoffCode;handoffCode=null;await client.connect(code);}else await client.probe(); await load(); await navigate(); } catch (err) { if (err.code === "session_expired") { state.message = ""; render(); } else showError(err); }
 
 setInterval(() => { if (client.session && state.ready && route() === "resources" && document.visibilityState === "visible") { const info = document.getElementById("resource-info"); if (info) info.innerHTML = resourceInfo(); } }, 1000);
 
@@ -852,3 +887,15 @@ setInterval(()=>{if(client.session&&state.ready&&document.visibilityState==="vis
 
 document.addEventListener?.('keydown',ev=>{if(['Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)&&document.documentElement?.dataset)document.documentElement.dataset.input='keyboard';});
 document.addEventListener?.('pointerdown',()=>{if(document.documentElement?.dataset)document.documentElement.dataset.input='pointer';});
+
+function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>Desktop launcher</h2><p>${d?.installed?'Installed for this Personal home.':'Open splime from an icon without copying sign-in codes.'}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${d?.installed?'Uninstall launcher':'Install desktop launcher'}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>Start splime at login (optional)</label>`:''}</section>`;}
+app.addEventListener('change',async ev=>{if(ev.target.id==='desktop-autostart'){try{state.desktop=await client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}});render();}catch(error){state.message=error.publicMessage||'Autostart could not be changed.';render();}}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route()))chatScreen.schedule();});
+document.addEventListener('keydown',ev=>{
+ if(!experience.open)return;
+ const dialog=document.querySelector('.personal-wizard');if(!dialog)return;
+ if(ev.key==='Escape'){ev.preventDefault();experience.action('close');return;}
+ if(ev.key==='Tab'){const nodes=[...dialog.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),summary')].filter(el=>el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===first)){ev.preventDefault();last?.focus();}else if(!ev.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===last)){ev.preventDefault();first?.focus();}}
+});
+
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route())&&client.session)chatScreen.schedule();});

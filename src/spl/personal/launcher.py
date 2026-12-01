@@ -13,6 +13,8 @@ import sys
 from typing import Any
 import webbrowser
 
+_QUIET_DESKTOP = False
+
 from hypercorn.asyncio import serve
 from hypercorn.config import Config
 
@@ -76,31 +78,8 @@ def identity(home: Path) -> tuple[str, str, str]:
 
 
 def _rpc(home: Path, command: str) -> dict[str, Any]:
-    # Relative socket address avoids macOS sun_path length limits. CLI process
-    # cwd only; never changes an embedding caller's cwd.
-    os.chdir(home)
-    info = Path(SOCKET).lstat()
-    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise RuntimeError("unsafe_control_socket")
-    ids = identity(home)
-    with socket.socket(socket.AF_UNIX) as conn:
-        conn.settimeout(5)
-        conn.connect(SOCKET)
-        conn.sendall(canonical({"command": command, "installation_id": ids[0]}) + b"\n")
-        raw = b""
-        while b"\n" not in raw:
-            chunk = conn.recv(4097 - len(raw))
-            if not chunk or len(raw) + len(chunk) > 4096:
-                raise RuntimeError("control_unavailable")
-            raw += chunk
-    value = loads(raw.rstrip(b"\n"), max_bytes=4096)
-    if value.get("installation_id") != ids[0] or value.get("status") != "ok":
-        raise RuntimeError("identity_mismatch")
-    validate("personal_id", value["generation"])
-    origin = value.get("origin", "")
-    if not origin.startswith("http://127.0.0.1:") or not origin.removeprefix("http://127.0.0.1:").isdigit():
-        raise RuntimeError("identity_mismatch")
-    return value  # type: ignore[no-any-return]
+    from .desktop_control import rpc
+    return rpc(home,command)
 
 
 def _show(value: dict[str, Any], open_browser: bool) -> None:
@@ -138,6 +117,12 @@ async def _serve_owned(home: Path, port: int, reserve: int, open_browser: bool,
     origin = f"http://127.0.0.1:{port}"
     auth = LocalAuth(ids[0], new_id(), origin)
     shutdown = asyncio.Event()
+    from .local_python.environment import write_json
+    def write_shutdown(ended):
+        path=home/'desktop-shutdown.json'
+        write_json(path,{'generation':auth.generation,'end_confirmed':ended})
+        path.chmod(0o600)
+    write_shutdown(False)
     os.chdir(home)
     if Path(SOCKET).exists() or Path(SOCKET).is_symlink():
         info = Path(SOCKET).lstat()
@@ -159,7 +144,7 @@ async def _serve_owned(home: Path, port: int, reserve: int, open_browser: bool,
             if set(value) not in ({"command", "installation_id"},{"command", "installation_id","native_parent"}) or value["installation_id"] != ids[0]:
                 return
             command = value["command"]
-            if command not in {"code", "open", "stop"}:
+            if command not in {"code", "open", "stop", "status", "unload"}:
                 return
             if 'native_parent'in value:
                 if command!='open' or type(value['native_parent'])is not int or value['native_parent']<=1:return
@@ -170,11 +155,22 @@ async def _serve_owned(home: Path, port: int, reserve: int, open_browser: bool,
                 "generation": auth.generation,
                 "origin": origin,
             }
+            if command == 'status':
+                runtime=service.local_ai.runtime()
+                reply['models_loaded']=sum(m.get('state')=='loaded' for m in runtime.get('models',[runtime]))
+            if command == 'unload':
+                from .local_python.service import PythonFailure
+                try:
+                    result=await asyncio.to_thread(service.local_ai.unload)
+                    reply['exit_confirmed']=result.get('exit_confirmed',False)
+                except PythonFailure as exc:
+                    if exc.code!='model_busy':raise
+                    reply['exit_confirmed']=False
             if command == "stop":
                 if not close_native(home):return
                 reply["stopping"] = True
                 shutdown.set()
-            else:
+            elif command in {"open","code"}:
                 reply["code"] = auth.issue_code()
             writer.write(canonical(reply) + b"\n")
             await writer.drain()
@@ -208,7 +204,7 @@ async def _serve_owned(home: Path, port: int, reserve: int, open_browser: bool,
         config.shutdown_timeout = 3
         if service.engine is not None:
             service.engine.start()
-        _show({"origin": origin, "code": auth.issue_code()}, open_browser)
+        if not _QUIET_DESKTOP:_show({"origin": origin, "code": auth.issue_code()}, open_browser)
         await serve(app, config, shutdown_trigger=shutdown.wait)
     finally:
         errors = []
@@ -234,23 +230,31 @@ async def _serve_owned(home: Path, port: int, reserve: int, open_browser: bool,
             except (OSError, RuntimeError, ValueError) as exc:
                 errors.append(exc)
         if errors:
+            write_shutdown(False)
             import sys
             primary = sys.exception()
             raise BaseExceptionGroup('Owned launcher cleanup incomplete', ([primary] if primary else []) + errors)
+        write_shutdown(True)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Owned local Console; explicit trusted dispatch profile only")
+    global _QUIET_DESKTOP
+    if len(sys.argv)>1 and sys.argv[1]=='desktop':
+        from .desktop import main as desktop_main
+        desktop_main(sys.argv[2:]);return
+    parser = argparse.ArgumentParser(description="Personal on this computer; explicit trusted dispatch profile only", epilog="Desktop launcher: splime-personal desktop install|uninstall|launch [--home /absolute/path]")
     parser.add_argument("command", choices=["serve", "open", "code", "stop"])
     parser.add_argument("--home", required=True, type=Path)
     parser.add_argument("--port", type=int, default=18903)
     parser.add_argument("--reserve-bytes", type=int, default=10_737_418_240)
     parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument('--native-parent',type=int)
     parser.add_argument(
         "--dispatch-profile", help="Explicit server-owned trusted profile digest; default execution off"
     )
     args = parser.parse_args()
+    _QUIET_DESKTOP=args.quiet
     try:
         home = control_home(args.home)
         root_fd = safe_directory(home)
@@ -276,7 +280,8 @@ def main() -> None:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            _show(_rpc(home, args.command if args.command != "serve" else "open"), args.browser)
+            reply=_rpc(home, args.command if args.command != "serve" else "open")
+            if not _QUIET_DESKTOP:_show(reply, args.browser)
             return
         if args.command in {"code", "stop"}:
             raise SystemExit("control_unavailable")

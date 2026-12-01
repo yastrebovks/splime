@@ -10,7 +10,7 @@
 #   ./publish.sh <version>  # builds and pushes a specific version + latest
 set -euo pipefail
 
-VERSION="${1:-0.6.2}"
+VERSION="${1:-0.6.3}"
 IMAGE="yastrebovks/spl-daemon"
 PLATFORMS="linux/amd64,linux/arm64"
 

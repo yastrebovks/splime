@@ -32,6 +32,8 @@ def probe():
             properties=C.create_string_buffer(4096);memory=C.create_string_buffer(1024)
             lib.vkGetPhysicalDeviceProperties(device,properties);lib.vkGetPhysicalDeviceMemoryProperties(device,memory)
             api,driver,vendor,product,kind=struct.unpack_from('5I',properties.raw)
+            if kind == 4:  # VK_PHYSICAL_DEVICE_TYPE_CPU (e.g. Mesa llvmpipe)
+                continue
             # VkPhysicalDeviceMemoryProperties: 32 memory types then heaps.
             heaps=struct.unpack_from('I',memory.raw,260)[0];total=0
             if heaps>16:raise ValueError('Invalid Vulkan memory heap count')

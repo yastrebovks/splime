@@ -2,6 +2,7 @@
 import sqlite3
 import pytest
 from spl.personal import PersonalStore,PersonalError
+from spl.personal.migrations import SCHEMA_VERSION
 from .fixtures.database import legacy_database
 from .test_mcp14_migration import saved
 
@@ -16,7 +17,7 @@ def test_upgrade25_rolls_back_each_model_api_boundary(tmp_path,ids,point):
     assert hits and saved(db)==before
     for _ in range(2):
         with PersonalStore(home,*ids,reserve_bytes=0):pass
-        version,after=saved(db);assert version==26
+        version,after=saved(db);assert version==SCHEMA_VERSION
         assert {k:after[k] for k in before[1]}==before[1]
-        assert set(after)-set(before[1])=={'model_api_connections','model_api_commands'}
-        assert not after['model_api_connections'] and not after['model_api_commands']
+        assert set(after)-set(before[1])=={'model_api_connections','model_api_commands','chats','chat_providers','experience'}
+        assert all(not after[name] for name in {'model_api_connections','model_api_commands','chats','chat_providers','experience'})

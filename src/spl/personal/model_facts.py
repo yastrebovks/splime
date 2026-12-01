@@ -13,7 +13,7 @@ METADATA_BOUND = 16 << 20
 SCALARS = {0:'B',1:'b',2:'H',3:'h',4:'I',5:'i',6:'f',7:'B',10:'Q',11:'q',12:'d'}
 
 
-def gguf(reader: Any, *, imported=False, projector=False) -> dict[str, Any]:
+def gguf(reader: Any, *, imported=False, projector=False, features=False) -> dict[str, Any]:
     count = 0
     def read(n: int) -> bytes:
         nonlocal count
@@ -76,6 +76,7 @@ def gguf(reader: Any, *, imported=False, projector=False) -> dict[str, Any]:
         result['facts']={k:values[k] for k in keys if k in values and isinstance(values[k],(str,int,float,bool))}
         if any(isinstance(v,str) and len(v)>16384 for v in result['facts'].values()):raise ModelError('gguf_metadata_limit')
         result['template_source']='embedded' if 'tokenizer.chat_template' in rows else 'Not provided'
+    if features:result['thinking_supported']=isinstance(values.get('tokenizer.chat_template'),str) and 'enable_thinking' in values['tokenizer.chat_template']
     return result
 
 

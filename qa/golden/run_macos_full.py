@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """One sequential macOS SDK/server/Console invocation; no follow-up subsets."""
 from pathlib import Path
-import argparse,datetime,gzip,json,os,platform,subprocess,sys,time
+import argparse,datetime,gzip,json,os,platform,shutil,subprocess,sys,time
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--components',nargs='+',choices=['sdk','server','console'],default=['sdk','server','console'],help='Changed components for a part L2; omit for the final full gate.')
 parser.add_argument('--with-docker',action='store_true',help='Run the explicitly authorized Docker goldens and the complete SDK suite including Docker tests.')
 args=parser.parse_args()
 ROOT=Path(__file__).resolve().parents[3]
 OUT=Path(os.environ.get('SPL_GOLDEN_EVIDENCE',ROOT/'qa/evidence/round-corrections')).resolve()
-NODE=os.environ.get('SPL_NODE',str(Path.home()/'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node'))
+NODE=shutil.which(os.environ.get('SPL_NODE') or 'node')
 if platform.system()!='Darwin':raise SystemExit('This correction gate is macOS-only.')
 OUT.mkdir(parents=True,exist_ok=True)
 env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','SPL_DAEMON_SECRET_BACKEND':'file',
      'SPL_GOLDEN_PYTHON':sys.executable, 'SPL_GOLDEN_NETWORK':'0', 'SPL_GOLDEN_DOCKER':'1' if args.with_docker else '0', 'SPL_GOLDEN_EVIDENCE':str(OUT),
-     'PATH':str(Path(sys.executable).parent)+os.pathsep+str(Path(NODE).parent)+os.pathsep+os.environ['PATH']}
+     'PATH':str(Path(sys.executable).parent)+os.pathsep+(str(Path(NODE).parent)+os.pathsep if NODE else '')+os.environ['PATH']}
 commands=[('goldens',ROOT,['bash',str(ROOT/'qa/golden/run_all.sh')]),
           ('sdk',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=',*(() if args.with_docker else ('-m','not docker')),'tests','-q']),
           ('server',ROOT/'spl-server',[sys.executable,'-m','pytest','-o','pythonpath=','tests','-q']),
@@ -26,6 +26,8 @@ def save():
     temp=OUT/'full-results.tmp';temp.write_text(json.dumps(result,indent=2)+'\n');temp.replace(OUT/'full-results.json')
 save()
 for name,cwd,command in commands:
+    if name=='console' and not NODE:
+        result['components'].append({'name':name,'status':'SKIP','exit_code':0,'reason':'Node is unavailable: set SPL_NODE or install node on PATH.'});save();print('console SKIP: Node unavailable',flush=True);continue
     started=time.monotonic();result['running']=name;save();print('Starting full '+name,flush=True)
     summary=[]; counts={'passed':0,'failed':0,'skipped':0}
     with gzip.open(OUT/('full-'+name+'.log.gz'),'wb') as log:

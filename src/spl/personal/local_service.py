@@ -154,6 +154,10 @@ class LocalService:
             self.agents = Agents(self)
             from .model_api import ModelAPI
             self.model_api=ModelAPI(self)
+            from .experience import Experience
+            self.experience=Experience(self)
+            from .chat import Conversations
+            self.chats=Conversations(self)
         except BaseException as primary:
             try:self.close()
             except BaseException as exc:
@@ -180,7 +184,7 @@ class LocalService:
                 for event in list(inference.cancels.values()):event.set()
             # Independent shutdown callbacks all get a chance. Opaque blocked
             # callbacks retain their Thread handles and every dependency below.
-            names=('model_api','agents','registry_mcp','local_ai','native_models','local_python','mcp','qualification_attempts','scheduler','engine','context','inference')
+            names=('chats','model_api','agents','registry_mcp','local_ai','native_models','local_python','mcp','qualification_attempts','scheduler','engine','context','inference')
             errors=self._closers86.close([(n,getattr(self,n,None))for n in names])
             if not errors:
                 errors=self._closers86.close([('models',getattr(self,'models',None))])

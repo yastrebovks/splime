@@ -4,6 +4,7 @@ const paths = {
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   library: "M5 4h11a3 3 0 0 1 3 3v13H7a2 2 0 0 1-2-2zM7 4v14",
   adapter: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-6 6v4M9 21h6",
+  chat: 'M4 3h16v13H9l-5 5zM8 7h8M8 11h5',
   machine: "M4 5h16v10H4zM8 19h8M10 15v4M14 15v4",
   key: "M14 8a4 4 0 1 0-3.5 4l-4.5 4.5V19h2.5l.5-.5V16h2.5l2-2A4 4 0 0 0 14 8z",
   org: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a5 5 0 0 1 10 0",

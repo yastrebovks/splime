@@ -54,6 +54,7 @@ COMPONENT_FILES = frozenset({
     "personal/qualification_attempts12.py", "personal/solution_runtime85.py", "personal/body_witness100.py",
     "personal/qualification_actual81.py",
     "personal/qualification_budget81.py",
+    "personal/chat.py", "personal/experience.py", "personal/desktop.py", "personal/desktop_control.py", "personal/tray.py",
     "personal/local_service.py", "personal/control.py", "personal/resource_defaults.py", "daemon/host_resources.py", "daemon/resource_boundary.py",
 })
 
@@ -170,4 +171,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(), 'personal/chat_settings.py', 'personal/chat_remote.py'

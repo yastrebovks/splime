@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splime"
-version = "0.6.2"
+version = "0.6.3"
 
 description = "Reuse Python functions across projects without rewriting or redeploying them."
 readme = "README.md"
@@ -44,6 +44,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+desktop = ["pywebview>=5,<7", "pystray>=0.19,<0.20", "pillow>=10"]
 context = ["toon-format==1.2.0"]
 dev = [
   "ipykernel==7.3.0",
@@ -61,6 +62,8 @@ dev = [
 
 test = [
   "openai==3.59.0",
+  "mcp==2.3.0",
+  "playwright==1.65.2",
   "pillow==12.3.0",
   "openpyxl==3.1.5",
   "numpy==2.5.0",

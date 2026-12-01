@@ -260,6 +260,100 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         g.local_session = session
         return set_cookie(jsonify(envelope(session_view())), token)
 
+    @app.get(prefix+'/desktop')
+    async def desktop_status():
+        from .desktop import status
+        return jsonify(envelope(status(service.store.home)))
+    @app.post(prefix+'/desktop/<action>')
+    async def desktop_action(action):
+        from .desktop import install,uninstall,status,paths,_write
+        from .local_python.service import PythonFailure
+        value=await body(None)
+        service.local_python._mutation()
+        try:
+            if action=='install' and value=={}:await asyncio.to_thread(install,service.store.home)
+            elif action=='uninstall' and value=={}:await asyncio.to_thread(uninstall,service.store.home)
+            elif action=='autostart' and set(value)=={'enabled'} and type(value['enabled']) is bool:
+                from .desktop import set_autostart
+                await asyncio.to_thread(set_autostart,service.store.home,value['enabled'])
+            else:raise PythonFailure('invalid_desktop',422,'Choose install, uninstall or autostart.')
+        except (OSError,ValueError) as exc:raise PythonFailure('desktop_unavailable',422,str(exc)) from None
+        return jsonify(envelope(status(service.store.home)))
+
+    @app.get(prefix+'/chat-providers')
+    async def chat_providers():
+        return jsonify(envelope(service.chats.providers()))
+    @app.post(prefix+'/chat-providers')
+    async def chat_provider_create():
+        return jsonify(envelope(await asyncio.to_thread(service.chats.add_provider,await body(None))))
+    @app.post(prefix+'/chat-providers/<entity>/test')
+    async def chat_provider_test(entity):
+        await body(set())
+        return jsonify(envelope(await asyncio.to_thread(service.chats.test_provider,entity)))
+    @app.delete(prefix+'/chat-providers/<entity>')
+    async def chat_provider_delete(entity):
+        await body(set())
+        return jsonify(envelope(service.chats.delete_provider(entity)))
+    @app.get(prefix+'/chats')
+    async def chats():
+        return jsonify(envelope(await asyncio.to_thread(service.chats.list)))
+    @app.post(prefix+'/chats')
+    async def chat_create():
+        return jsonify(envelope(await asyncio.to_thread(service.chats.create,await body(None))))
+    @app.get(prefix+'/chats/<entity>')
+    async def chat_get(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.get,entity)))
+    @app.get(prefix+'/chats/<entity>/settings')
+    async def chat_settings(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.settings,entity)))
+    @app.post(prefix+'/chats/<entity>/settings/preview')
+    async def chat_settings_preview(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.settings,entity,await body(None))))
+    @app.patch(prefix+'/chats/<entity>')
+    async def chat_update(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.update,entity,await body(None))))
+    @app.delete(prefix+'/chats/<entity>')
+    async def chat_delete(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.delete,entity,await body(None))))
+    @app.get(prefix+'/chats/<entity>/export')
+    async def chat_export(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.export,entity)))
+    @app.post(prefix+'/chats/<entity>/send')
+    async def chat_send(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.send,entity,await body(None))))
+    @app.post(prefix+'/chats/<entity>/stop')
+    async def chat_stop(entity):
+        await body(set())
+        return jsonify(envelope(await asyncio.to_thread(service.chats.stop,entity)))
+
+    @app.post(prefix+'/chats/<entity>/decision')
+    async def chat_decision(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.decision,entity,await body(None))))
+    @app.get(prefix+'/experience/starters')
+    async def experience_starters():
+        from .experience import starter_models
+        return jsonify(envelope(starter_models((await asyncio.to_thread(service.local_ai.catalog))['profiles'])))
+    @app.get(prefix+'/experience/preferences')
+    async def experience_preferences():
+        return jsonify(envelope(service.experience.preferences()))
+    @app.post(prefix+'/experience/preferences')
+    async def experience_preferences_save():
+        return jsonify(envelope(service.experience.preferences(await body(None))))
+    @app.get(prefix+'/experience/setup')
+    async def experience_setup():
+        return jsonify(envelope(service.experience.setup()))
+    @app.post(prefix+'/experience/setup')
+    async def experience_setup_save():
+        return jsonify(envelope(service.experience.setup(await body(None))))
+    @app.post(prefix+'/experience/setup/offer')
+    async def experience_setup_offer():
+        await body(set())
+        return jsonify(envelope(service.experience.offer()))
+    @app.post(prefix+'/experience/server/<action>')
+    async def experience_server(action):
+        if action not in {'test','connect'}:raise PersonalError(ErrorCode.MISSING_ENTITY)
+        return jsonify(envelope(await asyncio.to_thread(service.experience.server,await body(None),connect=action=='connect')))
+
     @app.get(prefix + "/session")
     async def session() -> Response:
         return jsonify(envelope(session_view()))
@@ -1613,6 +1707,9 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         value = await body({'profile_id'})
         return jsonify(envelope(service.local_ai.select(value['profile_id'])))
 
+    @app.post(prefix+'/local-ai/models/<entity>/settings/preview')
+    async def local_ai_settings_preview(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.model_settings,entity,await body(None))))
     @app.get(prefix + '/local-ai/models/<entity>')
     async def local_ai_model(entity):
         return jsonify(envelope(service.local_ai.model(entity)))

@@ -55,12 +55,13 @@ def parse_nvidia_xml(raw):
 
 def parse_vulkan_summary(raw):
     devices=[]
-    for block in re.split(r'(?m)^GPU\d+:',raw)[1:]:
+    for index,block in enumerate(re.split(r'(?m)^GPU\d+:',raw)[1:]):
         fields=dict(re.findall(r'(?m)^\s*(\w+)\s*=\s*(.+)$',block))
         if not {'vendorID','deviceID','deviceName'}<=fields.keys():continue
         try:vendor=int(fields['vendorID'],0);device=int(fields['deviceID'],0)
         except ValueError:continue
-        devices.append({'index':len(devices),'name':fields['deviceName'].strip(),'vendor_id':vendor,'device_id':device,
+        if 'CPU' in fields.get('deviceType','') or re.search(r'llvmpipe|lavapipe|software rasterizer',fields['deviceName'],re.I):continue
+        devices.append({'index':index,'name':fields['deviceName'].strip(),'vendor_id':vendor,'device_id':device,
                         'device_type':2 if 'DISCRETE' in fields.get('deviceType','') else 1,'driver_version':fields.get('driverVersion'),'memory_bytes':None})
     return {'loader':bool(devices),'devices':devices}
 
@@ -203,6 +204,7 @@ def linux_gpus(generation=None):
     rocm=parse_rocm(read(['rocminfo']) if shutil.which('rocminfo') else '')
     # Vulkan can enumerate a working GPU even when DRM render nodes are not exposed.
     for v in vulkan.get('devices',[]):
+        if v.get('device_type') == 4:continue
         if any(g['vendor_id']==v['vendor_id'] and g['device_id']==v['device_id'] for g in result):continue
         result.append({'id':'vulkan-'+str(v['index']),'vendor':VENDORS.get(v['vendor_id'],'Unknown'),'vendor_id':v['vendor_id'],'device_id':v['device_id'],
                        'name':v['name'],'memory_bytes':v['memory_bytes'],'discrete':v['device_type']==2,'unified_memory':v['device_type']==1,

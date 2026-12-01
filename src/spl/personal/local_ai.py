@@ -90,14 +90,16 @@ def observed_gpu(directory,layers):
 
 def completion_options(options,tools):
     if options is None:return {}
-    allowed={'temperature','top_p','stop','tool_choice','parallel_tool_calls','allow_length','check_context'}
+    allowed={'temperature','top_p','top_k','min_p','repeat_penalty','presence_penalty','frequency_penalty','seed','stop','tool_choice','parallel_tool_calls','allow_length','check_context'}
     if not isinstance(options,dict) or set(options)-allowed:fail('invalid_options','Unsupported native generation option.')
     checked=deepcopy(options)
-    for name,low,high in [('temperature',0,2),('top_p',0,1)]:
+    for name,low,high in [('temperature',0,2),('top_p',0,1),('min_p',0,1),('repeat_penalty',0,2),('presence_penalty',-2,2),('frequency_penalty',-2,2)]:
         if name in checked:
             n=checked[name]
             if type(n) not in (int,float) or not math.isfinite(n) or not low<=n<=high or name=='top_p' and n==0:
                 fail('invalid_options','Sampling is outside the supported range.')
+    for name,lo,hi in [('top_k',0,1000),('seed',-1,2147483647)]:
+        if name in checked and (type(checked[name]) is not int or not lo<=checked[name]<=hi):fail('invalid_options','Sampling integer is outside the supported range.')
     for name in ('parallel_tool_calls','allow_length','check_context'):
         if name in checked and type(checked[name]) is not bool:fail('invalid_options','Generation flags must be boolean.')
     choice=checked.get('tool_choice','auto' if tools else 'none')
@@ -715,10 +717,10 @@ class LocalAI(ModelPool, NativeArtifacts):
         finally:
             connection.close()
 
-    def load(self, value, *, aborted=None, on_wait=None, queue_seconds=1800, on_admitted=None, on_resource_wait=None, qualification=None):
+    def load(self, value, *, aborted=None, on_wait=None, queue_seconds=1800, on_admitted=None, on_resource_wait=None, qualification=None,configuration_owner=None):
         if getattr(self,'model_owner',None) is None and hasattr(self,'runtimes') and isinstance(value,dict):
             runtime=self.runtime_for(value.get('profile_id'))
-            if runtime is not self:return runtime.load(value,aborted=aborted,on_wait=on_wait,queue_seconds=queue_seconds,on_admitted=on_admitted,on_resource_wait=on_resource_wait,qualification=qualification)
+            if runtime is not self:return runtime.load(value,aborted=aborted,on_wait=on_wait,queue_seconds=queue_seconds,on_admitted=on_admitted,on_resource_wait=on_resource_wait,qualification=qualification,configuration_owner=configuration_owner)
         deadline = time.monotonic() + queue_seconds
         last_reason = None
         notified = False
@@ -729,7 +731,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 fail('model_queue_timeout', 'Timed out waiting for the active model. Review running tasks.', 409)
             if self.request_lock.acquire(timeout=.05):
                 try:
-                    return self._load(value, aborted=aborted, on_admitted=on_admitted, qualification=qualification)
+                    return self._load(value, aborted=aborted, on_admitted=on_admitted, qualification=qualification,configuration_owner=configuration_owner)
                 except PythonFailure as exc:
                     cuda=getattr(self.owner,'official_cuda',None)
                     failed=self.last_runtime.get('failed_runtime',self.snapshot['runtime']) if cuda and exc.code=='gpu_initialization_failed' else {}
@@ -768,33 +770,43 @@ class LocalAI(ModelPool, NativeArtifacts):
             data=self.owner.models[profile];data.update(state='ready',runtime_path=str(directory/'llama-server'),runtime_sha256=runtime['sha256'])
             write_json(self.owner.root/('model-'+profile+'.json'),data)
 
-    def _load(self, value, *, aborted=None, on_admitted=None, qualification=None):
+    def _load(self, value, *, aborted=None, on_admitted=None, qualification=None,configuration_owner=None):
         self.service.local_python._mutation()
         build=getattr(self.owner,'cuda_build',None)
         from threading import current_thread
         if build and not build.state.get('end_confirmed') and current_thread() is not build.thread:self._resource_wait('CUDA runtime build or probe')
-        if not isinstance(value, dict) or set(value) - {"profile_id", "idle_seconds"}:
+        if not isinstance(value, dict) or set(value) - {"profile_id", "idle_seconds", "configuration"}:
             fail("invalid_schema", "Choose a model and idle timeout.")
         profile = self.profile(value.get("profile_id"))
         if profile.get('deleted'):fail('model_deleted','This imported model was removed. Choose another model.',409)
         if profile.get('compatibility_unknown'):fail('model_estimate_unavailable','This GGUF does not provide enough memory geometry for admission. Its compatibility has not been established.',409)
+        config=value.get('configuration')
+        if config is not None:
+            from .chat_settings import checked_configuration
+            config=checked_configuration(config,profile)
         idle = value.get("idle_seconds", 300)
         if type(idle) is not int or not 1 <= idle <= 3600:
             fail("invalid_schema", "Idle timeout must be 1–3600 seconds.")
         with self.service.local_python.lock, self.lock:
             self._qualification_wait(profile['id'],qualification)
             if self.loaded:
-                if self.loaded["profile_id"] != profile["id"]:
-                    if any(s['busy'] for s in self.slots):
-                        fail('model_busy', self._queue_reason('the resident model'), 409)
-                    if not self._unload()['exit_confirmed']:
-                        fail('model_end_unproven', 'The previous model has not confirmed exit. Its memory remains reserved.', 409)
+                different_configuration=config is not None and self.loaded.get('configuration',{'context_tokens':self.loaded['context_tokens'],'run_on':'cpu' if self.loaded.get('backend')=='CPU' else 'auto','gpu_layers':-1})!=config
+                if self.loaded['profile_id']!=profile['id'] or different_configuration:
+                    # No Store access or runtime aggregation under pin_lock: the
+                    # Agent maintenance owner acquires Store before this lock.
+                    with self.owner.pin_lock:
+                        pinned=self.owner.pinned(profile['id'])
+                        if configuration_owner is not None:
+                            pinned=any(k!=configuration_owner and p['profile_id']==profile['id'] for k,p in self.owner.pins.items()) or profile['id'] in getattr(getattr(self.owner,'qualifications',None),'active',{})
+                        if different_configuration and (any(s['busy'] for s in self.slots) or pinned):
+                            fail('model_configuration_busy','An Agent or another conversation is using this model. Wait before switching its context or backend.',409)
+                        if any(s['busy'] for s in self.slots):fail('model_busy','An active model request must finish before reloading.',409)
+                        if not self._unload()['exit_confirmed']:fail('model_end_unproven','The previous model has not confirmed exit. Its memory remains reserved.',409)
                 else:
                     if self.loaded['state']!='loaded':
                         if isinstance(self.server,RecoveredProcess):self._resource_wait('the previous model process to confirm END')
                         fail('model_end_unproven','The model process has not confirmed END. Its resources remain reserved.',409)
-                    self.loaded["idle_seconds"] = idle
-                    self.loaded["last_used"] = time.monotonic()
+                    self.loaded['idle_seconds']=idle;self.loaded['last_used']=time.monotonic()
                     return self.runtime()
             self.refresh_backend(verify_cuda=True)
             data = self.model(profile["id"])
@@ -804,7 +816,10 @@ class LocalAI(ModelPool, NativeArtifacts):
                 path = self._artifact(file)
                 if not path.is_file() or path.stat().st_size != file["bytes"]:
                     fail("model_not_ready", "Cached model is missing. Download again.", 409)
-            limits = self.service.host.policy()["limits"]
+            limits = dict(self.service.host.policy()["limits"])
+            if config:
+                limits['model_context_tokens']=config['context_tokens'];limits['gpu_layers']=config['gpu_layers']
+                if config['run_on']!='auto':limits['gpu_use']='off' if config['run_on']=='cpu' else 'on'
             context, slots = limits.get("model_context_tokens", 4096), limits.get("model_slots", 1)
             if profile["kind"]=="embedding":slots=1
             if not profile.get('layers'):
@@ -907,6 +922,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 'driver_version':(gpu or {}).get('driver',{}).get('version'),
                 "threads": threads,
                 "context_tokens": context,
+                "configuration":config or {"context_tokens":context,"run_on":"cpu" if limits["gpu_use"]=="off" else "auto","gpu_layers":limits["gpu_layers"]},
                 "idle_seconds": idle,
                 "last_used": started,
                 "model_revision": profile["revision"],
@@ -1052,7 +1068,7 @@ class LocalAI(ModelPool, NativeArtifacts):
               credit={'cpu_millicores':self._own_reservation()['cpu_millicores']},available_memory=False)
 
     def generate_value(self,value):
-        if not isinstance(value,dict) or set(value)-{'profile_id','prompt','schema','thinking','max_tokens'} or 'prompt' not in value:
+        if not isinstance(value,dict) or set(value)-{'profile_id','prompt','schema','thinking','max_tokens','run_on','gpu_layers','confirm_reload'} or 'prompt' not in value:
             fail('invalid_schema','Provide a prompt, optional object schema, thinking on/off and chat profile.')
         prompt=value['prompt']
         if not isinstance(prompt,str) or not 1<=len(prompt.encode())<=8192:
@@ -1075,13 +1091,20 @@ class LocalAI(ModelPool, NativeArtifacts):
         return payload
 
     def generate(self,value):
-        return self.chat(self.generate_value(value),request_label='Owner model request')
+        payload=self.generate_value(value)
+        if 'run_on' not in value and 'gpu_layers' not in value:return self.chat(payload,request_label='Owner model request')
+        from .chat_settings import configuration
+        info=self.service.chats.model_settings(payload['profile_id'],{k:value[k] for k in ('run_on','gpu_layers') if k in value});plan=info['plan']
+        if plan['blocked']:fail('model_configuration_busy',plan['reason'],409)
+        if plan['requires_reload'] and value.get('confirm_reload') is not True:fail('reload_confirmation_required',plan['notice'],409)
+        if info['settings']['run_on']=='gpu' and not plan['gpu_ready']:fail('gpu_unavailable',plan['gpu_reason'],409)
+        return self.chat(payload,request_label='Owner model request',configuration=configuration(info['settings']))
 
-    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None):
+    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None, prepare_messages=None, configuration=None,configuration_owner=None):
         self.service.local_python._mutation()
         if self.model_owner is None and isinstance(value,dict):
             runtime=self.runtime_for(value.get('profile_id'))
-            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options)
+            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options,prepare_messages=prepare_messages,configuration=configuration,configuration_owner=configuration_owner)
         keys = {"profile_id", "session_id", "messages", "tools", "max_tokens", "cache"}
         if not isinstance(value, dict) or not keys<=set(value) or set(value)-keys-{"schema","thinking"}:
             fail("invalid_schema", "Provide model, session, messages, tools, token limit and cache preference.")
@@ -1115,6 +1138,11 @@ class LocalAI(ModelPool, NativeArtifacts):
             fail("model_kind_invalid", "Use a text-generation model for chat.")
         value=deepcopy(value)
         value['_options']=completion_options(options,value['tools'])
+        if prepare_messages is not None:value['_prepare_messages']=prepare_messages
+        if configuration is not None:
+            from .chat_settings import checked_configuration
+            value['_configuration']=checked_configuration(configuration,profile)
+            value['_configuration_owner']=configuration_owner
         return self._accept(value,queue_seconds,request_label,on_accepted,guard,qualification)
 
     def _accept(self,value,queue_seconds,request_label,on_accepted,guard,qualification,*,embedding=False):
@@ -1171,8 +1199,8 @@ class LocalAI(ModelPool, NativeArtifacts):
                 try:
                     if self.guards.get(entity):self.guards[entity]()
                     if cancel.is_set() or self.stopping.is_set():raise ModelError('model_load_aborted')
-                    if not self.loaded or self.loaded['profile_id'] != value['profile_id']:
-                        self.load({'profile_id': value['profile_id']}, aborted=cancel.is_set, queue_seconds=max(.1,deadline-time.monotonic()),on_admitted=lambda:self._generation(entity,state='loading',queue_reason=None),qualification=qualification)
+                    if not self.loaded or self.loaded['profile_id'] != value['profile_id'] or value.get('_configuration') is not None:
+                        self.load({'profile_id': value['profile_id'],**({'configuration':value['_configuration']} if '_configuration' in value else {})}, aborted=cancel.is_set,configuration_owner=value.get('_configuration_owner'), queue_seconds=max(.1,deadline-time.monotonic()),on_admitted=lambda:self._generation(entity,state='loading',queue_reason=None),qualification=qualification)
                     with self.service.local_python.lock, self.lock:
                         if self.guards.get(entity):self.guards[entity]()
                         self._qualification_wait(value['profile_id'],qualification)
@@ -1226,6 +1254,7 @@ class LocalAI(ModelPool, NativeArtifacts):
         try:
             options=value.get("_options",{})
             if self.guards.get(entity):self.guards[entity]()
+            if value.get('_prepare_messages'):value['messages']=value['_prepare_messages'](self,value)
             rendered_prompt=render_prompt(self,value)
             if options.get("check_context") and count_prompt(self,value)+value["max_tokens"]>self.loaded["context_tokens"]:
                 fail("context_length_exceeded","The prompt and requested output exceed the current model context. Shorten the messages or output allowance, or change Resources and reload the model.",400)
@@ -1251,10 +1280,11 @@ class LocalAI(ModelPool, NativeArtifacts):
                 "timings": True,
             }
             options=value.get('_options',{})
-            payload.update({k:v for k,v in options.items() if k in {'temperature','top_p','stop','tool_choice','parallel_tool_calls'}})
+            payload.update({k:v for k,v in options.items() if k in {'temperature','top_p','top_k','min_p','repeat_penalty','presence_penalty','frequency_penalty','seed','stop','tool_choice','parallel_tool_calls'}})
             if value["tools"]:
                 payload.update(tools=value["tools"],tool_choice=options.get('tool_choice','auto'),parallel_tool_calls=options.get('parallel_tool_calls',False))
             if 'schema' in value:payload['response_format']={'type':'json_schema','json_schema':{'schema':value['schema']}}
+            self._generation(entity,native_request_options={k:payload[k] for k in ('temperature','top_p','top_k','min_p','repeat_penalty','presence_penalty','frequency_penalty','seed','stop') if k in payload})
             with self.service.local_python.lock:
                 if self.guards.get(entity):self.guards[entity]()
                 if cancel.is_set():raise ModelError('inference_cancelled')

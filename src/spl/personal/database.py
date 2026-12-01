@@ -375,6 +375,14 @@ class Database:
                                 self._hit('model_api_migration_statement')
                             self._hit('model_api_migration_before_version')
                             self._conn.execute('PRAGMA user_version=26')
+                            version=26
+                        if version == 26:
+                            from .migrations import UPGRADE_26_TO_27
+                            for statement in UPGRADE_26_TO_27:
+                                self._conn.execute(statement)
+                                self._hit('chat_migration_statement')
+                            self._hit('chat_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=27')
                     self._assert_database(before)
                 finally:
                     if fd >= 0:

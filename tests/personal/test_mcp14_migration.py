@@ -27,6 +27,6 @@ def test_upgrade17_exact_retention_fault_repeat(tmp_path,ids,point):
         with PersonalStore(home,*ids,reserve_bytes=0) as s:assert s.health()['schema_version']==SCHEMA_VERSION
         version,after=saved(db);assert version==SCHEMA_VERSION
         assert {k:after[k] for k in before[1]}==before[1]
-        registry_tables={'agent_versions','agent_runs','agent_operations','function_versions','function_operations','function_tool_names','function_migrations','function_mcp_connections','function_mcp_commands','function_worker_tasks','model_api_connections','model_api_commands'}
+        registry_tables={'agent_versions','agent_runs','agent_operations','function_versions','function_operations','function_tool_names','function_migrations','function_mcp_connections','function_mcp_commands','function_worker_tasks','model_api_connections','model_api_commands','chats','chat_providers','experience'}
         assert all(k.startswith(('mcp14_','fleet')) or k in registry_tables for k in set(after)-set(before[1]))
         assert all(not v for k,v in after.items() if k.startswith('mcp14_') or k in registry_tables)

@@ -1,5 +1,5 @@
 """Real owner import review/copy/provenance/removal at desktop and touch sizes."""
-import json,os
+import json,os,re
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from support import Personal
@@ -24,8 +24,7 @@ def main():
             page.get_by_label('Original model',exact=True).focus();page.wait_for_timeout(750)
             expect(page.get_by_label('Original model',exact=True)).to_have_value('Qwen2.5 0.5B Instruct')
             assert page.evaluate("document.activeElement.name==='original'")
-            page.get_by_role('checkbox',name='I reviewed the exact sources',exact=False).check()
-            page.get_by_role('button',name='Import reviewed model',exact=True).click();saved=page.get_by_role('region',name='Saved import')
+            page.get_by_role('button',name=re.compile(r'^Agree and import · ')).click();saved=page.get_by_role('region',name='Saved import')
             expect(saved.get_by_role('status')).to_contain_text('Ready',timeout=90000)
             saved.get_by_text('Metadata and chain of provenance',exact=True).click()
             expect(saved.get_by_text('Imported — not catalog-signed',exact=True)).to_be_visible()

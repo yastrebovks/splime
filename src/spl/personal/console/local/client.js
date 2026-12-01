@@ -41,7 +41,7 @@ export class LocalClient {
       const proof=value.error?.rejection;
       const rejection=posted&&proof&&Object.keys(proof).sort().join(',')==='operation_id,outcome,request_digest'&&proof.outcome==='not_accepted'&&proof.operation_id===posted.operation_id&&proof.request_digest===posted.request_digest?proof:null;
       const error = new LocalError(value.error?.code || "request_failed", response.status, value.error?.current_revision, rejection);
-      if(['/python/','/functions','/registry/','/model-api/','/local-ai/imports','/sandbox/'].some(prefix=>path.startsWith(prefix)))error.publicMessage=value.error?.message;
+      if(['/python/','/functions','/registry/','/model-api/','/local-ai/imports','/sandbox/','/chats','/chat-providers','/experience/','/desktop/'].some(prefix=>path.startsWith(prefix)))error.publicMessage=value.error?.message;
       if (response.status === 401 && !bootstrap) throw this.loseSession(error, session, epoch);
       throw error;
     }

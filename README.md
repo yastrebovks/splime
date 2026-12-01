@@ -26,7 +26,7 @@ redeploying.
 ## Install
 
 ```bash
-python3.13 -m pip install "splime==0.6.2"
+python3.13 -m pip install "splime==0.6.3"
 ```
 
 The distribution is named `splime`; the Python import package is `spl`.

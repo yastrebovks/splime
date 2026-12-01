@@ -1,6 +1,6 @@
 """Immutable empty0→v1 migration and explicit v1→v2; independent of daemon."""
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 
 # Additive per-generation slots. Legacy serial projection and old operation
 # payloads remain intact; one global generation counter prevents cross-model ABA.
@@ -429,4 +429,11 @@ UPGRADE_23_TO_24 = [
 UPGRADE_25_TO_26 = [
     "CREATE TABLE model_api_connections(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
     "CREATE TABLE model_api_commands(id TEXT PRIMARY KEY, digest TEXT NOT NULL, entity TEXT NOT NULL)",
+]
+
+# Personal conversations and non-secret UX state. Provider credentials are refs only.
+UPGRADE_26_TO_27 = [
+    "CREATE TABLE experience(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE TABLE chat_providers(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE TABLE chats(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body) AND length(CAST(body AS BLOB))<=5242880))",
 ]
