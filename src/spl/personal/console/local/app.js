@@ -1,5 +1,11 @@
+import {PrivacyUsageScreen} from './privacy-usage.js';
+import {HubScreen} from './hub.js';
+import {syncFilePickers} from './file-picker.js';
+import {PopupController} from './popups.js';
+import {HostCodeChoice} from './host-code.js';
+import {TaskWorkspace} from './task-workspace.js';
+import {CommandPalette} from './command-palette.js';
 import {ownerDialog} from './dialog.js';
-import {takeHandoff} from './handoff.js';
 import {ChatScreen} from './chat.js';
 import {ExperienceScreen} from './experience.js';
 import {SandboxSettingsScreen} from './sandbox.js';
@@ -10,11 +16,12 @@ import {AgentScreen} from './agents.js';
 import {PythonScreen} from './python.js';
 import {masterDetail,setupView,capabilitiesView} from './density.js';
 import {parseNumbers,decimalText} from './inputs.js';
-import { resourcesView, generalView, aboutView } from './presentation.js';
+import { resourcesView, generalView, aboutView, mediaStorageView, reducesLimitsBelowUse } from './presentation.js';
 import { HomeWorkspace, attentionStates, taskRows } from './workspace.js';
+import {HomeActions} from './home-actions.js';
 import { MCPScreen } from './mcp14.js';
 import { FleetScreen112 } from './fleet112.js';
-import { routeInfo13,navigation13,status13,reason13,boundedText13,taskList13,Overview13,capabilityBanner13,taskFilter13 } from "./console13.js";
+import { routeInfo13,navigation13,hubTitle13,status13,reason13,boundedText13,taskList13,Overview13,capabilityBanner13,taskFilter13 } from "./console13.js";
 import { SolutionDraftScreen } from "./solutions12.js";
 import { ScheduleScreen } from './schedules10.js';
 import { ContextScreen } from "./context09.js";
@@ -28,9 +35,9 @@ import { captureFormDraft, restoreFormDrafts } from "../state/formDrafts.js";
 import { captureRenderContinuity, restoreRenderContinuity, focusRouteHeading } from "../ui/renderContinuity.js";
 import { LocalClient, LocalError, escapeText as e, operationKey } from "./client.js";
 
-let handoffCode=takeHandoff(location,history);
 const client = new LocalClient();
 const app = document.getElementById("app");
+const popups=new PopupController(document);
 const state = { plans: [], drafts: [], tasks: [], history: [], caps: null, saved: null, edit: { text: "", plan: "" }, dirty: false, seq: 0, editor: 0, editorRoute: "", formDrafts: {}, buffer: null, buffers: new Map(), correlation: null, operation: null, busySave: false, busyOp: false, message: "", conflict: null, ready: false, authBusy: false, routeError: "" };
 state.taskViews = new Map();
 let taskPoll = null;
@@ -75,6 +82,8 @@ function transportAuthFailure(error, owner) {
   return client.isSessionLoss(error);
 }
 const models = new ModelScreen(client, { render, owner: resultOwner, owns: owner => route() === "models" && ownsNavigation(owner), authFailure: transportAuthFailure, returnContext: () => modelReturnContext });
+const privacyUsage=new PrivacyUsageScreen(client,{render,owner:resultOwner,owns:ownsNavigation,auth:transportAuthFailure});
+const hubScreen=new HubScreen(client,{render,route,owner:resultOwner,owns:ownsNavigation,auth:transportAuthFailure,open:hash=>{location.hash=hash;}});
 const hardResources = new ResourceBoundaryScreen(client,{render,owner:resultOwner,owns:owner=>["resources","diagnostics"].includes(route())&&ownsNavigation(owner),authFailure:transportAuthFailure});
 const schedule10 = new ScheduleScreen(client,{render,route,owner:resultOwner,owns:ownsNavigation,auth:transportAuthFailure});
 const mcp14 = new MCPScreen(client,{render,route,owner:resultOwner,owns:ownsNavigation,auth:transportAuthFailure});
@@ -92,7 +101,10 @@ function canonicalRoute13(){const info=routeInfo13(location.hash);if(info.alias)
 canonicalRoute13();
 const overview13 = new Overview13(client,{render,owner:resultOwner,owns:o=>route()==='overview'&&ownsNavigation(o),auth:transportAuthFailure});
 client.onSessionLoss = (error, loss) => {
-  if (!client.session && client.epoch === loss.invalidatedEpoch) privateGone(error, loss.session);
+  if (!client.session && client.epoch === loss.invalidatedEpoch) {
+    privateGone(error, loss.session);
+    if(error.code==='process_restarted')queueMicrotask(()=>recoverSession().catch(showError));
+  }
 };
 let lastRouteHash13=null;
 const routePositions13=new Map();
@@ -118,17 +130,26 @@ function questionKey08(view) {return `${client.session?.installation_id}:${view.
 const approvedTools = new ApprovedToolsScreen(client,{supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,render,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||'')});
 const nativeModels = new NativeModelScreen(client,{supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,legacyDraft:()=>state.editorRoute==='new'||state.editorRoute.startsWith('draft/'),render,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||'')});
 const agentScreen = new AgentScreen(client,{sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,supported:()=>state.caps?.capabilities?.agents?.implemented===true&&!fleet112.isRemote(),render,route,owner:resultOwner,owns:ownsNavigation,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
-const pythonScreen = new PythonScreen(client,{sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,registry:()=>state.caps?.capabilities?.registry_functions?.implemented===true,agents:()=>state.caps?.capabilities?.agents?.implemented===true,supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,remote:()=>fleet112.isRemote(),setupIncomplete:()=>!experience.state?.completed&&!experience.state?.dismissed,render,route,owner:resultOwner,owns:ownsNavigation,sort:()=>state.taskSort13,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
+const homeActions=new HomeActions(client,{render,owner:resultOwner,owns:ownsNavigation,setupIncomplete:()=>!experience.state?.completed&&!experience.state?.dismissed});
+const pythonScreen = new PythonScreen(client,{homeActions,sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,registry:()=>state.caps?.capabilities?.registry_functions?.implemented===true,agents:()=>state.caps?.capabilities?.agents?.implemented===true,supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,remote:()=>fleet112.isRemote(),setupIncomplete:()=>!experience.state?.completed&&!experience.state?.dismissed,render,route,owner:resultOwner,owns:ownsNavigation,sort:()=>state.taskSort13,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
 const sandboxScreen = new SandboxSettingsScreen(client,{render,owner:resultOwner,owns:ownsNavigation});
 const chatScreen=new ChatScreen(client,{render,owner:resultOwner,owns:ownsNavigation,route,open:hash=>{location.hash=hash;}});
 const experience=new ExperienceScreen(client,{render,python:pythonScreen});
-function privateGone(error, lostSession = null) { experience.reset();chatScreen.reset();sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
-const messages = { buffer_capacity: "This tab holds eight unsaved drafts from different installations. Save them in their original installations or open another tab. Nothing was discarded.", session_expired: "You have been signed out. Get a new code to continue.", bootstrap_invalid: "That code is invalid, used or expired. Get a new code and try again.", bootstrap_rate_limited: "Too many attempts. Wait 60 seconds, then try again.", connection_lost: "Connection lost. Start Personal on this computer, then check the connection.", identity_mismatch: "This installation changed. Sign in again. Data from another installation stays separate.", pin_missing: "That solution version is unavailable. Choose an existing version or save without one.", revision_conflict: "This draft changed elsewhere. Review the saved version before saving yours.", summary_changed: "The launch details changed. Review the saved draft before running.", queue_full: "The queue is full (32 tasks). Close the pending request or wait for room.", receipt_pending: "The outcome is not confirmed. Check the previous request before starting another.", missing_entity: "This item was not found. Return to Tasks.", storage_reserve: "Not enough disk space after the reserve. Check what was saved.", invalid_schema: "Check the request fields. Changes are not confirmed.", input_too_large: "This input is too large. Shorten it; accepted tasks need a separate new task.", csrf_denied: "Your session changed. Sign in again.", stale_response: "An outdated response was ignored.", request_failed: "The action is not confirmed. Check the connection and saved state." };
+const taskWorkspace=new TaskWorkspace(client,{render,route,owner:resultOwner,owns:ownsNavigation,insert:(text,media=[])=>chatScreen.stage(text,media),runFunction:async(id,values)=>{await pythonScreen.enter('overview');await pythonScreen.stageFunctionInputs(id,values);location.hash='home?function='+encodeURIComponent(id);}});
+const palette=new CommandPalette(client);
+const codeChoices=new HostCodeChoice(client,{render,owner:resultOwner,owns:ownsNavigation,function:id=>pythonScreen.solutions.find(f=>f.id===id),agentRun:()=>agentScreen.run,refreshAgent:()=>agentScreen.enter(route())});
+const originalProposalReview=agentScreen.proposalReview.bind(agentScreen);
+agentScreen.proposalReview=p=>originalProposalReview(p)+codeChoices.proposal(p);
+const originalSandboxApproval=pythonScreen.sandboxApproval.bind(pythonScreen);
+pythonScreen.sandboxApproval=s=>codeChoices.panel(s)+(codeChoices.choice(s.id).placement==='docker'?originalSandboxApproval(s):'');
+document.addEventListener('keydown',ev=>{if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();palette.open();}if(ev.key==='/'&&route()==='models'&&!ev.target.matches?.('input,textarea,select')){ev.preventDefault();document.getElementById('task-model-query')?.focus();}});
+function privateGone(error, lostSession = null) { homeActions.reset();privacyUsage.reset();hubScreen.reset(); taskWorkspace.reset();codeChoices.reset();palette.close(); experience.reset();chatScreen.reset();sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null;state.runtimeCommand=null;state.runtimeMessage=''; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
+const messages = { process_restarted: "Personal restarted. Reconnecting to the same installation. Saved data is unchanged.", buffer_capacity: "This tab holds eight unsaved drafts from different installations. Save them in their original installations or open another tab. Nothing was discarded.", session_expired: "Open this Personal home with its launcher to connect automatically.", bootstrap_invalid: "The launcher connection expired. Open Personal again.", bootstrap_rate_limited: "Too many launch attempts. Wait a minute, then open Personal again.", connection_lost: "Connection lost. Start Personal on this computer, then check the connection.", identity_mismatch: "This installation changed. Open the intended Personal home with its launcher. Data stays separate.", pin_missing: "That solution version is unavailable. Choose an existing version or save without one.", revision_conflict: "This draft changed elsewhere. Review the saved version before saving yours.", summary_changed: "The launch details changed. Review the saved draft before running.", queue_full: "The queue is full (32 tasks). Close the pending request or wait for room.", receipt_pending: "The outcome is not confirmed. Check the previous request before starting another.", missing_entity: "This item was not found. Return to Tasks.", storage_reserve: "Not enough disk space after the reserve. Check what was saved.", invalid_schema: "Check the request fields. Changes are not confirmed.", input_too_large: "This input is too large. Shorten it; accepted tasks need a separate new task.", csrf_denied: "Your session changed. Refresh Personal and review the saved status before retrying.", stale_response: "An outdated response was ignored.", request_failed: "The action is not confirmed. Check the connection and saved state." };
 function explain(err) { return messages[err?.code] || "The action is not confirmed. Check its status again."; }
 function showError(error) {
   if (client.isSessionLoss(error) || error.code === "stale_response") return;
   // Unauthenticated bootstrap/probe failures have no authenticated loss event.
-  // They keep the login form and never clear a subsequently connected session.
+  // They never clear a subsequently connected session.
   if (error.status === 401 && client.session) return;
   state.message = explain(error); render();
 }
@@ -147,10 +168,13 @@ function composer() {
 }
 function taskCards() { return taskList13(state.tasks); }
 function draftCards() { return state.drafts.length ? `<div class="local-list">${state.drafts.map(d => `<a href="#draft/${e(d.draft.id)}"><strong>${e(d.draft.payload.text.slice(0, 100) || "Empty draft")}</strong><small>Saved version ${d.draft.revision}</small></a>`).join("")}</div>` : "<p class=\"local-muted\">No saved drafts.</p>"; }
-function components13(){const w=state.contextWorkspace13;return `<section class="local-card"><h2>Components</h2><p>Files, running processes, self-tests and quality checks are separate states. Viewing this page starts nothing.</p>${w?w.components.map(c=>`<article><h3>${e(c.component)} ${e(c.version)}</h3><p>Component: ${c.enabled?"enabled":"disabled"}, revision ${e(c.revision)}. Files: ${c.installed?"registered":"unavailable in this installation"}. Process: ${c.runtime_state==='not_running'?"not running":"owner status needs checking"}. See the exact task receipt for quality-check applicability.</p><details><summary>Exact version and integrity</summary><code>${e(c.archive_sha256)}</code></details></article>`).join('')||"<p>No extra components are set up. Compact output is built in; TOON needs its pinned library.</p>":"<p>Component status is unconfirmed. Refresh to check.</p>"}<p><a href="#rules">Rules, selected sources and operations</a>. Disable components in Context to prevent future calls. Policy changes affect new tasks; source revocation prevents new reads. Stop preparation through its task and wait for confirmed completion.</p><p><a href="#models">Unload model</a>: is a separate explicit operation. It does not retry a request or delete the model. Active KV entries require safe model unloading.</p><p>Review index or component deletion in Context. References are checked again; original files and pinned snapshots are retained. Revoking access does not delete files.</p><p>Experimental LLMLingua/DSPy/RTK (CO-X1) are unavailable. Local MCP clients can use approved solutions within their agreed scope.</p></section>`;}
-function installationPanel15(){const p=state.installationPlan15;if(!p)return '';const r=p.resource_composition;return `<section class="local-card"><h2>Local installation</h2><p>${p.restore_rebind_required?"History was restored. Reconnect execution explicitly; readiness was not transferred.":"Opening Personal keeps the execution and queue settings."}</p><p>Use the installed manager to update or back up after owned processes have stopped. Original models and data are kept.</p>${r?`<h3>Combined resource plan</h3><p>${r.state==='admissible'?"The plan fits the current limits.":"The plan exceeds the limits: "+e(r.reason)}. Reviewing the plan does not start execution or change limits.</p><p>CPU: required ${r.required.cpu_millicores} mCPU, available ${r.available.cpu_millicores}. Memory: ${r.required.memory_bytes} / ${r.available.memory_bytes} bytes; processes ${r.required.processes} / ${r.available.processes}.</p><ul>${r.items.map(x=>`<li>${e(x.kind)}: ${x.cpu_millicores} mCPU, ${x.memory_bytes} bytes, ${x.processes} processes</li>`).join('')}</ul><p>Choose a plan and limits that fit. Hard system limits are unavailable.</p>`:''}</section>`;}
+function components13(){const w=state.contextWorkspace13;return `<section class="local-card"><h2>Advanced VM components</h2><p>These components serve Advanced VM requests. Native Functions, Agents and Studio manage their own runtimes. Files, running processes, self-tests and quality checks are separate states. Viewing this page starts nothing.</p>${w?w.components.map(c=>`<article><h3>${e(c.component)} ${e(c.version)}</h3><p>Component: ${c.enabled?"enabled":"disabled"}, revision ${e(c.revision)}. Files: ${c.installed?"registered":"unavailable in this installation"}. Process: ${c.runtime_state==='not_running'?"not running":"owner status needs checking"}. See the exact task receipt for quality-check applicability.</p><details><summary>Exact version and integrity</summary><code>${e(c.archive_sha256)}</code></details></article>`).join('')||"<p>No extra components are set up. Compact output is built in; TOON needs its pinned library.</p>":"<p>Component status is unconfirmed. Refresh to check.</p>"}<p><a href="#rules">Rules, selected sources and operations</a>. Disable components in Context to prevent future calls. Policy changes affect new tasks; source revocation prevents new reads. Stop preparation through its task and wait for confirmed completion.</p><p><a href="#models">Unload model</a>: is a separate explicit operation. It does not retry a request or delete the model. Active KV entries require safe model unloading.</p><p>Review index or component deletion in Context. References are checked again; original files and pinned snapshots are retained. Revoking access does not delete files.</p><p>Experimental LLMLingua/DSPy/RTK (CO-X1) are unavailable. Local MCP clients can use approved solutions within their agreed scope.</p></section>`;}
+function installationPanel15(){const p=state.installationPlan15;if(!p)return '';const r=p.resource_composition;return `<section class="local-card"><h2>Local installation</h2><p>${p.restore_rebind_required?"History was restored. Reconnect execution explicitly; readiness was not transferred.":"Opening Personal keeps the execution and queue settings."}</p><p>Use the installed manager to update or back up after owned processes have stopped. Original models and data are kept.</p>${r?`<h3>Advanced VM installation resource plan</h3><p>${r.state==='admissible'?"The plan fits the current limits.":"The plan exceeds the limits: "+e(r.reason)}. Reviewing the plan does not start execution or change limits.</p><p>CPU: required ${r.required.cpu_millicores} mCPU, available ${r.available.cpu_millicores}. Memory: ${r.required.memory_bytes} / ${r.available.memory_bytes} bytes; processes ${r.required.processes} / ${r.available.processes}.</p><ul>${r.items.map(x=>`<li>${e(({control:'Local control service',personal_dispatch:'Advanced VM dispatch',docker_sandbox:'Advanced VM sandbox',model_files:'Advanced VM model files'})[x.kind]||x.kind.replaceAll('_',' '))}: ${x.cpu_millicores} mCPU, ${x.memory_bytes} bytes, ${x.processes} processes</li>`).join('')}</ul><p>Choose a plan and limits that fit. Hard system limits are unavailable.</p>`:''}</section>`;}
 function diagnostics() { const pythonCapability=state.caps?.capabilities?.trusted_local_python;const setup=pythonCapability&&!pythonCapability.available?'<section class="local-card"><h2>Python needs setup</h2><p>Open Setup and choose Set up Python to run your own approved functions.</p><a class="button secondary" href="#setup">Open setup</a></section>':'';return setup+installationPanel15()+components13()+`<section class="local-card"><h2>This installation</h2><dl class="local-table"><dt>Installation</dt><dd><code>${e(client.session.installation_id)}</code></dd><dt>Generation</dt><dd><code>${e(client.session.generation)}</code></dd><dt>Version</dt><dd>${e(state.caps?.version)} · HTTP design ${e(state.caps?.http_design_revision)} · storage ${e(state.caps?.storage_schema)}/API${e(state.caps?.storage_design_revision)}</dd></dl><p>The operating-system account is the trust boundary. This is not a sandbox.</p></section>${capabilitiesView(state.caps)}<button class="button secondary" data-action="rotate">Rotate local session</button>`; }
 function pageContent() {
+  if(privacyUsage.handles(route()))return privacyUsage.page();
+  if(hubScreen.handles(route()))return hubScreen.page();
+  if(taskWorkspace.handles(route()))return taskWorkspace.page();
   if(chatScreen.handles(route()))return chatScreen.page();
   if(route()==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote')return '<a href="#settings/integrations">Functions and Agents · MCP / Model API</a>'+experience.remoteForm();
 
@@ -159,7 +183,7 @@ function pageContent() {
   if(agentScreen.handles(route()))return agentScreen.page(route());
   if(pythonScreen.handles(route()))return pythonScreen.page(route());
   const r = route();
-  if(r==='devices')return experience.serverForm()+fleet112.page()+fleet112.offlinePanel();
+  if(r==='devices')return fleet112.page()+experience.serverForm()+'<details><summary>Advanced device operations and offline grants</summary>'+fleet112.offlinePanel()+'</details>';
   if(r.startsWith('remote/'))return fleet112.detail()+fleet112.offlinePanel();
   if(state.targetRead13?.route===r)return `<section class="local-card"><h2>${r.startsWith('draft/')?"Opening draft":"Opening task"}</h2><p role="status">${state.targetRead13.failed?"This item could not be read. Previous input stays in this tab. Return to the list and choose an item.":"Loading the selected item. The previous editor is unavailable."}</p><a href="#tasks">Back to Tasks</a></section>`;
   if (r.startsWith("draft/") && (state.editorRoute !== r || state.saved?.draft.id !== r.slice(6))) {
@@ -190,29 +214,31 @@ function pageContent() {
     return taskArchive13(state.taskViews.get(task.id))+taskTimeline13(state.taskViews.get(task.id))+`<section class="local-card"><h2>${e(taskLabel(task.state))}</h2><p role="status">${e(resourceReason(execution?.reason || task.reason))}</p><p><a href="#resources">Resources and execution settings</a></p><h3>Inputs</h3><p class="local-text">${boundedText13(task.original_request,32768)}</p><div class="local-actions">${(execution?.allowed_actions || []).map(a => `<button class="button secondary" data-action="task-${e(a)}" ${taskBusy(task.id) ? "disabled" : ""}>${e(labels[a])}</button>`).join("")}</div><p class="local-muted">Execution needs an allowed profile. An acknowledgement does not prove completion. Unknown outcomes block replay.</p><h3>Result</h3>${result?.status === "succeeded" ? `<p>The saved file and structure were checked. Model accuracy is unverified. Validation: ${e(result.validation)} · SHA256 ${e(result.artifact.sha256)}</p><pre class="local-text">${boundedText13(JSON.stringify(result.value, null, 2))}</pre>` : `<p>${task.state === "cancel_requested" ? "Waiting for confirmed completion of the stop request." : task.state === "needs_review" ? "The outcome needs checking. Resource use is still held conservatively." : "No successful result is available."}</p>`}<details><summary>Launch details and history</summary><p>Task: <code>${e(task.id)}</code></p><p>Attempt: ${e(execution?.attempt_id || "not created")}; Run: ${e(execution?.run_id || "not created")}</p><p>Version ${task.revision}, events ${task.event_seq}</p><p>Core: ${e(task.context.object_version_ids.join(", "))}</p><p>Action usage: ${task.budget.used_actions}, reserved ${task.budget.reserved_actions}; active time including reserves and unknown usage: ${task.budget.active_ms} ms</p>${accountingHistory97(state.taskViews.get(task.id))}</details><a href="#new">Create a new task</a></section>`;
   }
   if(r==="attention"||r==="queue"){const subset=state.tasks.filter(t=>r==='attention'?['awaiting_input','needs_review','waiting_resources','failed'].includes(t.state):['queued','waiting_resources','running','cancel_requested'].includes(t.state));return `<section class="local-card"><h2>${r==='attention'?"Needs attention":"Queued and running tasks"}</h2><p>These are the same saved tasks. Open one to choose an available action.</p>${state.taskListError13?`<p role="alert">${e(state.taskListError13)}</p>`:""}${taskList13(subset)}<a href="#resources">Execution settings</a></section>`;}
-  if (r === "tasks") {const filter=new URLSearchParams(location.hash.split('?')[1]||'').get('filter');return filter==='drafts'?`<section class="local-card"><h2>Drafts</h2>${draftCards()}</section>`:`<section class="local-card"><h2 class="personal-sr-only">${filter==='attention'?'Needs attention':filter==='running'?'Running tasks':'Tasks'}</h2>${state.taskListError13?`<p role="alert">${e(state.taskListError13)}</p>`:''}${taskFilters13()}<div id="task-results13" aria-live="polite">${filteredTaskCards13()}</div><details class="personal-task-options"><summary>Task options</summary><h2>Saved drafts</h2>${draftCards()}<h2>Request history</h2>${state.history.length?state.history.map(h=>`<p>${h.outcome.status==='accepted'?`<a href="#task/${e(h.outcome.task_id)}">Accepted task</a>`:e(h.outcome.reason||h.outcome.status)} · ${h.settled?'Confirmed':'Check status'}</p>`).join(''):'No request history.'}${fleet112.localTaskLink()}</details></section>`;}
+  if (r === "tasks") {const filter=new URLSearchParams(location.hash.split('?')[1]||'').get('filter');return filter==='drafts'?`<section class="local-card"><h2>Drafts</h2><p>Saved Advanced VM requests. These drafts use the existing Advanced VM workflow; native Function drafts are in <a href="#library/functions">Library → Functions</a>.</p>${draftCards()}</section>`:`<section class="local-card"><p>Advanced VM request history. Native Functions, Agents and Studio are listed in <a href="#tasks">native Tasks</a>.</p><h2 class="personal-sr-only">${filter==='attention'?'Needs attention':filter==='running'?'Running tasks':'Tasks'}</h2>${state.taskListError13?`<p role="alert">${e(state.taskListError13)}</p>`:''}${taskFilters13()}<div id="task-results13" aria-live="polite">${filteredTaskCards13()}</div><details class="personal-task-options"><summary>Task options</summary><h2>Saved drafts</h2>${draftCards()}<h2>Request history</h2>${state.history.length?state.history.map(h=>`<p>${h.outcome.status==='accepted'?`<a href="#task/${e(h.outcome.task_id)}">Accepted task</a>`:e(h.outcome.reason||h.outcome.status)} · ${h.settled?'Confirmed':'Check status'}</p>`).join(''):'No request history.'}${fleet112.localTaskLink()}</details></section>`;}
 
   return homeWorkspace.page(overview13.sources.tasks?.data || state.tasks, {restore:restoreCard(),operation:operationCard()});
 }
 function page() {
- const extras=route()==='setup'?'<p><button class="button secondary" data-setup="open">Open setup wizard</button></p>':route()==='mcp'?'<p><a href="#settings/integrations?tab=remote">Remote models</a></p>':route()==='general'?desktopSettings():'';
- const content=extras+pageContent(),r=route();
+ const extras=route()==='setup'?'<p><button class="button secondary" data-setup="open">Open setup wizard</button></p>':route()==='mcp'?'<p><a href="#settings/integrations?tab=remote">Remote models</a></p>':route()==='general'?'<p><button class="button secondary" data-setup="open">Open setup</button></p>'+desktopSettings():'';
+ const content=experience.recoveryBanner()+extras+pageContent(),r=route();
  if(r.startsWith('task/')&&!state.targetRead13&&!state.routeError&&state.taskViews.has(r.slice(5)))return masterDetail('<section class="local-card">'+taskFilters13()+filteredTaskCards13()+'</section>','<a class="personal-detail-back" href="#tasks">Back to Tasks</a>'+content,{selected:true});
  return content;
 }
 function render() {
   if (!client.session || !state.ready) {
-    app.innerHTML = `<main class="login-screen"><section class="login-panel"><div class="local-brand"><img src="/assets/assets/logo.svg" alt="">splime Personal</div><h1 id="route-title" tabindex="-1">Sign in</h1><p>Connect to Personal on this computer.</p>${state.message?`<p class="local-message local-error" role="alert">${e(state.message)}</p>`:''}<form method="post" id="connect" class="local-form"><label for="bootstrap-code">One-time code<input id="bootstrap-code" class="local-private-code" name="bootstrap-code" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off" required></label><button class="button primary" type="submit" ${state.authBusy?'disabled':''}>${state.authBusy?'Signing in…':'Sign in'}</button></form><p>Get a code: run <code>splime-personal code</code></p><details><summary>Connection help</summary><p>If Personal is not running, start it with <code>splime-personal serve</code>.</p><button class="button secondary" data-action="reconnect">Check connection</button>${state.buffers.size?'<p>Unsaved text stays in this tab until you sign back into the same installation.</p>':''}</details></section></main>`;
+    app.innerHTML = `<main class="login-screen"><section class="login-panel"><div class="local-brand"><img src="/assets/assets/logo.png" alt="">splime Personal</div><h1 id="route-title" tabindex="-1">Opening Personal</h1>${state.message?`<p class="local-message local-error" role="alert">${e(state.message)}</p><p>Open this home with <code>splime-personal</code> or its desktop launcher.</p><button class="button secondary" data-action="reconnect">Check connection</button>`:'<p role="status">Connecting to Personal on this computer…</p>'}</section></main>`;
     return;
   }
   const chatScroll=chatScreen.captureScroll();
   const continuity = captureRenderContinuity(document, window);
-  const r=route(),titles={chat:'Chat',sandbox:'Advanced',setup:'Setup',overview:'Home',tasks:'Tasks',solutions:'Functions',models:'Models',resources:'Resources',diagnostics:'Diagnostics',general:'General',about:'About',rules:'Context',mcp:'Integrations',devices:'Devices',schedules:'Scheduled tasks',inbox:'Inbox',new:'New task',missing:'Page not found'};
-  const title=(chatScreen.handles(r)?'Chat':null)||agentScreen.title(r)||pythonScreen.title(r)||titles[r]||(r.startsWith('task/')?'Task':r.startsWith('solution/')?'Function':r.startsWith('schedule/')?'Schedule':r.startsWith('draft/')?'Draft':'Remote task');
+  const r=route(),titles={hub:'Hub',privacy:'Privacy & usage',studio:'Studio',runtimes:'Model runtimes',recipes:'Recipes',chat:'Chat',sandbox:'Advanced',setup:'Setup',overview:'Home',tasks:'Tasks',solutions:'Functions',models:'Models',resources:'Resources',diagnostics:'Diagnostics',general:'General',about:'About',rules:'Context',mcp:'Integrations',devices:'Devices',schedules:'Scheduled tasks',inbox:'Inbox',new:'New task',missing:'Page not found'};
+  const title=hubTitle13(r)||(r.startsWith('studio/')?({'asr.transcribe':'Transcribe','audio.diarize':'Find speakers','ocr.document':'Read text','vision.describe':'Describe image','tts.speak':'Read aloud','image.remove_background':'Remove background','image.generate':'Create image','image.edit':'Edit image','image.upscale':'Upscale','text.rerank':'Rerank'}[r.slice(7)]||'Studio'):null)||(chatScreen.handles(r)?'Chat':null)||agentScreen.title(r)||pythonScreen.title(r)||titles[r]||(r.startsWith('agent-run/')?'Agent run':r.startsWith('agent/')?'Agent':r.startsWith('task/')?'Task':r.startsWith('solution/')?'Function':r.startsWith('schedule/')?'Schedule':r.startsWith('draft/')?'Draft':'Remote task');
   const source=overview13.sources.resources,life=source?.data?.lifecycle||state.resources?.lifecycle;
   const status=pythonScreen.environment?.state==='ready'?'Python ready':life?.queue_paused?'Paused':life?.execution_enabled?'Execution enabled':'Setup needed';
-  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.svg" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="Main navigation">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarCollapsed?'Expand':'Collapse'} sidebar</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><span class="personal-status">${experience.state&&!experience.state.completed&&!experience.state.dismissed?'<button class="personal-row-link personal-setup-link" data-setup="open">Finish setup</button>':experience.state?.completed||experience.state?.dismissed?'':status+(status==='Setup needed'?' · <a href="#setup">Set up</a>':'')}</span></div><div class="local-actions"><button class="button secondary" data-action="theme" aria-label="Change theme">${icon('theme')}</button><button class="button secondary" data-action="logout">Sign out</button></div></header>`,content:`<div class="local-stack"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${title}</h1></div>${navigation13(r).subnav}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}<div class="personal-page-body" ${experience.open?'inert':''}>${page()}</div>${experience.wizard()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
-  for(const element of app.querySelectorAll('.sidebar,.local-topbar,.personal-page-heading,.local-subnav'))element.inert=experience.open||chatScreen.handles(route())&&chatScreen.settingsOpen;
+  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.png" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="Main navigation">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarCollapsed?'Expand':'Collapse'} sidebar</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><span class="personal-status">${r!=='overview'&&experience.state&&!experience.state.completed&&!experience.state.dismissed?'<button class="personal-row-link personal-setup-link" data-setup="open">Finish setup</button>':experience.state?.completed||experience.state?.dismissed?'':status+(status==='Setup needed'?' · <a href="#setup">Set up</a>':'')}</span></div><div class="local-actions"><button class="button secondary" data-task-search aria-label="Search Personal" aria-keyshortcuts="Meta+K Control+K" title="Search Personal (⌘K)">Search Personal</button><button class="button secondary" data-action="theme" aria-label="Change theme">${icon('theme')}</button></div></header>`,content:`<div class="local-stack"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${title}</h1></div>${navigation13(r).subnav}${privacyUsage.notice()}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}<div class="personal-page-body" ${experience.open?'inert':''}>${page()}</div>${experience.wizard()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
+  syncFilePickers(app);
+  taskWorkspace.afterRender();
+  for(const element of app.querySelectorAll('.sidebar,.local-topbar,.personal-page-heading,.local-subnav'))element.inert=experience.open||!!taskWorkspace.wizard||chatScreen.handles(route())&&chatScreen.settingsOpen;
   // These controls survive background Fleet readback as well as explicit
   // commands; distinct action ordinals keep detail and intent reads separate.
   const fleetFocusCounts112=new Map();
@@ -225,6 +251,7 @@ function render() {
   if (route() === state.editorRoute) restoreFormDrafts(state, app);
   restoreRenderContinuity(document, window, continuity);
   chatScreen.afterRender(chatScroll);
+  popups.sync();
   if(state.resourceEditor?.confirm&&route()==='resources'){const modal=app.querySelector('.personal-dialog');if(modal&&!modal.contains(document.activeElement))modal.focus({preventScroll:true});}
   if (modelSelection?.editor===state.editor) {
     const field=document.getElementById('request-text');
@@ -243,6 +270,7 @@ async function load(isCurrent = () => true) {
   const [plans, drafts, tasks, pending, caps, history, recommendations] = await Promise.all([client.call("/plans"), client.call("/drafts"), client.call("/tasks"), client.call("/intents/pending"), client.call("/capabilities"), client.call("/operations"),client.call("/model-recommendations",{method:"POST",body:{purpose:"answer",language:"en",manual:null}})]);
   if (!session || session !== client.session || epoch !== client.epoch || !isCurrent()) return;
   Object.assign(state, { plans, drafts, tasks, caps, history, recommendations, ready: true });
+  privacyUsage.hydrate(client.session?.telemetry);
   await experience.offer();
   state.buffer = state.buffers.get(client.session.installation_id) || null;
   if (state.correlation?.installation_id !== client.session.installation_id) {
@@ -252,11 +280,13 @@ async function load(isCurrent = () => true) {
 }
 async function navigate() {
   canonicalRoute13();beginRoute13();
-  navigationGeneration += 1; chatScreen.retire();approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
+  navigationGeneration += 1; homeActions.retire();privacyUsage.retire();hubScreen.retire(); taskWorkspace.retire();palette.close();chatScreen.retire();approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
   const nav13=navigationGeneration;state.targetRead13=null;
   taskPoll = null;
   const r = route();
   resourceRead = null;
+  if(privacyUsage.handles(r)){await privacyUsage.enter();finishRoute13(r,nav13);return;}
+  if(hubScreen.handles(r)){await hubScreen.enter(r);finishRoute13(r,nav13);return;}
   if(chatScreen.handles(r)){if(!client.session){render();return;}await chatScreen.enter(r);finishRoute13(r,nav13);return;}
   if(r==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote'){await experience.loadProviders();finishRoute13(r,nav13);return;}
   if(r==='general'){try{state.desktop=await client.call('/desktop');}catch{state.desktop=null;}}
@@ -268,9 +298,10 @@ async function navigate() {
   if (!client.session) { retireSave(); render(); return; }
   rememberBuffer();
   if(approvedTools.handles(r)){await approvedTools.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
+  if(taskWorkspace.handles(r)){await taskWorkspace.enter(r);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(nativeModels.handles(r)){await nativeModels.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(agentScreen.handles(r)){await agentScreen.enter(r);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
-  if(pythonScreen.handles(r)){if(r==='overview')pythonScreen.recentChats=await client.call('/chats');await pythonScreen.enter(r);if(pythonScreen.handles(r)){if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}}
+  if(pythonScreen.handles(r)){if(r==='overview'){const [chats]=await Promise.all([client.call('/chats'),homeActions.enter()]);pythonScreen.recentChats=chats;}await pythonScreen.enter(r);if(pythonScreen.handles(r)){if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}}
   if ((["schedules","inbox"].includes(r)||r.startsWith("schedule/"))) { await schedule10.enter(); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
   if(r === "mcp") { await mcp14.enter(); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
   if (r === "solutions" || r.startsWith("solution/")) { await solutions12.enter(r); if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return; }
@@ -298,7 +329,7 @@ async function navigate() {
    if(results.some(x=>x.status==='rejected'))state.setupError='Some setup information could not be read. Refresh this page to check again.';
    render();finishRoute13(r,nav13);return;
   }
-  if(r==='diagnostics'){await Promise.all([refreshResources(false),hardResources.refresh()]);const owner=resultOwner();try{const [value,installation]=await Promise.all([client.call('/context-workspace'),client.call('/installation-plan')]);if(ownsNavigation(owner)){state.contextWorkspace13=value;state.installationPlan15=installation;}}catch(err){if(transportAuthFailure(err,owner)||!ownsNavigation(owner))return;state.contextWorkspace13=null;}render();finishRoute13(r,nav13);return;}
+  if(r==='diagnostics'){await Promise.all([refreshResources(false),hardResources.refresh()]);const owner=resultOwner();try{const [value,installation,caps]=await Promise.all([client.call('/context-workspace'),client.call('/installation-plan'),client.call('/capabilities')]);if(ownsNavigation(owner)){state.contextWorkspace13=value;state.installationPlan15=installation;state.caps=caps;}}catch(err){if(transportAuthFailure(err,owner)||!ownsNavigation(owner))return;state.contextWorkspace13=null;}render();finishRoute13(r,nav13);return;}
   if(r==='overview'){await Promise.all([overview13.enter(),homeWorkspace.enter()]);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(r==='tasks'||r==='attention'||r==='queue'){
    const owner=resultOwner();try{const archived=r==='tasks'&&new URLSearchParams(location.hash.split('?')[1]||'').get('archive')==='true';const tasks=await client.call('/tasks?archived='+archived);if(!ownsNavigation(owner))return;state.tasks=tasks;state.taskListError13='';}
@@ -385,11 +416,11 @@ function resourceInfo() {
   const sampleState = age <= r.inventory.max_age_seconds ? "current" : "outdated; availability is unconfirmed";
   const profile11=r.admission11;
   const admission11=profile11?`<section class="local-card"><h3>Task and model admission</h3><p>${profile11.profile.parallel_qualified?`A tested configuration is selected: up to ${e(profile11.profile.computing_tasks)} computing Tasks, up to ${e(profile11.profile.resident_models)} loaded models, one request per model and one trusted tool. Check current readiness separately.`:"Sequential configuration: one computing task, one request and one loaded model. Additional concurrency is unavailable."} Resource checks and monitoring; no OS hard cap.</p><p>Queue: up to ${e(profile11.profile.queue_bound)}, quota per scope ${e(profile11.profile.scope_quota)}, priority 0–2, deadline at most 30 seconds, aging 5 seconds, at most two bypasses. Pending policy drain: ${profile11.pending_policy_drain?"yes":"no"}.</p><ul>${profile11.allocations.slice(0,12).map(a=>`<li>${e(a.role)} · ${e(a.state)} · ${e(a.reason)} · waiting ${a.queue_ms==null?"timing unknown":`${e(a.queue_ms)} ms`}; deadline ${e(new Date(a.deadline*1000).toISOString())}</li>`).join('')||"<li>No requests yet</li>"}</ul></section>`:'';
-  return `${admission11}<p>Limit: ${e(gib(r.policy.limits.memory_cap_bytes))}; reserved: ${e(gib(r.usage.reserved_memory_bytes))}; observed owned memory: ${e(gib(r.usage.observed_owned_bytes))}.</p><p>Accounted memory without double-counting RSS and reserves: ${e(gib(r.usage.committed_memory_bytes))}. ${r.over_limit ? "Above the limit: new actions wait; running work continues." : "Resources are checked again before each new action."}</p><p>Sample age: ${e(age.toFixed(1))} s · ${e(sampleState)}. ${state.resourceTicks === 0 ? "Automatic observation ended. Refresh to check again." : ""} Available memory: ${e(gib(r.inventory.readings.available_memory.value))} (${e(r.inventory.readings.available_memory.kind)}, ${e(r.inventory.readings.available_memory.source)}). Memory pressure: ${e(r.inventory.readings.memory_pressure.value ?? "unknown")}.</p><p>Enforcement: ${e(r.enforcement_grade)} — resource checks and monitoring, not a hard RAM cap or sandbox. Policy version ${r.policy.revision}.</p><p>Execution: ${life.execution_enabled ? "enabled" : life.drain === "draining" ? "stopping: waiting for owned work to finish" : "stopped"}. Queue: ${life.queue_paused ? "paused" : "new work allowed"}. Barrier: ${e(life.barrier)}. Unfinished actions: ${life.already_starting_running.length + (life.preparing_actions?.length || 0)}.</p>${r.waiting.length ? `<p>Waiting: ${r.waiting.map(w => e(resourceReason(w.reason))).join("; ")}. Start time is unknown.</p>` : ""}`;
+  return `${admission11}<p>Limit: ${e(gib(r.policy.limits.memory_cap_bytes))}; reserved: ${e(gib(r.usage.reserved_memory_bytes))}; observed owned memory: ${e(gib(r.usage.observed_owned_bytes))}.</p><p>Accounted memory without double-counting RSS and reserves: ${e(gib(r.usage.committed_memory_bytes))}. ${r.over_limit ? "Above the limit: new actions wait; running work continues." : "Resources are checked again before each new action."}</p><p>Sample age: ${e(age.toFixed(1))} s · ${e(sampleState)}. ${state.resourceTicks === 0 ? "Automatic observation ended. Refresh to check again." : ""} Available memory: ${e(gib(r.inventory.readings.available_memory.value))} (${e(r.inventory.readings.available_memory.kind)}, ${e(r.inventory.readings.available_memory.source)}). Memory pressure: ${e(r.inventory.readings.memory_pressure.value ?? "unknown")}.</p><p>Enforcement: ${e(r.enforcement_grade)} — resource checks and monitoring, not a hard RAM cap or sandbox. Policy version ${r.policy.revision}.</p><p>Advanced VM execution: ${life.execution_enabled ? "enabled" : life.drain === "draining" ? "stopping: waiting for owned work to finish" : "stopped"}. Queue: ${life.queue_paused ? "paused" : "new work allowed"}. Barrier: ${e(life.barrier)}. Unfinished actions: ${life.already_starting_running.length + (life.preparing_actions?.length || 0)}.</p>${r.waiting.length ? `<p>Waiting: ${r.waiting.map(w => e(resourceReason(w.reason))).join("; ")}. Start time is unknown.</p>` : ""}`;
 }
 function resourceReason(code) { return ({ configured_memory_cap: "Configured memory limit is too low", external_memory_headroom: "Not enough free memory", disk_reserve: "Not enough free disk space after the reserve", queue_paused: "Queue paused", execution_disabled: "Execution stopped", telemetry_stale: "Resource data is outdated", telemetry_unknown: "Resource data is unknown", fairness_head_wait: "Waiting for an earlier action", admitted_capacity: "Action capacity reached. Wait or cancel work that has not started", legacy_queue_overflow_requires_renew: "Previous queue capacity was reached. Start explicitly after room is available", resource_wait_expired: "Resource wait expired. Continue explicitly when ready" })[code] || code; }
 function resourceLifecycleInfo15(life){
- return life?`<p>Execution: ${life.execution_enabled?"enabled; each action still needs a resource check":life.drain==='draining'?"stopping: waiting for owned work to finish":"stopped"}. Queue: ${life.queue_paused?"paused":"new work allowed"}. Barrier: ${e(life.barrier)}. Unfinished actions: ${life.already_starting_running.length+(life.preparing_actions?.length||0)}.</p>`:"<p>Execution status is unknown. Refresh to check.</p>";
+ return life?`<p>Advanced VM execution: ${life.execution_enabled?"enabled; each action still needs a resource check":life.drain==='draining'?"stopping: waiting for owned work to finish":"stopped"}. Queue: ${life.queue_paused?"paused":"new work allowed"}. Barrier: ${e(life.barrier)}. Unfinished actions: ${life.already_starting_running.length+(life.preparing_actions?.length||0)}.</p>`:"<p>Execution status is unknown. Refresh to check.</p>";
 }
 function resourceLifecycleControls15(life,editor){
  return `${life?`<button id="resource-execution-control" class="button primary" data-action="res-${life.execution_enabled?'stop':'start'}">${life.execution_enabled?"Stop execution":"Enable execution"}</button><button id="resource-queue-control" class="button secondary" data-action="res-${life.queue_paused?'resume':'pause'}">${life.queue_paused?"Resume queue":"Pause queue"}</button>`:''}<button class="button secondary" data-action="res-refresh">Refresh resources</button>${editor?.pending?"<button class=\"button secondary\" data-action=\"res-check\">Check previous change</button><button class=\"button secondary\" data-action=\"res-retry\">Retry previous change</button>":''}<p role="status">${e(editor?.message)}</p>`;
@@ -403,7 +434,7 @@ function resourceDiagnostics() {
  if(profile?.mode!=='native_admission_monitoring')return notice+`<section class="local-card"><h2>Preparation limits</h2><p>Saving limits does not select a runtime or start work. Choose the runtime explicitly after saving.</p>${form}</section>`+`<section class="local-card"><h2>Execution and queue</h2><div id="resource-info">${resourceLifecycleInfo15(life)}</div>${resourceLifecycleControls15(life,editor)}<p>Enabling execution keeps the chosen runtime and separate queue pause. It does not prepare components.</p></section><section class="local-card"><h2>Execution settings → Choose environment</h2><p>Resource checks and existing permissions remain. There is no OS hard cap. Stop execution and resolve active or unknown effects before changing the runtime.</p><button class="button secondary" data-action="native-profile">${nativeProfileCommand?"Check the previous selection":"Choose resource checks and usage tracking"}</button></section>`+hardResources.render();
  const modelKey=new URLSearchParams(location.hash.split('?')[1]||'').get('model');
  const model=modelKey?`<p>Selected model: <code>${e(modelKey.slice(0,256))}</code>. Separate model OS limits are unavailable in this mode. Shared resource checks apply. Manage files and settings in the <a href="#models">model catalog</a>.</p>`:'';
- return notice+`<section class="local-card"><h2>Resource checks and usage</h2><div id="resource-info">${resourceInfo()}</div>${life?`<button id="resource-execution-control" class="button secondary" data-action="res-${life.execution_enabled?'stop':'start'}">${life.execution_enabled?"Stop execution":"Enable execution"}</button><button id="resource-queue-control" class="button secondary" data-action="res-${life.queue_paused?'resume':'pause'}">${life.queue_paused?"Resume queue":"Pause queue"}</button>`:''}<button class="button secondary" data-action="res-refresh">Refresh resources</button>${editor?.pending?"<button class=\"button secondary\" data-action=\"res-check\">Check previous change</button><button class=\"button secondary\" data-action=\"res-retry\">Retry previous change</button>":''}<p role="status">${e(editor?.message)}</p><p>These are admission settings, not OS hard caps. Saving does not resume the queue or restart finished tasks.</p>${model}${form}</section><details class="local-card"><summary>Advanced → Per-model and system limits</summary>${hardResources.render()}</details>`;
+ return notice+`<section class="local-card"><h2>Resource checks and usage</h2><button class="button secondary" data-runtime-force>Force stop model</button><div id="resource-info">${resourceInfo()}</div>${life?`<button id="resource-execution-control" class="button secondary" data-action="res-${life.execution_enabled?'stop':'start'}">${life.execution_enabled?"Stop execution":"Enable execution"}</button><button id="resource-queue-control" class="button secondary" data-action="res-${life.queue_paused?'resume':'pause'}">${life.queue_paused?"Resume queue":"Pause queue"}</button>`:''}<button class="button secondary" data-action="res-refresh">Refresh resources</button>${editor?.pending?"<button class=\"button secondary\" data-action=\"res-check\">Check previous change</button><button class=\"button secondary\" data-action=\"res-retry\">Retry previous change</button>":''}<p role="status">${e(editor?.message)}</p><p>These are admission settings, not OS hard caps. Saving does not resume the queue or restart finished tasks.</p>${model}${form}</section>${mediaStorageView(state.resources?.media_storage,state.mediaCleanup)}<details class="local-card"><summary>Advanced → Per-model and system limits</summary>${hardResources.render()}</details>`;
 }
 
 function syncResourceControls() {
@@ -433,7 +464,7 @@ async function refreshResources(renderPage = false) {
     const editor = state.resourceEditor;
     if (!editor.dirty && !editor.pending && !editor.command && editor.revision !== data.policy.revision) { editor.revision = data.policy.revision; editor.values = resourceValues(data.policy.limits); renderPage = true; }
     if (renderPage) render();
-    else { const info = document.getElementById("resource-info"); if (info) info.innerHTML = resourceInfo(); syncResourceControls(); }
+    else { const info = document.getElementById("resource-info"); if (info) { info.innerHTML = resourceInfo(); syncResourceControls(); } else if (route() === "resources") render(); }
   } catch (err) {
     if (transportAuthFailure(err, owner) || resourceRead !== token || !ownsNavigation(owner)) return;
     if (state.resourceEditor) state.resourceEditor.message = "Could not refresh resources. Previous data does not confirm availability.";
@@ -485,8 +516,7 @@ async function mutateResource(action) {
 
         const limits = Object.fromEntries(Object.entries(resourceFields).map(([key, [, factor]]) => [key, factor===null?editor.values[key]:Number(String(editor.values[key]).replace(',','.')) * factor]));
         if (Object.entries(limits).some(([k,n]) => k==='gpu_use'?!['off','auto','on'].includes(n):!Number.isSafeInteger(n)||n<(['gpu_layers','gpu_device'].includes(k)?-1:0)))throw new LocalError('invalid_schema',400);
-        const usage=state.resources.usage||{};
-        const lower=limits.model_resident_limit>0&&limits.model_resident_limit<(state.resources.model_pool?.models||[]).filter(m=>m.state!=='unloaded').length||limits.memory_cap_bytes<usage.committed_memory_bytes||limits.cpu_millicores<usage.cpu_millicores||limits.processes<usage.processes||limits.model_storage_quota_bytes<(state.resources.model_storage_bytes||0);
+        const lower=reducesLimitsBelowUse(limits,state.resources);
         if(action==='confirm-save'){const confirmation=editor.confirm;if(!confirmation||confirmation.seq!==editor.seq||confirmation.revision!==editor.revision||JSON.stringify(confirmation.limits)!==JSON.stringify(limits)){editor.confirm=null;editor.message='The inputs changed. Review and save again.';return;}editor.confirm=null;}
         else if(lower){editor.confirm={seq:editor.seq,revision:editor.revision,limits};return;}
 
@@ -644,6 +674,9 @@ async function operationAction(action) {
   }
 }
 app.addEventListener('keydown',ev=>{
+  if(route()==='overview'&&homeActions.keydown(ev))return;
+  if(ev.target.closest?.('[role=tablist][aria-label="Agent tools"]')&&['ArrowLeft','ArrowRight','Home','End'].includes(ev.key)){ev.preventDefault();const task=ev.key==='End'||ev.key==='ArrowRight';agentScreen.toolsTab=task?'tasks':'functions';render();document.getElementById(task?'agent-task-tab':'agent-functions-tab')?.focus();return;}
+  if(taskWorkspace.keydown(ev))return;
   if(chatScreen.keydown(ev))return;
   if(!state.resourceEditor?.confirm||route()!=='resources')return;
   const modal=app.querySelector('.personal-dialog');if(!modal)return;
@@ -655,7 +688,13 @@ app.addEventListener('focusout',ev=>{
   const value=decimalText(ev.target.value);
   if(value!==ev.target.value){ev.target.value=value;ev.target.dispatchEvent(new Event('input',{bubbles:true}));}
 });
+app.addEventListener('paste',ev=>{if(taskWorkspace.presets.paste(ev))return;if(!schedule10.native.pasteString(ev))pythonScreen.pasteString(ev);});
 app.addEventListener("input", ev => {
+  if(route()==='overview'&&homeActions.input(ev.target))return;
+  if(privacyUsage.input(ev.target)||hubScreen.input(ev.target))return;
+  if(ev.target.id==='workload-select'){const selected=ev.target.value;state.resources.workload_profiles.active=selected;render();return;}
+  if(schedule10.native.input(ev.target))return;
+  if(experience.input(ev.target)||codeChoices.input(ev.target)||taskWorkspace.input(ev.target))return;
   if(ev.target.id==='desktop-autostart'){client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}}).then(d=>{state.desktop=d;render();}).catch(showError);return;}
 
   if(chatScreen.input(ev.target))return;
@@ -692,7 +731,16 @@ if(route()==='sandbox'&&sandboxScreen.input(ev.target))return;  if(pythonScreen.
   const button = app.querySelector('[data-action="queue"]'); if (button) button.disabled = true;
 });
 app.addEventListener('change',async ev=>{
-  if(ev.target.id==='model-import-file'){await nativeModels.imports.upload(ev.target.files?.[0]);return;}
+  if(ev.target.id==='hub-manifest-file'){await hubScreen.file(ev.target.files?.[0]);return;}
+  if(privacyUsage.input(ev.target)||hubScreen.input(ev.target))return;
+  if(ev.target.type==='file')ev.target.title=[...ev.target.files||[]].map(f=>f.name).join(', ');
+  if(ev.target.dataset.nativeScheduleMedia){try{await schedule10.native.attach(ev.target.dataset.nativeScheduleMedia,ev.target.files);}catch(err){state.message=err.publicMessage||'Could not attach the selected files.';render();}return;}
+  if(ev.target.id==='agent-media'){await pythonScreen.attachAgent(ev.target.files);return;}
+  if(ev.target.dataset.functionMedia){await pythonScreen.attachFunction(ev.target.dataset.functionMedia,ev.target.files);return;}
+  if(ev.target.id==='chat-attachment'){await chatScreen.attach(ev.target.files?.[0]);return;}
+  if(ev.target.dataset.spBinding){await taskWorkspace.presets.binding(ev.target);return;}
+  if(await taskWorkspace.change(ev.target))return;
+  if(ev.target.id==='model-import-file'){await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).upload(ev.target.files?.[0]);return;}
   if(ev.target.id==='python-upload'){await pythonScreen.upload(ev.target);return;}
   if(ev.target.id==='fleet-mode112'){await fleet112.chooseMode(ev.target.value);return;}
   if(ev.target.id==='fleet-connection112'){await fleet112.selectConnection(ev.target.value);return;}
@@ -751,8 +799,8 @@ app.addEventListener("submit", async ev => {
   if(ev.target.id==='setup-server'){ev.preventDefault();await experience.server(ev.target,ev.submitter?.value==='connect');return;}
   if(ev.target.id==='remote-provider'){ev.preventDefault();await experience.saveProvider(ev.target);return;}
 
-  if(ev.target.id==='native-model-import-preview'){ev.preventDefault();await nativeModels.imports.preview();return;}
-  if(ev.target.id==='native-model-import-create'){ev.preventDefault();await nativeModels.imports.create();return;}
+  if(ev.target.id==='native-model-import-preview'){ev.preventDefault();await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).preview();return;}
+  if(ev.target.id==='native-model-import-create'){ev.preventDefault();await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).create();return;}
   if(ev.target.id==="native-model-generate"){ev.preventDefault();await nativeModels.action("generate");return;}
   if(ev.target.id==='registry-mcp-create'||ev.target.id==='model-api-create'){ev.preventDefault();await approvedTools.create(ev.target);return;}
   if(ev.target.id==="agent-answer"){ev.preventDefault();await agentScreen.answer(ev.target);return;}
@@ -761,19 +809,41 @@ app.addEventListener("submit", async ev => {
   if(ev.target.id==='home-run'){ev.preventDefault();await homeWorkspace.run();return;}
   ev.preventDefault();
   if(ev.target.id==='fleet-compose112'){if(ev.target.dataset?.fleetUiGeneration!==String(fleet112.generation))return;await fleet112.prepare();return;}
+  if(ev.target.id==="native-schedule-form"){await schedule10.action("native-save10",ev.target);return;}
   if(ev.target.id==="schedule-form10"){await schedule10.action("schedule-save10",ev.target);return;}
+  if(ev.target.id==='workload-profile'){
+    try{const fields=Object.fromEntries(new FormData(ev.target)),name=fields.profile_name;delete fields.profile_name;const limits=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v)]));state.resources.workload_profiles=await client.call('/workload-profiles',{method:'PUT',body:{name,limits}});state.resources.workload_profiles.notice='Workload profile saved. Approved versions keep their execution budgets.';state.message='';render();}catch(err){showError(err);}return;
+  }
   if (ev.target.id === "resource-policy") { await mutateResource("save"); return; }
   if (ev.target.id === "local-composer") { await saveDraft(); return; }
-  if (ev.target.id !== "connect") return;
-  if (state.authBusy) return;
-  if (!state.buffers.has(client.binding?.installation_id) && state.buffers.size >= 8) {
-    state.message = "This tab holds eight unsaved drafts from different installations. Save them in their original installations or open another tab. Nothing was discarded."; render(); return;
-  }
-  const field = document.getElementById("bootstrap-code"), code = field.value; field.value = "";
-  const authToken=beginAuthAction();
-  try { await client.connect(code); state.message = ""; await load(); await navigate(); } catch (err) { showError(err); } finally { endAuthAction(authToken); }
+
 });
 app.addEventListener("click", async ev => {
+ const usageAction=ev.target.closest?.("[data-usage-action]");if(usageAction){ev.preventDefault();await privacyUsage.action(usageAction.dataset.usageAction);return;}
+ const hubAction=ev.target.closest?.("[data-hub-action]");if(hubAction){ev.preventDefault();await hubScreen.perform(hubAction.dataset.hubAction);return;}
+ if(ev.target.closest?.('[data-recovery-dismiss]')){await client.call('/experience/recovery/dismiss',{method:'POST',body:{}});experience.recovery=null;render();return;}
+ const runtimeAction=ev.target.closest?.('[data-runtime-model-action]');if(runtimeAction){
+  ev.preventDefault();if(state.runtimeCommand)return;const profile=runtimeAction.dataset.profile,action=runtimeAction.dataset.runtimeModelAction,owner=resultOwner(),command={profile,action};
+  state.runtimeCommand=command;state.runtimeMessage='Waiting for the runtime to confirm END…';render();
+  try{const result=await client.call('/local-ai/runtime/'+(action==='force'?'force-stop':'unload'),{method:'POST',body:{profile_id:profile},timeoutMs:30000});
+   if(ownsNavigation(owner)&&state.runtimeCommand===command){const target=(result.models||[result]).find(m=>m.profile_id===profile),proven=target?.exit_confirmed&&!(result.task_runs||[]).some(t=>!t.end_confirmed)&&result.setup_end_confirmed!==false;state.runtimeMessage=proven?'Runtime END confirmed.':'Status needs checking. Resources remain reserved until END is confirmed.';}}
+  catch(error){if(ownsNavigation(owner)&&state.runtimeCommand===command)state.runtimeMessage=error.publicMessage||'The action is not confirmed. Refresh runtime status before trying again.';}
+  finally{if(state.runtimeCommand===command){state.runtimeCommand=null;if(ownsNavigation(owner)&&route()==='resources')await refreshResources(true);}}return;
+ }
+ if(ev.target.closest?.('[data-runtime-force]')){try{await client.call('/local-ai/runtime/force-stop',{method:'POST',body:{},timeoutMs:30000});await refreshResources(true);}catch(error){showError(error);}return;}
+ const retention=ev.target.closest?.('[data-media-retention]');if(retention){ev.preventDefault();const control=document.getElementById('media-retention-days'),days=Number(control.value);control.setCustomValidity(Number.isInteger(days)&&days>=1&&days<=3650?'':'Choose 1–3650 days.');if(!control.reportValidity())return;const media_storage=await client.call('/media/retention',{method:'PUT',body:{days}});state.resources={...state.resources,media_storage};state.mediaCleanup=null;render();return;}
+ const clean=ev.target.closest?.('[data-media-clean]');if(clean){ev.preventDefault();if(clean.dataset.mediaClean==='review')state.mediaCleanup=await client.call('/media/cleanup');else if(document.getElementById('media-clean-consent')?.checked){await client.call('/media/cleanup',{method:'POST',body:{consent:true,plan_digest:state.mediaCleanup?.plan_digest}});state.mediaCleanup=null;state.resources=await client.call('/resources');}render();return;}
+ const chatTaskStop=ev.target.closest?.('[data-chat-task-stop]');if(chatTaskStop){ev.preventDefault();await chatScreen.attachmentStop(chatTaskStop.dataset.chatTaskStop,chatTaskStop.dataset.chatTaskForce==='true');return;}
+ const chatTaskInsert=ev.target.closest?.('[data-chat-task-insert]');if(chatTaskInsert){ev.preventDefault();const row=chatScreen.current.attachment_cards.find(r=>r.id===chatTaskInsert.dataset.chatTaskInsert);chatScreen.stage(row.result.text);return;}
+ const chatRemoveMedia=ev.target.closest?.('[data-chat-remove-media]');if(chatRemoveMedia){ev.preventDefault();chatScreen.attachments=chatScreen.attachments.filter(m=>m.media_ref!==chatRemoveMedia.dataset.chatRemoveMedia);render();return;}
+ const chatMedia=ev.target.closest?.('[data-chat-media]');if(chatMedia){ev.preventDefault();await chatScreen.attachmentTask(chatMedia.dataset.chatMedia,chatMedia.dataset.task);return;}
+ const agentHost=ev.target.closest?.("[data-agent-host]");if(agentHost){ev.preventDefault();await codeChoices.proposalAction(agentHost.dataset.agentHost,agentHost.dataset.id);return;}
+ const codeHost=ev.target.closest?.("[data-code-host]");if(codeHost){ev.preventDefault();await codeChoices.action(codeHost.dataset.codeHost,codeHost.dataset.id);return;}
+ const search=ev.target.closest?.("[data-task-search]");if(search){ev.preventDefault();palette.open();return;}
+ const homeAction=ev.target.closest?.('[data-home-action]');if(homeAction&&route()==='overview'){ev.preventDefault();await homeActions.action(homeAction.dataset.homeAction,homeAction.dataset.homeId);return;}
+ const presetAction=ev.target.closest?.("[data-sp]");if(presetAction){ev.preventDefault();await taskWorkspace.presets.action(presetAction.dataset.sp,presetAction.dataset.id,presetAction);return;}
+ const taskAction=ev.target.closest?.("[data-tm]");if(taskAction){ev.preventDefault();await taskWorkspace.action(taskAction.dataset.tm,taskAction.dataset.id);return;}
+ const removeFunctionMedia=ev.target.closest?.('[data-function-media-remove]');if(removeFunctionMedia){ev.preventDefault();if(!pythonScreen.busy){const b=pythonScreen.buffer(),name=removeFunctionMedia.dataset.functionMediaRemove;delete b.values[name];delete b.raw[name];delete b.mediaMetadata?.[name];b.operation=null;render();}return;}
  const setupAction=ev.target.closest?.('[data-setup]');if(setupAction){ev.preventDefault();await experience.action(setupAction.dataset.setup);return;}
  const leaveSetup=ev.target.closest?.('[data-setup-leave]');if(leaveSetup){ev.preventDefault();await experience.action('close');location.hash='models';return;}
  const chatAction=ev.target.closest?.('[data-chat]');if(chatAction){ev.preventDefault();await chatScreen.action(chatAction.dataset.chat,chatAction.dataset.id,chatAction);return;}
@@ -783,7 +853,7 @@ app.addEventListener("click", async ev => {
  const mountAction=ev.target.closest?.('[data-sandbox-mount-add],[data-sandbox-mount-remove]');if(mountAction){ev.preventDefault();if(route()==='sandbox')sandboxScreen.input(mountAction);else if(!agentScreen.input(mountAction))pythonScreen.input(mountAction);return;}
  if(ev.target.closest?.('[data-import-file-choose]')){ev.preventDefault();document.getElementById('model-import-file')?.click();return;}
  if(ev.target.closest?.('[data-python-file]')){ev.preventDefault();document.getElementById('python-upload')?.click();return;}
- const nativeModelAction=ev.target.closest?.("[data-native-model]");if(nativeModelAction){ev.preventDefault();await nativeModels.action(nativeModelAction.dataset.nativeModel,nativeModelAction.dataset.nativeModelId);return;}
+ const nativeModelAction=ev.target.closest?.("[data-native-model]");if(nativeModelAction){ev.preventDefault();if(taskWorkspace.handles(route())&&taskWorkspace.imports.open){const a=nativeModelAction.dataset.nativeModel;if(a.startsWith('import-')){await taskWorkspace.imports.action(a.slice(7),nativeModelAction.dataset.nativeModelId);taskWorkspace.schedule();return;}if(a==='select'){taskWorkspace.imports.open=false;taskWorkspace.url('model',nativeModelAction.dataset.nativeModelId);return;}}await nativeModels.action(nativeModelAction.dataset.nativeModel,nativeModelAction.dataset.nativeModelId);return;}
  const registryAction=ev.target.closest?.('[data-registry-mcp]');if(registryAction){ev.preventDefault();await approvedTools.action(registryAction.dataset.registryMcp,registryAction.dataset.id);return;}
  const questionOption=ev.target.closest?.("[data-question-option]");if(questionOption){ev.preventDefault();agentScreen.chooseAnswer(Number(questionOption.dataset.questionOption));document.getElementById("agent-answer-text")?.focus();return;}
  const agentAction=ev.target.closest?.("[data-agent-action]");if(agentAction){ev.preventDefault();await agentScreen.action(agentAction.dataset.agentAction,agentAction.dataset.id);return;}
@@ -851,28 +921,33 @@ app.addEventListener("click", async ev => {
     if (action.startsWith("res-")) { if (action === "res-refresh") { state.resourceTicks = 60; await refreshResources(true); } else await mutateResource(action.slice(4)); return; }
     if (action.startsWith("task-")) { await taskAction(action.slice(5)); return; }
     if (["queue", "lookup", "close-intent", "resume-admit"].includes(action)) { await operationAction(action); return; }
-    if (action === "theme") { document.documentElement.dataset.theme = document.documentElement.dataset.theme === "light" ? "dark" : "light"; return; }
+    if (action === "theme") { const theme=document.documentElement.dataset.theme === "light" ? "dark" : "light";document.documentElement.dataset.theme=theme;try{await client.call('/experience/preferences',{method:'POST',body:{theme}});}catch(error){if(client.isSessionLoss(error))throw error;state.message='The theme changed for this page, but its saved preference could not be confirmed. Try again before reloading.';render();}return; }
     if (action === "restore-buffer") {
       if (state.buffer?.installation_id !== client.session?.installation_id) return;
       blankEditor(state.buffer.saved); state.edit = { ...state.buffer.edit }; state.dirty = true; state.seq += 1; state.formDrafts = {}; state.editorRoute = "new";
       if (route() !== "new") location.hash = "new"; else render(); return;
     }
     if(action==='overview-refresh'){overview13.remaining=3;await overview13.refresh();return;}
-    if (action === "logout") { if (state.authBusy) return; const authToken=beginAuthAction(); try { rememberBuffer(); await client.logout(); fleet112.clearSession();overview13.reset();routePositions13.clear();modelReturns.clear();modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); context09.reset(); homeWorkspace.reset();state.resources = null; state.resourceEditor = null; resourceRead = null; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.formDrafts = {}; render(); } finally { endAuthAction(authToken); } return; }
+
     if (action === "rotate") { if (state.authBusy) return; const authToken=beginAuthAction(); try { rememberBuffer(); await client.rotate(); fleet112.clearSession();models.retire(); await load(); await navigate(); } finally { endAuthAction(authToken); } return; }
     if (action === "reconnect") { if (!client.session) await client.probe(); await load(); state.message = ""; await navigate(); }
   } catch (err) { showError(err); }
 });
 window.addEventListener("hashchange", async () => {
- const code=takeHandoff(location,history);
- try{if(code){await client.connect(code);await load();}await navigate();}catch(error){showError(error);}
+ try{await navigate();}catch(error){showError(error);}
 });
 window.addEventListener("beforeunload", ev => { if (state.dirty || state.buffers.size || fleet112.preparing || [...resourceBuffers.values()].some(v => v.dirty || v.pending)) { ev.preventDefault(); ev.returnValue = ""; } });
 setInterval(() => { pollTask().catch(showError); }, 500);
 setInterval(() => { if (client.session && state.ready && route() === "resources" && document.visibilityState === "visible" && state.resourceTicks > 0) { state.resourceTicks--; refreshResources(false); } }, 2000);
 // Bounded observation only: no automatic admission, key issuance or model wake.
 setInterval(() => { if (client.session && document.visibilityState === "visible") client.call("/session").catch(showError); }, 15000);
-try { if(handoffCode){try{await client.probe();}catch(err){if(err.code!=='session_expired')throw err;}const code=handoffCode;handoffCode=null;await client.connect(code);}else await client.probe(); await load(); await navigate(); } catch (err) { if (err.code === "session_expired") { state.message = ""; render(); } else showError(err); }
+async function recoverSession(){
+ if(state.authBusy)return;
+ const token=beginAuthAction();
+ try{await client.probe();state.message='';await load();await navigate();}
+ finally{endAuthAction(token);}
+}
+try { await recoverSession(); } catch (err) { showError(err); }
 
 setInterval(() => { if (client.session && state.ready && route() === "resources" && document.visibilityState === "visible") { const info = document.getElementById("resource-info"); if (info) info.innerHTML = resourceInfo(); } }, 1000);
 
@@ -888,7 +963,7 @@ setInterval(()=>{if(client.session&&state.ready&&document.visibilityState==="vis
 document.addEventListener?.('keydown',ev=>{if(['Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)&&document.documentElement?.dataset)document.documentElement.dataset.input='keyboard';});
 document.addEventListener?.('pointerdown',()=>{if(document.documentElement?.dataset)document.documentElement.dataset.input='pointer';});
 
-function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>Desktop launcher</h2><p>${d?.installed?'Installed for this Personal home.':'Open splime from an icon without copying sign-in codes.'}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${d?.installed?'Uninstall launcher':'Install desktop launcher'}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>Start splime at login (optional)</label>`:''}</section>`;}
+function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>Desktop launcher</h2><p>${d?.installed?'Installed for this Personal home.':'Open this Personal home from an icon.'}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${d?.installed?'Uninstall launcher':'Install desktop launcher'}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>Start splime at login (optional)</label>`:''}</section>`;}
 app.addEventListener('change',async ev=>{if(ev.target.id==='desktop-autostart'){try{state.desktop=await client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}});render();}catch(error){state.message=error.publicMessage||'Autostart could not be changed.';render();}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route()))chatScreen.schedule();});
 document.addEventListener('keydown',ev=>{
@@ -899,3 +974,7 @@ document.addEventListener('keydown',ev=>{
 });
 
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route())&&client.session)chatScreen.schedule();});
+
+document.addEventListener('visibilitychange',()=>{if(client.session&&taskWorkspace.handles(route()))taskWorkspace.schedule();});
+
+document.addEventListener('visibilitychange',()=>{if(client.session&&pythonScreen.handles(route()))pythonScreen.poll(route(),pythonScreen.h.owner());});

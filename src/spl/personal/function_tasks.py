@@ -65,11 +65,28 @@ def remember_sdk_task(c, saved, origin, state, known):
     return sdk_view(state, entity)
 
 
-def list_tasks(service):
+def list_tasks(service, *, summary=False):
     from spl.daemon_client import ClientError
-    tasks = [{**t, 'engine':'native','runtime':t.get('engine')} for t in service.local_python.list('tasks')]
+    from .history_summaries import rows
+    native = rows(service, 'python_tasks', 200) if summary else service.local_python.list('tasks')
+    tasks = [{**t, 'engine':'native','runtime':t.get('engine')} for t in native]
     agents=getattr(service,'agents',None)
-    if agents:tasks.extend(t for t in agents.history() if t['parent_run_id'] is None)
+    if agents:
+        if summary:
+            with agents.lock:
+                tasks.extend(agents.view({**t, 'answer':''}, summary=True) for t in rows(
+                    service, 'agent_runs', 200, "WHERE json_extract(body,'$.parent_run_id') IS NULL AND coalesce(json_extract(body,'$.caller.kind'),'')!='studio_preset'"))
+        else:tasks.extend(t for t in agents.history() if t['parent_run_id'] is None)
+    task_models=getattr(service,'task_models',None)
+    if task_models:
+        tasks.extend(rows(service, 'task_model_runs', 100,
+            "WHERE coalesce(json_extract(body,'$.input_preparation'),0)=0 AND coalesce(json_extract(body,'$.source'),'') NOT LIKE 'Studio preset %'") if summary else task_models.list())
+    studio=getattr(service,'studio',None)
+    if studio:
+        tasks=[t for t in tasks if not str(t.get('source','')).startswith('Studio preset ') and t.get('caller',{}).get('kind')!='studio_preset']
+        with service.store.transaction() as c:
+            from .history_summaries import SQL_BODY
+            tasks.extend(decode(r[0]) for r in c.execute("SELECT "+(SQL_BODY if summary else 'body')+" FROM experience WHERE id LIKE 'studio-run/%' ORDER BY rowid DESC LIMIT 100"))
     unavailable = []
     try:
         for saved, backend in worker_backends(service, failures=unavailable):
@@ -100,7 +117,10 @@ def task(service, entity, *, cancel=False):
         service.local_python._mutation()
     with service.store.transaction() as c:
         native = c.execute('SELECT id FROM python_tasks WHERE id=?', (entity,)).fetchone()
+        model_task = c.execute('SELECT id FROM task_model_runs WHERE id=?', (entity,)).fetchone()
         mapped = c.execute('SELECT sdk_run_id,body FROM function_worker_tasks WHERE id=?', (entity,)).fetchone()
+    if getattr(service,'studio',None) and service.studio.read('studio-run/'+entity):return service.studio.cancel(entity) if cancel else service.studio.run(entity)
+    if model_task:return service.task_models.cancel(entity) if cancel else service.task_models.status(entity)
     if native:
         result = service.local_python.cancel(entity) if cancel else service.local_python.task(entity)
         return {**result, 'engine':'native','runtime':result.get('engine')}

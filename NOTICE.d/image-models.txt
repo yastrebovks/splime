@@ -1,0 +1,2 @@
+FLUX.2 Klein 4B: Black Forest Labs; Z-Image Turbo: Tongyi-MAI; Qwen3: Alibaba Qwen; conversions: leejet and Unsloth. Apache-2.0, see image-models-Apache-2.0.txt. Pinned sources and component revisions are in local-ai-catalog.json.
+Real-ESRGAN x4plus: Xintao Wang et al., BSD-3-Clause; see realesrgan-BSD-3-Clause.txt. Weight v0.1.0; license/model-zoo evidence revision a4abfb2979a7bbff3f69f58f58ae324608821e27. Native static data reader only.

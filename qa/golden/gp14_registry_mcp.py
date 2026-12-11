@@ -5,6 +5,7 @@ import json
 import httpx2 as httpx
 import sys
 import subprocess
+import os
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
@@ -42,15 +43,18 @@ def check():
         app.solution('def hidden(n: int) -> int:\n    return n\n')
         canonical = app.request('/registry/mcp/config')
         server = canonical['mcpServers']['splime-functions']
+        runtime_python=os.environ.get('SPL_GOLDEN_PERSONAL_PYTHON',sys.executable)
+        service_python=subprocess.check_output([runtime_python,'-c','import sys; print(sys.executable)'],text=True,timeout=10).strip()
+        assert server['command']==service_python, 'The HTTP configuration must identify the actual Personal interpreter'
         assert server['args'][:2] == ['-m','spl.personal.registry_mcp']
         for client_name in ('claude-desktop','cursor'):
-            command = [sys.executable, '-m', 'spl.personal.registry_mcp', 'config', '--client', client_name, '--home', str(app.home)]
+            command = [sys.executable, '-m', 'spl.personal.registry_mcp', 'config', '--client', client_name, '--home', str(app.home),'--python',service_python]
             printed = json.loads(subprocess.check_output(command, text=True, timeout=10))
             assert printed == canonical
             target = app.root / (client_name + '.json')
             original = {'mcpServers': {'unrelated': {'command': 'keep-me'}}, 'other': 42, 'private': 'synthetic-client-secret'}
             target.write_text(json.dumps(original))
-            install = [sys.executable, '-m', 'spl.personal.registry_mcp', 'install', '--client', client_name, '--home', str(app.home), '--config-path', str(target)]
+            install = [sys.executable, '-m', 'spl.personal.registry_mcp', 'install', '--client', client_name, '--home', str(app.home), '--config-path', str(target),'--python',service_python]
             refused = subprocess.run(install, input='no\n', text=True, capture_output=True, timeout=10)
             assert json.loads(target.read_text()) == original and refused.returncode != 0
             accepted = subprocess.run(install, input='yes\n', text=True, capture_output=True, timeout=10)

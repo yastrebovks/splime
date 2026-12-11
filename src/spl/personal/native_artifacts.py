@@ -26,9 +26,17 @@ class NativeArtifacts:
         if file.get('import_id'):
             from .validation import validate
             validate('personal_id',file['import_id'])
-            if file.get('name')!='weights.gguf':raise ModelError('import_artifact_invalid')
-            return self.owner.imports.managed(file['import_id'])/'weights.gguf'
-        extension = ".gguf" if file.get("format") == "gguf" else ".tar.gz"
+            from .task_import_facts import SUFFIXES
+            import re
+            name=file.get('name','')
+            if not isinstance(name,str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,40}\.(?:gguf|onnx|safetensors|pt|pth|bin|ckpt|txt|json|data|dict|vocab)',name):raise ModelError('import_artifact_invalid')
+            return self.owner.imports.managed(file['import_id'])/file['name']
+        blob=self.cache/'models'/'blobs'/file['sha256']
+        if file.get('format') in {'gguf','ggml','onnx','safetensors','pth','txt','data'} and blob.is_file():return blob
+        return self._artifact_alias(file)
+
+    def _artifact_alias(self,file):
+        extension = {"gguf":".gguf","ggml":".bin","onnx":".onnx","safetensors":".safetensors","pth":".pth","txt":".txt","data":".data","zip":".zip","tar.bz2":".tar.bz2","whl":".whl","deb":".deb"}.get(file.get("format"),".tar.gz")
         return self.cache / (file["sha256"] + extension)
 
     def _verify(self, file, path):

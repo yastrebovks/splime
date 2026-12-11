@@ -27,7 +27,7 @@ def iso(value):return value.astimezone(UTC).isoformat(timespec='seconds').replac
 class Schedules:
     def __init__(self,service,*,clock=lambda:datetime.now(UTC)):
         self.service=service;self.store=service.store;self.clock=clock
-        self.lock=RLock();self.stop=Event();self.thread=None;self.fd=-1;self.epoch=None;self.token=new_id();self.error=None
+        self.lock=RLock();self.stop=Event();self.wakeup=Event();self.idle=False;self.thread=None;self.fd=-1;self.epoch=None;self.token=new_id();self.error=None
         self.fault=lambda _:None
 
     def acquire(self):
@@ -55,12 +55,23 @@ class Schedules:
         self.thread=Thread(target=self._loop,name='personal-scheduler10',daemon=True);self.thread.start()
 
     def _loop(self):
-        while not self.stop.wait(.5):
-            try:self.tick();self.error=None
-            except Exception as exc:self.error=str(getattr(exc,'code',type(exc).__name__))
+        timeout=.5
+        while not self.stop.is_set():
+            self.wakeup.wait(timeout);self.wakeup.clear()
+            if self.stop.is_set():break
+            try:
+                self.tick();self.error=None
+                timeout=None if self.idle else .5
+            except Exception as exc:
+                self.error=str(getattr(exc,'code',type(exc).__name__));timeout=.5
+
+    def wake(self):
+        # Mutations signal after persistence. Empty calendars need no timer;
+        # accepted/future work retains the existing half-second checks.
+        self.wakeup.set()
 
     def close(self):
-        self.stop.set()
+        self.stop.set();self.wake()
         if self.thread:
             self.thread.join(remaining_shutdown(8))
             if self.thread.is_alive():raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
@@ -75,7 +86,12 @@ class Schedules:
             except (ValueError,TypeError,ZoneInfoNotFoundError):raise PersonalError(ErrorCode.INVALID_SCHEMA) from None
             with self.store.transaction() as c:c.execute('INSERT INTO settings10 VALUES(1,?) ON CONFLICT(id) DO UPDATE SET timezone=excluded.timezone',(body['timezone'],))
         with self.store.transaction() as c:r=c.execute('SELECT timezone FROM settings10 WHERE id=1').fetchone()
-        return {'timezone':r[0] if r else None,'required':not bool(r)}
+        available=self.service.engine is not None
+        return {'timezone':r[0] if r else None,'required':not bool(r),
+                'execution':{'available':available,'mode':'advanced_vm',
+                             'reason':None if available else 'advanced_vm_schedule_setup_required',
+                             'message':'This page schedules Advanced VM requests. Approved local Functions and Agents run from Home. '+('Each scheduled start rechecks resources and permissions.' if available else 'Review and select the Advanced VM execution profile before saving a schedule.'),
+                             'setup_url':'#settings/advanced'}}
 
     @staticmethod
     def _prior(c,key,kind,body):
@@ -132,6 +148,7 @@ class Schedules:
                 c.execute('INSERT INTO task08_previews VALUES(?,?,?)',(d['id'],1,encode(p)))
                 c.execute('INSERT INTO schedule10_templates VALUES(?,?,?,?)',(sid,rev,d['id'],1))
                 self._receipt(c,b['operation_id'],'save',b,{'id':sid,'revision':rev,'commit':'saved'})
+                self.wake()
                 self.fault('schedule_before_commit')
             try:self.store.save_schedule(schedule,expected_revision=b['expected_revision'],authorization=auth,_before_commit=commit)
             except PersonalError:
@@ -185,7 +202,7 @@ class Schedules:
                     c.execute("UPDATE schedule10_outbox SET state='suppressed',reason=? WHERE schedule_id=? AND kind='automatic' AND state='pending'",(reason,sid))
             result={'id':sid,'revision':current['revision'],'action':b['action'],'commit':'saved'}
             self._receipt(c,b['operation_id'],'change',body,result)
-        self.fault('change_ack');return result
+        self.wake();self.fault('change_ack');return result
 
     def view(self,sid):
         with self.store.transaction() as c:
@@ -243,6 +260,7 @@ class Schedules:
                 calendar_pin18.require(c,s)
                 c.execute("INSERT INTO schedule10_outbox VALUES(?,?,NULL,?,'manual',?,'pending','prepared',?,NULL)",(b['operation_id'],sid,s['revision'],int(b['queue_consent']),digest(body)))
         # Owner is the sole delivery authority; HTTP may remain pending until tick.
+        self.wake()
         if self.fd>=0:self.deliver(b['operation_id'])
         with self.store.transaction() as c:return dict(c.execute('SELECT * FROM schedule10_outbox WHERE id=?',(b['operation_id'],)).fetchone())
 
@@ -310,11 +328,24 @@ class Schedules:
                 return {'state':'skipped','reason':reason}
 
     def tick(self):
+        self.idle=False
         from .restore15 import pending,old_schedule
         if pending(self.store.home):return {'state':'restore_rebind_required','bounded_slots':0}
         with self.lock:
             with self.store.transaction() as c:
                 self.fence(c)
+                legacy_work=bool(c.execute("SELECT EXISTS(SELECT 1 FROM schedules WHERE deleted=0) OR EXISTS(SELECT 1 FROM schedule10_outbox WHERE state='pending') OR EXISTS(SELECT 1 FROM pending_intents p JOIN schedule10_outbox x ON x.id=p.key)").fetchone()[0])
+            studio=getattr(self.service,'studio',None);native=getattr(self.service,'native_schedules',None)
+            studio_due=bool(studio and studio.active)
+            native_due=bool(native and native.scheduler.clock().timestamp()>=native.next_check)
+            if studio_due:studio.tick()
+            if native_due:native.tick()
+            # Keep the owner fence and due native work, while an empty Advanced
+            # VM calendar needs no writer cleanup or repeated cursor scans.
+            if not legacy_work:
+                self.idle=not (studio and studio.active) and (not native or native.next_check==float('inf'))
+                return {'owner_epoch':self.epoch,'bounded_slots':0}
+            with self.store.transaction() as c:
                 c.execute("DELETE FROM pending_intents WHERE EXISTS(SELECT 1 FROM operations o WHERE o.caller=pending_intents.caller AND o.operation=pending_intents.operation AND o.key=pending_intents.key AND o.status!='pending' AND EXISTS(SELECT 1 FROM schedule10_outbox x WHERE x.id=o.key))")
                 keys=[r[0] for r in c.execute("SELECT id FROM schedule10_outbox WHERE state='pending' ORDER BY rowid LIMIT 32")]
             for key in keys:self.deliver(key)
@@ -503,7 +534,7 @@ class Schedules:
     def input(self,scope,b=None):
         text_bytes(scope,200,nonempty=True)
         if b is not None:
-            closed(b,{'expected_revision','text'});integer(b['expected_revision']);text_bytes(b['text'],32768)
+            closed(b,{'expected_revision','text'});integer(b['expected_revision']);text_bytes(b['text'],__import__('spl.personal.workload_limits',fromlist=['current']).current(self.service)['request_bytes']//2)
         with self.store.transaction() as c:
             row=c.execute('SELECT revision,body FROM input10 WHERE scope=?',(scope,)).fetchone();rev=row[0] if row else 0
             if b is not None:

@@ -1,0 +1,214 @@
+{
+  "budgets": {
+    "depth": 0,
+    "fanout": 0,
+    "seconds": 60,
+    "steps": 3,
+    "tokens": 1024,
+    "tool_calls": 3
+  },
+  "bundle": {
+    "bytes": 0,
+    "members": [],
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "dependencies": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payload",
+          "stage"
+        ],
+        "type": "object"
+      },
+      "kind": "function",
+      "manifest_hash": "6900b8dba8b6d761c64abf0c192ffdea3083ecf9de54c4d8780aee244d292ad6",
+      "output_schema": {
+        "type": "object"
+      },
+      "registry_origin": "http://127.0.0.1:57590",
+      "release_id": "6900b8dba8b6d761c64abf0c192ffdea3083ecf9de54c4d8780aee244d292ad6",
+      "source_digest": "d5f4bb48e1303d0204703bf82eadf2d86ffa37d7545d3aae400f50ad049cc737",
+      "ref": "function_1"
+    }
+  ],
+  "identity": {
+    "library": "analytics",
+    "name": "final-qa-ledger-guided",
+    "owner": "@qa-account-a",
+    "release_id": "a6c1b7b1-4cef-4cf2-b6b3-0cb9e5ac01bb",
+    "version": 1,
+    "version_id": "12fce986-e114-44ff-89cd-42a379564339"
+  },
+  "licenses": {
+    "code": "Apache-2.0",
+    "models": [],
+    "recipe": "Apache-2.0"
+  },
+  "minimum_consumer_version": "0.6.3",
+  "models": [],
+  "permissions": [
+    {
+      "description": "Run the separately reviewed exact public Function Final QA ledger guided Function.",
+      "id": "function_1",
+      "kind": "tool",
+      "required": true
+    }
+  ],
+  "provenance": {
+    "publisher": "@qa-account-a",
+    "source_release": null,
+    "source_revision": "7d4df5b39d3611776651d340d2870c9b3c3b9a31d102dd775f4514d2910f2f54",
+    "traffic_class": "user"
+  },
+  "quality_evidence": [],
+  "recipe": {
+    "agents": [],
+    "concurrency": 1,
+    "edges": [
+      {
+        "from": "validate",
+        "to": "calculate"
+      },
+      {
+        "from": "calculate",
+        "to": "report"
+      }
+    ],
+    "entrypoint": "report",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "kind": "workflow",
+    "on_error": "stop",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "type": "object"
+    },
+    "outputs": {
+      "result": {
+        "step": {
+          "id": "report",
+          "output": "result"
+        }
+      }
+    },
+    "steps": [
+      {
+        "bindings": {
+          "payload": {
+            "field": "payload"
+          },
+          "stage": {
+            "value": "validate"
+          }
+        },
+        "id": "validate",
+        "kind": "function",
+        "ref": "function_1"
+      },
+      {
+        "bindings": {
+          "payload": {
+            "step": {
+              "id": "validate",
+              "output": "result"
+            }
+          },
+          "stage": {
+            "value": "calculate"
+          }
+        },
+        "id": "calculate",
+        "kind": "function",
+        "ref": "function_1"
+      },
+      {
+        "bindings": {
+          "payload": {
+            "step": {
+              "id": "calculate",
+              "output": "result"
+            }
+          },
+          "stage": {
+            "value": "report"
+          }
+        },
+        "id": "report",
+        "kind": "function",
+        "ref": "function_1"
+      }
+    ]
+  },
+  "required_capabilities": [
+    "spl.personal.recipe_import.v1"
+  ],
+  "requirements": [
+    {
+      "capabilities": [],
+      "memory_model": {
+        "complete": true,
+        "kv_bytes_per_token": 0,
+        "reserve_bytes": 0,
+        "source": "No models. Native Function resources are admitted separately before dispatch.",
+        "uncertainty_bytes": 0,
+        "weights_bytes": 0,
+        "workspace_bytes": 0
+      },
+      "ref": "saved",
+      "supported_targets": []
+    }
+  ],
+  "runtimes": [],
+  "schema": "spl.public_workflow_recipe_manifest.v1",
+  "settings": [
+    {
+      "context_tokens": 1,
+      "kv_type": "f16",
+      "max_output_tokens": 1,
+      "offload": "cpu",
+      "ref": "stdlib",
+      "sampling": {},
+      "slots": 1,
+      "thinking": "off"
+    }
+  ],
+  "summary": "Validate synthetic invoice objects, calculate exact decimal totals, and return a reproducible report.",
+  "title": "Final QA ledger guided",
+  "variants": [
+    {
+      "id": "saved",
+      "model_refs": [],
+      "requirements_ref": "saved",
+      "settings_ref": "stdlib",
+      "title": "Exact saved configuration"
+    }
+  ]
+}

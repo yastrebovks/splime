@@ -13,22 +13,31 @@ import time
 import psutil
 
 from .environment import write_json
+from .process_guard import process_metadata
 from spl.model_client import private_json
 
 LOG_LIMIT = 65536
+NATIVE_OUTPUT_LIMIT = 8 << 20
 
 
 class OwnedProcess:
     """Controller-side handle for a native service with the same owner watchdog."""
-    def __init__(self, directory, command, *, timeout=300, environment=None):
+    def __init__(self, directory, command, *, timeout=300, environment=None, stop_grace=10,memory_bytes=None,stdout_path=None):
         self.directory = Path(directory)
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         job = {'server_command': command, 'commands': [], 'environment_ready': None,
                'dependencies': [], 'timeout_seconds': timeout,'runtime_diagnostics':True,
-               'worker_result': str(self.directory / 'unused-result.json')}
+               'worker_result': str(self.directory / 'unused-result.json'), 'stop_grace_seconds': stop_grace}
         if environment is not None:job['server_environment']=environment
+        if memory_bytes is not None:job['memory_limit_bytes']=memory_bytes
+        if stdout_path is not None:
+            target=Path(stdout_path)
+            if not target.is_absolute() or target.parent.resolve()!=self.directory.parent.resolve() or target.is_symlink():
+                raise ValueError('Native output must be a private file in the task directory.')
+            job['native_stdout']=str(target)
         path = self.directory / 'job.json'
         write_json(path, job)
+        self.owner_fd_lock=threading.Lock()
         read_fd, self.owner_fd = os.pipe()
         with (self.directory / 'supervisor.log').open('wb') as log:
             try:
@@ -38,24 +47,34 @@ class OwnedProcess:
                     start_new_session=True)
             finally:
                 os.close(read_fd)
-        try:self.identity={'pid':self.process.pid,'started_at':psutil.Process(self.process.pid).create_time()}
-        except psutil.NoSuchProcess:self.identity={'pid':self.process.pid,'started_at':None,'ended_at_launch':self.process.poll() is not None}
+        try:self.identity=process_metadata(psutil.Process(self.process.pid))
+        except psutil.NoSuchProcess:self.identity={'pid':self.process.pid,'started_at':None,'kernel_started_at':None,'ended_at_launch':self.process.poll() is not None}
+        except psutil.AccessDenied:self.identity={'pid':self.process.pid,'started_at':None,'kernel_started_at':None}
 
     def status(self):
         path = self.directory / 'status.json'
         return json.loads(path.read_text()) if path.is_file() else {'state': 'starting', 'exit_confirmed': False, 'memory_bytes': 0}
 
-    def close(self):
+    def ended(self):
+        from ..runtime_recovery import confirm_end
+        self.process.poll()
+        return confirm_end(self.directory,self.identity,clean_orphan=True)
+
+    def close(self,*,force=False):
         (self.directory / 'cancel').touch()
+        if force:(self.directory/'force-stop').touch()
+        job=json.loads((self.directory/'job.json').read_text())
         try:
-            self.process.wait(timeout=4)
+            self.process.wait(timeout=4 if force else job.get('stop_grace_seconds',.4)+4)
         except subprocess.TimeoutExpired:
-            return False
+            return self.ended()
         finally:
-            if self.owner_fd is not None:
-                os.close(self.owner_fd)
-                self.owner_fd = None
-        return self.status().get('exit_confirmed', False)
+            # Claim the descriptor once. Never hold this lock while waiting:
+            # an explicit Force stop must interrupt an existing graceful close.
+            with self.owner_fd_lock:
+                fd,self.owner_fd=self.owner_fd,None
+            if fd is not None:os.close(fd)
+        return self.ended()
 
 
 def group_members(group):
@@ -69,7 +88,7 @@ def group_members(group):
     return result
 
 
-def end_tree(child):
+def end_tree(child,*,grace=.4,force_path=None):
     """Our child has a private session; its group cannot belong to another job."""
     members = group_members(child.pid)
     descendants = []
@@ -96,8 +115,9 @@ def end_tree(child):
             process.terminate()
         except (psutil.NoSuchProcess,psutil.AccessDenied):
             pass
-    deadline = time.monotonic() + .4
+    deadline = time.monotonic() + grace
     while time.monotonic() < deadline:
+        if force_path and force_path.exists():break
         child.poll()
         if not group_members(child.pid):
             break
@@ -138,6 +158,7 @@ def main():
     owner_fd = int(sys.argv[2])
     job = json.loads(path.read_text())
     directory = path.parent
+    write_json(directory/'identity.json',process_metadata(psutil.Process(os.getpid())))
     stop = directory / 'cancel'
     if 'docker' in job:
         from spl.core.node_runtime import DockerNodeRuntime
@@ -157,16 +178,19 @@ def main():
         with log_lock:
             write_json(directory / 'status.json', status)
 
-    def capture(stream, name):
+    def capture_stream(stream, name):
         tail=b'';last_fact=None;facts_saved=0;buffers={};memory_saved=None
-        with (directory / (name + '.log')).open('ab', buffering=0) as output:
+        native=name=='stdout' and job.get('native_stdout')
+        output=(os.fdopen(os.open(native,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600),'wb',buffering=0)
+                if native else (directory / (name + '.log')).open('ab', buffering=0))
+        with output:
             while data := os.read(stream.fileno(), 4096):
                 with log_lock:
-                    remaining = max(0, LOG_LIMIT - byte_counts[name])
+                    remaining = max(0, (NATIVE_OUTPUT_LIMIT if native else LOG_LIMIT) - byte_counts[name])
                     output.write(data[:remaining])
                     byte_counts[name] += min(len(data), remaining)
                     if len(data) > remaining:
-                        status['logs_truncated'] = True
+                        status['native_output_too_large' if native else 'logs_truncated'] = True
                     if name=='stderr' and job.get('runtime_diagnostics') is True and 'server_command' in job and facts_saved<16:
                         tail=(tail+data)[-8192:]
                         for allocation in re.finditer(rb'((?:Metal|MTL[0-9]+)[A-Za-z0-9_]*)\s+([A-Za-z_]+) buffer size\s*=\s*([0-9]+(?:\.[0-9]+)?) MiB',tail):
@@ -182,7 +206,17 @@ def main():
                                 write_json(directory/'status.json',status)
                                 write_json(directory/'runtime-gpu.json',fact)
                                 last_fact=fact;facts_saved+=1
-        stream.close()
+    def capture(stream,name):
+        try:capture_stream(stream,name)
+        except OSError:
+            with log_lock:status['capture_failed']=True
+        finally:stream.close()
+
+    def output_failed():
+        if status.get('capture_failed') or status.get('native_output_too_large'):
+            status['error']={'type':'runtime_invalid_output','message':'The engine output could not be saved within its supported size.','frames':[],'traceback':''}
+            return True
+        return False
 
     outcome = None
     started = time.monotonic()
@@ -206,14 +240,18 @@ def main():
         status['events'].append({'phase': command['phase'], 'message':
             'Installing ' + ', '.join(job['dependencies']) if command['phase'] == 'installing_dependencies' else command['phase'].replace('_', ' ')})
         snapshot()
-        child = subprocess.Popen(command['command'], cwd=directory, stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,env=job.get('server_environment'))
+        guarded=[sys.executable,'-I','-B',str(Path(__file__).with_name('process_guard.py')),str(os.getpid()),str(directory),*command['command']]
+        child = subprocess.Popen(guarded, cwd=directory, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if job.get('native_stdout') else subprocess.PIPE, start_new_session=True,env=job.get('server_environment'))
         status['worker_pid'] = child.pid
         try:
-            status['worker_started_at'] = psutil.Process(child.pid).create_time()
-        except psutil.NoSuchProcess:
+            worker = process_metadata(psutil.Process(child.pid))
+            status['worker_started_at'] = worker['started_at']
+            status['worker_kernel_started_at'] = worker['kernel_started_at']
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
             status['worker_started_at'] = None
-        readers = [threading.Thread(target=capture, args=(getattr(child, name), name)) for name in ['stdout', 'stderr']]
+            status['worker_kernel_started_at'] = None
+        readers = [threading.Thread(target=capture, args=(getattr(child, name), name)) for name in ['stdout', 'stderr'] if getattr(child,name) is not None]
         for thread in readers:
             thread.start()
         try:
@@ -225,6 +263,9 @@ def main():
                     break
                 if stop.exists():
                     outcome = 'cancelled'
+                    break
+                if output_failed():
+                    outcome='failed'
                     break
                 now=time.monotonic();delta=now-previous;previous=now
                 waiting=None
@@ -256,7 +297,8 @@ def main():
                 status['memory_bytes'] = max(status['memory_bytes'], peak)
                 snapshot()
         finally:
-            ended = end_tree(child)
+            ended = (end_tree(child,grace=job['stop_grace_seconds'],force_path=directory/'force-stop')
+                     if 'stop_grace_seconds' in job else end_tree(child))
             for thread in readers:
                 thread.join(timeout=1)
             ended = ended and not any(t.is_alive() for t in readers)
@@ -265,10 +307,14 @@ def main():
             outcome = 'unknown'
         elif stop.exists():
             outcome = 'cancelled'
+        elif output_failed():
+            outcome='failed'
         if outcome:
             break
         if child.returncode:
             outcome = 'failed'
+            if child.returncode == -signal.SIGKILL and not stop.exists():
+                status['error']={'type':'runtime_killed','message':'The runtime was killed by the system (SIGKILL). The cause is not confirmed.','frames':[],'traceback':''}
             if command['phase'] != 'running':
                 status['error'] = {'type': 'DependencyInstallError', 'message':
                     'Could not install ' + ', '.join(job['dependencies']) + '. Check the network connection and package availability.',

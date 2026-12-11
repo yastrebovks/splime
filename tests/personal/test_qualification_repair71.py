@@ -1,7 +1,7 @@
 """R70 regressions: real disposable SQLite + independently shaped wire, no payload."""
 import json,copy,time,struct,hashlib
 import pytest
-from .test_qualification_attempts12 import setup,create,command,head,prepare,ControlledDocker
+from .test_qualification_attempts12 import setup,create,command,head,prepare,ControlledDocker,qualification_clock
 from spl.personal import new_id,digest,PersonalError
 from spl.personal.sandbox_adapter12 import DockerSandboxAdapter,BackendError
 
@@ -108,7 +108,7 @@ class Crash71(BaseException):pass
 
 @pytest.mark.parametrize('point',['record_intent','admission_ack','attempt12_after_registration','attempt12_after_admission_action_settled','attempt12_after_admission_intent_settled','attempt12_after_admission_settlement','attempt12_after_task_bound'])
 @pytest.mark.parametrize('crash',[False,True])
-def test_R01_exact_recovery_at_each_commit(setup,point,crash,monkeypatch):
+def test_R01_exact_recovery_at_each_commit(setup,point,crash,monkeypatch,qualification_clock):
     s,t,*_=setup;e,_=create(setup);hit=[];original=s.store.fault
     def fail(name):
         if name==point and not hit:

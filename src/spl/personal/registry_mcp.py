@@ -17,6 +17,7 @@ from .errors import PersonalError
 from .local_auth import LocalFailure
 from .registry_mcp_protocol import Protocol
 from .validation import canonical, loads
+from .local_python.mcp import ClientError
 
 
 class PersonalRemote:
@@ -110,6 +111,9 @@ def main():
                 serve_stdio(backend, sys.stdin.buffer, sys.stdout)
             finally:
                 backend.close()
+    except ClientError:
+        print('splime-functions: Start Personal for the selected home, then reconnect the MCP client.',file=sys.stderr)
+        raise SystemExit(1) from None
     except (LocalFailure, PersonalError, OSError, ValueError) as exc:
         print('splime-functions: ' + str(getattr(exc, 'code', 'mcp_unavailable')), file=sys.stderr)
         raise SystemExit(1) from None

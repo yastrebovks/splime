@@ -30,7 +30,7 @@ def rpc(home,command):
     # Darwin's sun_path is 104 bytes. Only a bounded helper changes cwd.
     code=("import json,sys;from pathlib import Path;from spl.personal.desktop_control import rpc_at;"
           "print(json.dumps(rpc_at(Path(sys.argv[1]),sys.argv[2],'control.sock')))")
-    result=subprocess.run([sys.executable,'-I','-c',code,str(home),command],cwd=home,capture_output=True,text=True,timeout=8)
+    result=subprocess.run([sys.executable,'-I','-c',code,str(home),command],cwd=home,capture_output=True,text=True,timeout=45 if command=='repair-runtime' else 8)
     if result.returncode:raise RuntimeError('control_unavailable')
     return _decode(result.stdout)
 
@@ -49,7 +49,7 @@ def rpc_at(home,command,address):
     info=(home/'control.sock').lstat()
     if not stat.S_ISSOCK(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise RuntimeError('unsafe_control_socket')
     with socket.socket(socket.AF_UNIX) as conn:
-        conn.settimeout(5);conn.connect(address)
+        conn.settimeout(40 if command=='repair-runtime' else 5);conn.connect(address)
         conn.sendall(json.dumps({'command':command,'installation_id':identity['installation_id']},separators=(',',':')).encode()+b'\n')
         raw=b''
         while b'\n' not in raw:

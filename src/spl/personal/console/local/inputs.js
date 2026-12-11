@@ -1,3 +1,4 @@
+import {filePicker} from './file-picker.js';
 import { escapeText as e } from './client.js';
 
 export function inputType(spec = {}) {
@@ -11,7 +12,18 @@ function numericType(spec) {
   return types.every(t=>['integer','number','null'].includes(t))&&types.some(t=>t!=='null')
     ? types.includes('number')?'number':'integer' : null;
 }
-function textType(spec) {
+export function functionInputSchema(saved){
+  const schema=structuredClone(saved?.input_schema||{});
+  if(saved?.generated_by?.name!=='splime-official')return schema;
+  const fields={transcribe:{audio:'audio/*,video/*'},'find-speakers':{audio:'audio/*,video/*'},'meeting-notes':{audio:'audio/*,video/*'},'read-text':{document:'application/pdf,image/*'},'document-markdown':{document:'application/pdf,image/*'},'describe-image':{images:'image/png,image/jpeg,image/webp'},'image-alt-text':{images:'image/png,image/jpeg,image/webp'},'edit-image':{image:'image/png,image/jpeg,image/webp'},'upscale-image':{image:'image/png,image/jpeg,image/webp'},'remove-background':{images:'image/png,image/jpeg,image/webp'}}[saved.generated_by.recipe_id]||{};
+  for(const [name,accept] of Object.entries(fields))if(schema.properties?.[name])schema.properties[name]={...schema.properties[name],format:'media-ref','x-media-accept':accept};
+  if(saved.generated_by.recipe_id==='meeting-notes'){if(schema.properties?.transcript)schema.properties.transcript['x-advanced']=true;if(schema.properties?.language)schema.properties.language.title='Audio language';if(schema.properties?.notes_language){schema.properties.notes_language.title='Notes language';schema.properties.notes_language['x-enum-labels']={auto:'Auto · recording / transcript language',ru:'Russian',en:'English'};schema.properties.notes_language.description='Auto follows the recording or saved transcript language. RU / EN override only the notes.';}}
+  if(['create-image','edit-image'].includes(saved.generated_by.recipe_id)&&schema.properties?.prompt)schema.properties.prompt['x-multiline']=true;
+  if(saved.generated_by.recipe_id==='rerank'&&schema.properties?.documents)schema.properties.documents['x-document-list']=true;
+  if(saved.generated_by.recipe_id==='read-aloud'&&schema.properties?.text)schema.properties.text['x-multiline']=true;
+  return schema;
+}
+export function textType(spec) {
   const types=inputType(spec).split(' | ');
   return types.includes('string')&&types.every(t=>t==='string'||t==='null');
 }
@@ -20,24 +32,30 @@ export function decimalText(raw) {
   const text=raw.trim(),value=Number(text.replace(',','.'));
   return decimalPattern.test(text)&&Number.isFinite(value)?String(value):raw;
 }
-export function inputFields(schema = {}, values = {}, errors = {}, prefix = 'home-input', rawValues = {}, order = []) {
+export function inputFields(schema = {}, values = {}, errors = {}, prefix = 'home-input', rawValues = {}, order = [], media = {}) {
   const required = new Set(schema.required || []);
   const names=[...new Set([...order,...Object.keys(schema.properties||{})])].filter(n=>Object.hasOwn(schema.properties||{},n));
   names.sort((a,b)=>Number(required.has(b))-Number(required.has(a)));
   return names.map((name, index) => {
     const spec=schema.properties[name];
     const id = `${prefix}-${index}`, type = inputType(spec), value = values[name];
-    const raw = Object.hasOwn(rawValues,name) ? rawValues[name] : value === undefined ? '' : textType(spec)&&typeof value==='string' ? value : JSON.stringify(value);
+    const complex=type.split(' | ').some(t=>['array','object','JSON'].includes(t));
+    const raw = Object.hasOwn(rawValues,name) ? rawValues[name] : value === undefined ? '' : textType(spec)&&typeof value==='string' ? value : JSON.stringify(value,null,complex?2:undefined);
     const help = `${type}${Object.hasOwn(spec, 'default') ? ` · default: ${JSON.stringify(spec.default)}` : required.has(name) ? ' · required' : ' · optional'}`;
     const attrs = `id="${id}" data-argument="${e(name)}" aria-describedby="${id}-help${errors[name] ? ` ${id}-error` : ''}" ${errors[name] ? 'aria-invalid="true"' : ''}`;
-    const control = spec.enum ? `<select ${attrs}><option value="">Choose a value</option>${spec.enum.map(v => `<option value="${e(JSON.stringify(v))}" ${JSON.stringify(v) === JSON.stringify(value) ? 'selected' : ''}>${e(String(v))}</option>`).join('')}</select>`
+    const control = spec['x-document-list'] ? `<textarea ${attrs} rows="8" maxlength="65536" placeholder="Separate documents with a blank line">${e(Object.hasOwn(rawValues,name)?raw:Array.isArray(value)?value.join('\n\n'):'')}</textarea><p>Separate documents with a blank line. Up to 64 documents and 65,536 total characters.</p>` : spec.enum ? `<select ${attrs}><option value="">Choose a value</option>${spec.enum.map(v => `<option value="${e(JSON.stringify(v))}" ${JSON.stringify(v) === JSON.stringify(value) ? 'selected' : ''}>${e(spec['x-enum-labels']?.[v]||String(v))}</option>`).join('')}</select>`
       : type === 'boolean' ? `<select ${attrs}><option value="">${required.has(name) ? 'Choose a value' : 'Use default'}</option><option value="true" ${value === true ? 'selected' : ''}>True</option><option value="false" ${value === false ? 'selected' : ''}>False</option></select>`
-      : `<input ${attrs} type="text" ${numericType(spec) ? 'inputmode="decimal" data-numeric-argument' : ''} ${required.has(name) ? 'required' : ''} value="${e(raw)}" placeholder="${['array', 'object', 'JSON'].includes(type) ? 'JSON value' : 'Enter a value'}">`;
-    return `<div class="personal-input-field"><label for="${id}">${e(name)}</label>${control}<span id="${id}-help" class="field-help">${e(help)}</span>${errors[name] ? `<span id="${id}-error" class="field-error">${e(errors[name])}</span>` : ''}</div>`;
+      : textType(spec)||complex||spec['x-multiline'] ? `<textarea ${attrs} rows="${complex||spec['x-multiline']||String(raw).includes('\n')?6:2}" ${spec.maxLength?`maxlength="${spec.maxLength}"`:''} ${required.has(name)?'required':''}>
+${e(raw)}</textarea>`
+      : `<input ${attrs} type="text" ${numericType(spec) ? 'inputmode="decimal" data-numeric-argument' : ''} ${required.has(name)&&spec.format!=='media-ref' ? 'required' : ''} value="${e(raw)}" placeholder="${['array', 'object', 'JSON'].includes(type) ? 'JSON value' : 'Enter a value'}">`;
+    if(spec.format==='media-ref')return `<div class="personal-input-field"><label for="${id}-file">${e(name==='audio'?'Audio or video':name)}</label>${filePicker(`id="${id}-file"  data-function-media="${e(name)}" accept="${e(spec['x-media-accept']||'')}" ${type==='array'?'multiple':''}`)}<p>Choose a file · up to 2 GiB · stays on this computer</p>${value&&(Array.isArray(value)?value.length:value.length)?`<p>${e((media[name]||[]).map(m=>m.filename).join(', ')||'File ready for this Function.')} <button type="button" class="button secondary" data-function-media-remove="${e(name)}">Remove file</button></p>`:''}${errors[name]?`<p role="alert">${e(errors[name])}</p>`:''}<details><summary>Advanced · media reference</summary>${control}</details></div>`;
+    const field=`<div class="personal-input-field"><label for="${id}">${e(spec.title||name)}</label>${control}<span id="${id}-help" class="field-help">${e(help)}</span>${spec.description?`<p class="field-help">${e(spec.description)}</p>`:''}${errors[name] ? `<span id="${id}-error" class="field-error">${e(errors[name])}</span>` : ''}</div>`;
+    return spec['x-advanced']?`<details><summary>Advanced · use a saved transcript</summary>${field}</details>`:field;
   }).join('');
 }
 export function parseArgument(raw, spec = {}) {
   const type = inputType(spec);
+  if(spec['x-document-list'])return validateArgument(raw.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean),spec);
   if (raw === '' && type !== 'string') return undefined;
   const numeric=numericType(spec);
   let value;

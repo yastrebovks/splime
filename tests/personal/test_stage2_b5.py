@@ -213,3 +213,16 @@ def test_mcp_exported_parent_can_answer_child_but_other_connection_cannot(python
     events=[e for e in after['trace'] if e['type']=='question_answered']
     assert len(events)==1 and events[0]['caller']['kind']=='mcp' and events[0]['caller']['connection_id']==scope
     with pytest.raises(PythonFailure):backend.call('answer',{**args,'text':'different'})
+
+
+def test_mcp_export_description_resolves_delegate_function_in_existing_transaction(python_service):
+    s=python_service.service
+    f=python_service.save(source())
+    f=python_service.approve(f['id'],{'operation_id':str(uuid4()),'source_digest':f['source_digest']})
+    child=approve(s,publish(s,name='Function child',tools=[{'name':'constant','engine':'native','function_ref':f['function_ref'],'approval':'ask'}]))
+    parent=approve(s,publish(s,name='Delegating parent',delegates=[{'name':'helper','agent_ref':child['agent_ref']}]))
+    connection=s.registry_mcp.create({'operation_id':str(uuid4()),'name':'Nested export','exports':[parent['agent_ref']],'expires_seconds':300})
+    selected=NativeBackend(s,connection['id']).selected()
+    assert len(selected)==1 and selected[0]['function_ref']==parent['agent_ref']
+    assert 'delegate: owner Function (host permissions, not isolated)' in selected[0]['description']
+    assert s.agents.get(parent['id'])['state']=='approved' and s.agents.get(child['id'])['state']=='approved'

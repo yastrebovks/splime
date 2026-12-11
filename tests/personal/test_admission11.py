@@ -27,6 +27,62 @@ def demand(n=40<<20,role='tool'):
     return d
 
 
+def _parent_controller_binding(monkeypatch,tmp_path,owner,current):
+    import sqlite3
+    from types import SimpleNamespace
+    from spl.daemon import admission11,host_resources
+    monkeypatch.setattr(host_resources,'controller_identity',lambda:current)
+    controller=json.dumps(owner)
+    proof=dict(root=str(tmp_path),epoch=2,key='parent',scope='owner',task_id='task',controller=controller)
+    with sqlite3.connect(':memory:')as conn:
+        conn.row_factory=sqlite3.Row
+        conn.execute('CREATE TABLE allocations(key,state,epoch,scope,controller,consumer,process,prep,uncertainty)')
+        conn.execute('INSERT INTO allocations VALUES(?,?,?,?,?,?,?,?,?)',('parent','reserved',2,'owner',controller,json.dumps(dict(kind='task11',task_id='task')),None,None,None))
+        return admission11._parent(SimpleNamespace(root=tmp_path,epoch=2),conn,proof)is not None
+
+
+def _typed_parent_controller():
+    return dict(pid=71,start='exact birth',pgid=70,command='exact owned command',boot='a'*64,
+                os_session=dict(provider='darwin-kern.bootsessionuuid-v1',session_uuid='055f8330-5b26-4bb8-a9c5-81bebfc7191c',legacy_boot_sha256='a'*64))
+
+
+def test_task_parent_accepts_only_valid_same_session_clock_drift(monkeypatch,tmp_path):
+    owner=_typed_parent_controller();current=deepcopy(owner)
+    current['boot']='b'*64;current['os_session']['legacy_boot_sha256']=current['boot']
+    assert _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+
+
+@pytest.mark.parametrize('field,value', [('pid',72),('start','another birth'),('pgid',72),('command','another command')])
+def test_task_parent_clock_drift_never_relaxes_process_binding(monkeypatch,tmp_path,field,value):
+    owner=_typed_parent_controller();current=deepcopy(owner)
+    current['boot']='b'*64;current['os_session']['legacy_boot_sha256']=current['boot'];current[field]=value
+    assert not _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+
+
+@pytest.mark.parametrize('change', ['uuid','provider','missing','invalid_owner','invalid_current','inconsistent_owner','inconsistent_current'])
+def test_task_parent_rejects_unrelated_or_malformed_typed_sessions(monkeypatch,tmp_path,change):
+    owner=_typed_parent_controller();current=deepcopy(owner)
+    if change=='uuid':current['os_session']['session_uuid']='155f8330-5b26-4bb8-a9c5-81bebfc7191c'
+    elif change=='provider':current['os_session']['provider']='linux-proc-boot-id-v1'
+    elif change=='missing':current.pop('os_session')
+    elif change=='invalid_owner':owner['os_session']=None
+    elif change=='invalid_current':current['os_session']={}
+    elif change=='inconsistent_owner':owner['os_session']['legacy_boot_sha256']='b'*64
+    else:current['os_session']['legacy_boot_sha256']='b'*64
+    assert not _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+
+
+def test_task_parent_legacy_binding_keeps_exact_boot_semantics(monkeypatch,tmp_path):
+    owner=_typed_parent_controller();owner.pop('os_session');current=_typed_parent_controller()
+    assert _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+    current['boot']='b'*64;current['os_session']['legacy_boot_sha256']=current['boot']
+    assert not _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+    current.pop('os_session')
+    assert not _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+    current['boot']=owner['boot']
+    assert _parent_controller_binding(monkeypatch,tmp_path,owner,current)
+
+
 def policy(s,mem=100<<20,models=()):
     p=FileAdapter(s.store.home/'fixture11').initial_policy(s.host.authority_id,s.store.installation_id)
     p['root']=limits(mem+20*1024**2,100,400000,512<<20,10000)

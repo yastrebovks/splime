@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "files": {
+    "document.png": "ad0b95cd37e106ece5a8ba4b5b4d981a9a1aba2973eed49a16b2473b40483998",
+    "vosk-ru-0.wav": "0c0fc6e65a7ffa7eee0235dd4897d5dbdd20bb0bc544897997ad32ec6999924c",
+    "provenance.json": "1413bccaccf8d409d4004a9a0c0af1dc6cde06eb5615526d82def2753c6fcc23",
+    "two-speakers-en.json": "434007867b6d5a87688b64b553171c6bf5c2cfbe854bb76ddc564fb5692a1458",
+    "document.json": "b152429aea9b3bac148e7a8b85645b1e3190f9d06c397f4e82bc4d3573d8f69f",
+    "kokoro-en-0.wav": "2c594c4e97ca9ae228fdf634aaec9372b4a575c831a7fd8dd9647d356420bf1d",
+    "two-speakers-en.wav": "afd1d7ae63817ce75679322eab41a7b14873fd94cbbcf551e04b4d4ca5419bf6",
+    "foreground.png": "804dcad023d96e47ecd6769fbf618d65526d652b56c443e7113406183aabf5d4"
+  }
+}

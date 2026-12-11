@@ -2,6 +2,7 @@
 
 No fallback, background polling, or provider secrets in conversation data.
 """
+from .workload_limits import current as workload_limits
 from copy import deepcopy
 from threading import Event, RLock, Thread
 from urllib.parse import urlsplit
@@ -48,8 +49,7 @@ class Conversations:
 
     def _save(self,saved,connection=None):
         saved['updated_at']=time.time()
-        raw=encode(saved)
-        if len(raw.encode())>5_000_000:fail('chat_full','This conversation is full. Export it or start a new chat.')
+        raw=encode({k:v for k,v in saved.items() if k not in {'attachment_cards','dictation_cards','read_aloud_cards'}})
         if connection is not None:connection.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
         else:
             with self.store.transaction() as c:c.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
@@ -121,31 +121,7 @@ class Conversations:
             fail('provider_test_failed','Could not read the provider model list. Check the base URL and key, or use a manual model ID.',409)
         finally:conn.close()
 
-    def _profile(self,model):
-        if model in self.profile_cache:return self.profile_cache[model]
-        profile=deepcopy(self.service.local_ai.profile(model))
-        if profile.get('files'):
-            from .model_facts import gguf
-            from .model_catalog import ModelError
-            try:
-                with self.service.local_ai._artifact(profile['files'][0]).open('rb') as stream:metadata=gguf(stream,imported=True)
-                profile['context_tokens']=metadata['context_tokens']
-                template=metadata.get('chat_template') or metadata.get('facts',{}).get('tokenizer.chat_template','')
-                profile['thinking_supported']='enable_thinking' in template
-            except (OSError,ValueError,ModelError):pass  # No unsupported control is advertised without template evidence.
-        self.profile_cache[model]=profile
-        return profile
-
     def _default_key(self,saved):return 'chat-default:'+saved['backend']+':'+str(saved.get('provider_id') or '')+':'+saved['model']
-
-    def settings(self,entity,value=None):
-        from .chat_settings import defaults,checked_settings,runtime_plan
-        saved=self.get(entity);profile=self._profile(saved['model']) if saved['backend']=='local' else {}
-        current=saved.get('settings') or defaults(profile,saved['backend'])
-        checked=checked_settings(value or {},profile,saved['backend'],current)
-        plan=runtime_plan(self.service,saved['model'],checked) if saved['backend']=='local' else {'requires_reload':False,'blocked':False,'notice':'Applies from the next message; cannot change mid-generation.'}
-        return {'settings':checked,'defaults':defaults(profile,saved['backend']),'maximum_context':profile.get('context_tokens') or 4096 if saved['backend']=='local' else 262144,
-                'supported':list(defaults(profile,saved['backend'])),'plan':plan}
 
     def _profile(self,model):
         profile=deepcopy(self.service.local_ai.profile(model))
@@ -153,9 +129,9 @@ class Conversations:
             from .model_facts import gguf
             from .model_catalog import ModelError
             try:
-                with self.service.local_ai._artifact(profile['files'][0]).open('rb') as f:metadata=gguf(f,imported=True,features=True)
+                with self.service.local_ai._artifact(profile['files'][0]).open('rb') as f:metadata=gguf(f,imported=True,features=True,limits=workload_limits(self.service))
                 self.facts[model]={'context_tokens':metadata['context_tokens'],'thinking_supported':metadata['thinking_supported']}
-            except (OSError,ModelError):self.facts[model]={}
+            except (OSError,ModelError):return profile  # Retrying after a budget/setup change remains possible.
         return {**profile,**self.facts.get(model,{})}
 
     def settings(self,entity,value=None):
@@ -164,7 +140,8 @@ class Conversations:
         current=saved.get('settings') or defaults(profile,saved['backend'])
         settings=checked_settings(value or {},profile,saved['backend'],current)
         plan=runtime_plan(self.service,saved['model'],settings) if saved['backend']=='local' else {'requires_reload':False,'notice':'Applies from the next message; cannot change mid-generation.','memory_bytes':None}
-        return {'settings':settings,'defaults':defaults(profile,saved['backend']),'maximum_context':maximum_context(profile) if saved['backend']=='local' else 262144,'defaults_source':'Publisher non-thinking sampling guidance; bounded application context/output defaults.' if saved['backend']=='local' and saved['model'].startswith(('qwen3.5-','qwen3.6-')) else 'Profile settings when provided; otherwise application Balanced defaults.','plan':plan}
+        agent=self.service.agents.get(saved['agent_id']) if saved.get('agent_id') else None
+        return {'agent_limits':{'max_output_tokens':agent['definition'].get('max_output_tokens',8192),'tokens':agent['definition']['budgets']['tokens'],'version_id':agent['id']} if agent else None,'settings':settings,'defaults':defaults(profile,saved['backend']),'maximum_context':maximum_context(profile) if saved['backend']=='local' else 262144,'defaults_source':'Publisher non-thinking sampling guidance; bounded application context/output defaults.' if saved['backend']=='local' and saved['model'].startswith(('qwen3.5-','qwen3.6-')) else 'Profile settings when provided; otherwise application Balanced defaults.','plan':plan}
 
     def model_settings(self,model,value=None):
         from .chat_settings import defaults,checked_settings,runtime_plan
@@ -180,19 +157,26 @@ class Conversations:
         if agent and value.get('backend')=='local':value={**value,'model':agent['definition']['model_profile']}
         backend=value.get('backend');model=bounded(value.get('model'),256,'Model',empty=False)
         if backend=='local':
-            profile=self.service.local_ai.profile(model)
+            profile=self._profile(model)
             if profile['kind']!='chat':fail('model_kind_invalid','Choose a text-generation model.')
             if self.service.local_ai.model(model)['state']!='ready':fail('model_not_ready','Verify and set up this model in Models before starting a chat.',409)
         elif backend=='remote':self._provider(value.get('provider_id'))
         else:fail('invalid_chat','Choose Local or Remote; no automatic fallback is used.')
         window=value.get('context_window',self.service.host.policy()['limits'].get('model_context_tokens',4096) if backend=='local' else 8192)
-        if type(window) is not int or not 512<=window<=262144:fail('invalid_chat','Context window must be 512–262144 tokens.')
+        from .chat_settings import maximum_context
+        ceiling=maximum_context(profile) if backend=='local' else 9007199254740991
+        if type(window) is not int or not 512<=window<=ceiling:fail('invalid_chat',f'Context window must be 512–{ceiling} tokens for this profile. Runtime memory and context checks still apply.')
         saved={'id':new_id(),'title':'New chat','backend':backend,'provider_id':value.get('provider_id') if backend=='remote' else None,
-               'model':model,'system_prompt':bounded(value.get('system_prompt',''),8192,'System prompt'),'context_window':window,
+               'model':model,'system_prompt':bounded(value.get('system_prompt',''),workload_limits(self.service)['instructions_bytes'],'System prompt'),'context_window':window,
                'messages':[],'active':None,'created_at':time.time(),'context':{'used':0,'window':window,'estimated':backend=='remote','dropped_turns':0,'notice':''}}
         from .chat_settings import defaults,checked_settings
         profile=self._profile(model) if backend=='local' else {}
-        base=self.service.experience.read(self._default_key(saved),defaults(profile,backend)) if hasattr(self.service,'experience') else defaults(profile,backend)
+        settings_defaults=defaults(profile,backend)
+        if backend=='local':
+            settings_defaults.update(context_tokens=window,max_tokens=min(settings_defaults['max_tokens'],window//3))
+        stored_defaults=self.service.experience.read(self._default_key(saved),{}) if hasattr(self.service,'experience') else {}
+        if not isinstance(stored_defaults,dict):checked_settings(stored_defaults,profile,backend)
+        base={**settings_defaults,**stored_defaults}
         if 'context_window' in value:base={**base,'context_tokens':window,'max_tokens':min(base['max_tokens'],window//3)}
         if agent:saved.update(agent_id=agent['id'],agent_version=agent['version'],agent_name=agent['name'],agent_family=agent['agent_id'],turn_budget=deepcopy(agent['definition']['budgets']),allow_remote_tools=False)
         saved['settings']=checked_settings(base,profile,backend);saved['context_window']=saved['settings']['context_tokens'];saved['context']['window']=saved['context_window']
@@ -200,18 +184,27 @@ class Conversations:
 
     def list(self):
         with self.store.transaction() as c:rows=c.execute('SELECT id FROM chats ORDER BY json_extract(body,\'$.updated_at\') DESC').fetchall()
-        return [{k:v for k,v in self.get(r[0]).items() if k not in {'messages','system_prompt'}} for r in rows]
+        return [{k:v for k,v in self.get(r[0],include_cards=False).items() if k not in {'messages','system_prompt','dictation_deliveries','attachment_cards','dictation_cards','read_aloud_cards'}} for r in rows]
 
-    def get(self,entity):
+    def get(self,entity,*,include_cards=True):
         with self.lock:
             saved=self._read(entity)
             if saved.get('active') and saved.get('agent_id'):self._agent_status(saved)
+            elif saved.get('active') and saved.get('active_kind')=='task_model':
+                current=self.service.task_models.status(saved['active']);msg=saved['messages'][-1]
+                msg.update(content=(current.get('result') or {}).get('text',''),state=current['state'],end_confirmed=current['end_confirmed'],
+                           model=current['profile_id'],backend=current['placement'],error=current.get('error'),queue_reason=current.get('queue_reason'),limit_reason=current.get('limit_reason'))
+                if current['end_confirmed'] or current['state']=='unknown':saved['active']=None
+                self._save(saved)
             elif saved.get('active') and saved['backend']=='local':
                 g=self.service.local_ai.generation(saved['active'])
                 msg=saved['messages'][-1]
                 fields={'content':g['text'],'reasoning':g.get('reasoning',''),'state':('length_limit' if g['state']=='succeeded' and g.get('finish_reason')=='length' else g['state']),'end_confirmed':g.get('request_end_confirmed',False),
                         'tokens_per_second':g.get('tokens_per_second',0),'backend':g.get('backend') or 'Local','model':g['profile_id'],
-                        'error':g.get('error'),'queue_reason':g.get('queue_reason'),'input_tokens':g.get('input_tokens',0),'output_tokens':g.get('output_tokens',0),'offloaded_layers':g.get('offloaded_layers'),'finish_reason':g.get('finish_reason')}
+                        'error':g.get('error'),'queue_reason':g.get('queue_reason'),'input_tokens':g.get('input_tokens',0),'output_tokens':g.get('output_tokens',0),'offloaded_layers':g.get('offloaded_layers'),'finish_reason':g.get('finish_reason'),'usage_confirmed':g.get('usage_confirmed',False),'native_dispatch_started':g.get('native_dispatch_started',False),'limit_reason':g.get('limit_reason'),'response_accounting':g.get('response_accounting'),'observed_usage':g.get('observed_usage')}
+                if g['state']=='succeeded' and g.get('finish_reason')=='length':
+                    from .token_limits import reason
+                    fields['limit_reason']=reason('response_limit',context_tokens=saved['settings']['context_tokens'],next_input_tokens=g.get('input_tokens',0),requested_output_tokens=saved['settings']['max_tokens'],response_tokens=saved['settings']['max_tokens'],input_estimated=not g.get('usage_confirmed'))
                 changed=any(msg.get(k)!=v for k,v in fields.items())
                 msg.update(fields)
                 if g['state'] not in ACTIVE and g.get('request_end_confirmed'):saved['active']=None;changed=True
@@ -226,6 +219,19 @@ class Conversations:
                 saved['runtime_backend']=loaded.get('backend');saved['offloaded_layers']=loaded.get('offloaded_layers')
             if saved['backend']=='remote':
                 with self.store.transaction() as c:saved['provider_removed']=c.execute('SELECT 1 FROM chat_providers WHERE id=?',(saved['provider_id'],)).fetchone() is None
+            if include_cards:
+                for message in saved['messages']:
+                    if message.get('agent_run_id'):
+                        run=self.service.agents.status(message['agent_run_id'])
+                        message['owner_results']=run.get('owner_results',[])
+                        message['trace']=run['trace']
+                        message['model_configuration']=run.get('model_configuration')
+                        message['requested_model_configuration']=run.get('requested_model_configuration')
+                        message['continuation_available']=run.get('continuation_available',False)
+                        message.update(self._agent_timing(run))
+                saved['attachment_cards']=[self.service.task_models.status(i) for i in saved.get('attachment_tasks',[])]
+                from .chat_speech import cards
+                cards(self,saved)
             return saved
 
     def update(self,entity,value):
@@ -257,14 +263,33 @@ class Conversations:
                 saved['settings']=info['settings'];saved['context_window']=info['settings']['context_tokens'];saved['context']['window']=saved['context_window']
                 if value.get('save_default'):self.service.experience.write(self._default_key(saved),info['settings'])
             if 'title' in value:saved['title']=bounded(value['title'],200,'Title',empty=False)
-            if 'system_prompt' in value:saved['system_prompt']=bounded(value['system_prompt'],8192,'System prompt')
+            if 'system_prompt' in value:saved['system_prompt']=bounded(value['system_prompt'],workload_limits(self.service)['instructions_bytes'],'System prompt')
             return self._save(saved)
+
+    def attachment_task(self,entity,value):
+        self.service.local_python._mutation()
+        if not isinstance(value,dict) or set(value)!={'task','media_ref','operation_id'} or value['task'] not in {'asr.transcribe','ocr.document','vision.describe'}:
+            fail('invalid_chat','Choose Transcribe, Read text or Describe image for one attachment.')
+        with self.lock:
+            saved=self._read(entity)
+            cards=[self.service.task_models.status(i) for i in saved.get('attachment_tasks',[])]
+            prior=next((r for r in cards if r['operation_id']==value['operation_id']),None)
+            if prior:return self.get(entity)
+            if len(cards)>=16:fail('chat_full','Start a new chat for more attachment tasks.')
+            task=value['task'];ref=value['media_ref']
+            inputs={'audio':ref} if task=='asr.transcribe' else {'document':ref} if task=='ocr.document' else {'images':[ref],'prompt':'Describe this image.'}
+            current=self.service.task_models.run({'task':task,'input':inputs,'profile':'auto','operation_id':value['operation_id']},source='Chat')
+            saved.setdefault('attachment_tasks',[]).append(current['id']);self._save(saved)
+            return self.get(entity)
 
     def delete(self,entity,value):
         if value!={'confirm':True}:fail('confirmation_required','Confirm deletion of this conversation.')
         with self.lock:
-            if self.get(entity)['active']:fail('chat_busy','Stop this response and wait for confirmed END before deleting.',409)
-            with self.store.transaction() as c:c.execute('DELETE FROM chats WHERE id=?',(entity,))
+            current=self.get(entity)
+            if current['active'] or any(not r['end_confirmed'] for r in current.get('attachment_cards',[])+current.get('dictation_cards',[])+current.get('read_aloud_cards',[])):fail('chat_busy','Stop the response and attachment/speech tasks, then wait for confirmed END before deleting.',409)
+            with self.store.transaction() as c:
+                c.execute('DELETE FROM chats WHERE id=?',(entity,))
+                c.execute("DELETE FROM media_refs WHERE scope_kind='chat' AND scope_id=?",(entity,))
         return {'deleted':True}
 
     def export(self,entity):
@@ -274,17 +299,23 @@ class Conversations:
         for msg in saved['messages']:
             content+=('## Action\n\nContinued response\n\n' if msg.get('action')=='continue' else '## '+msg['role'].title()+'\n\n'+msg['content']+'\n\n')
             if msg['role']=='assistant':content+=f"*{msg.get('model',saved['model'])} · {msg.get('backend',saved['backend'])}*\n\n"
+            if msg.get('agent_run_id'):
+                content+='## Agent trace · '+msg['agent_run_id']+'\n\n```json\n'+__import__('json').dumps({'model_configuration':msg.get('model_configuration'),'requested_model_configuration':msg.get('requested_model_configuration'),'events':msg.get('trace',[])},ensure_ascii=False,indent=2)+'\n```\n\n'
         if saved['context']['notice']:content+='> '+saved['context']['notice']+'\n'
         return {'filename':'splime-chat-'+entity+'.md','content':content}
 
     def _messages(self,saved):
         messages=([{'role':'system','content':saved['system_prompt']}] if saved['system_prompt'] else [])
-        messages += [{'role':m['role'],'content':m['content']} for m in saved['messages'] if m['role']=='user' or m.get('state') in {'succeeded','length_limit','cancelled'}]
+        for m in saved['messages']:
+            if m['role']!='user' and m.get('state') not in {'succeeded','length_limit','cancelled'}:continue
+            if messages and messages[-1]['role']==m['role']:
+                messages[-1]['content']+='\n\n'+m['content']
+            else:messages.append({'role':m['role'],'content':m['content']})
         return messages
 
     def _trim(self,entity,messages,window,maximum,count,*,estimated=False):
         messages=deepcopy(messages);dropped=0
-        while len(messages)>128 or len(json.dumps(messages).encode())>120000 or count(messages)+maximum>window:
+        while len(json.dumps(messages).encode())>workload_limits(self.service)['request_bytes']//2 or count(messages)+maximum>window:
             start=1 if messages and messages[0]['role']=='system' else 0
             # Preserve the last user turn; never silently truncate it or system.
             if len(messages)-start<=1:fail('chat_context_full','The last message and system prompt do not fit the context. Shorten them or start a new chat.')
@@ -299,30 +330,63 @@ class Conversations:
             self._save(saved)
         return messages
 
-    def send(self,entity,value):
+    def send(self,entity,value,*,token_limit=None):
         self.service.local_python._mutation()
-        if not isinstance(value,dict) or set(value)-{'text','regenerate','edit_last','continue'}:fail('invalid_chat','Provide a message or regenerate the last response.')
+        if not isinstance(value,dict) or set(value)-{'text','regenerate','edit_last','continue','retry','attachments'}:fail('invalid_chat','Provide a message or retry the last response.')
         with self.lock:
             if self.closing:fail('chat_closing','Personal is stopping.',409)
             saved=self.get(entity)
             if saved['active']:fail('chat_busy','Wait for the response or stop it before sending another message.',409)
             if saved.get('provider_removed'):fail('provider_required','This provider was removed. Saved messages remain readable; configure a provider and start a new conversation.',409)
-            if len(saved['messages'])>=100 and not value.get('regenerate') and not value.get('edit_last'):fail('chat_full','Start a new conversation after 50 turns. The saved history remains available.')
+            if saved.get('agent_id') and any(value.get(k) for k in ('continue','regenerate','edit_last','retry')):fail('agent_resume_unavailable','This Agent run cannot be safely resumed or replayed. Saved results and trace are kept. Review the reached limit and send an explicit new request.',409)
+            if value.get('retry') and (any(value.get(k) for k in ('text','regenerate','edit_last','continue','attachments')) or not saved['messages'] or saved['messages'][-1].get('role')!='assistant' or saved['messages'][-1].get('state') not in {'failed','interrupted'} or not saved['messages'][-1].get('end_confirmed')):fail('retry_unavailable','Only the latest failed model response with confirmed END can be retried. Saved inputs and previous attempts are kept.',409)
             original=deepcopy(saved)
+            attachments=value.get('attachments',[])
+            if not isinstance(attachments,list) or len(attachments)>16:fail('media_scope_denied','Attach up to sixteen explicitly chosen files.')
+            if attachments:
+                if saved.get('agent_id'):
+                    if saved['backend']=='remote' and not saved.get('allow_remote_tools'):
+                        fail('remote_tools_not_allowed','Tools are off for this remote conversation. Explicitly allow sending local Function results to this provider before using the Agent.',403)
+                    # Authorize every ref before binding any of them. The Agent
+                    # gets opaque refs before its first inference; its pinned
+                    # Functions still enforce exact tasks, profiles and limits.
+                    for ref in attachments:self.service.media.resolve(ref,('owner',self.store.owner_id))
+                else:
+                    if saved['backend']!='local':fail('task_scope_denied','Use Studio for these attachments, then insert the result into this chat.')
+                    profile=self.service.local_ai.profile(saved['model'])
+                    if 'vision.describe' not in profile['tasks']:fail('task_model_missing','This model cannot see images. Choose a vision model or use Describe image in Studio.')
+                    for ref in attachments:
+                        obj=self.service.media.resolve(ref,('owner',self.store.owner_id))
+                        if not obj['media_type'].startswith('image/'):fail('task_unsupported_input','Use Studio to transcribe audio or read documents, then insert the result here.')
+                attachments=self.service.media.bind(attachments,('owner',self.store.owner_id),('chat',entity))
             if value.get('regenerate') or value.get('edit_last'):
                 if not saved['messages']:fail('invalid_chat','There is no user message to resend.')
                 while saved['messages'] and saved['messages'][-1]['role']!='user':saved['messages'].pop()
                 if not saved['messages']:fail('invalid_chat','There is no user message to resend.')
-                if value.get('edit_last'):saved['messages'][-1]['content']=bounded(value.get('text'),32768,'Message',empty=False)
-            elif not value.get('regenerate') and not value.get('edit_last'):
-                text=bounded('Continue immediately after the final word of your last response. Do not repeat its last sentence or any earlier text.' if value.get('continue') else value.get('text'),32768,'Message',empty=False)
+                if value.get('edit_last'):saved['messages'][-1]['content']=bounded(value.get('text'),workload_limits(self.service)['request_bytes']//2,'Message',empty=False)
+            elif not value.get('retry') and not value.get('regenerate') and not value.get('edit_last'):
+                text=bounded('Continue immediately after the final word of your last response. Do not repeat its last sentence or any earlier text.' if value.get('continue') else value.get('text'),workload_limits(self.service)['request_bytes']//2,'Message',empty=False)
                 saved['messages'].append({'id':new_id(),'role':'user','content':text,**({'action':'continue'} if value.get('continue') else {})})
-                if saved['title']=='New chat':saved['title']=text.strip().splitlines()[0][:100]
+                if attachments:saved['messages'][-1]['attachments']=attachments
+                if saved['title']=='New chat':
+                    first=text.strip().splitlines()[0]
+                    saved['title']=first if len(first)<=100 else (first[:100].rsplit(' ',1)[0] or first[:100])+'…'
+            if len(encode(saved).encode())>workload_limits(self.service)['conversation_bytes']:fail('chat_full','The saved conversation byte budget is reached. Increase Saved conversation in Resources → Workload profiles, export it, or start a new chat. Existing history and the unsent input are kept.')
             messages=self._messages(saved)
-            saved['messages'].append({'id':new_id(),'role':'assistant','content':'','reasoning':'','state':'queued','end_confirmed':False,'model':saved['model'],'backend':saved['backend']})
+            saved['messages'].append({'id':new_id(),'role':'assistant','content':'','reasoning':'','state':'queued','end_confirmed':False,'model':saved['model'],'model_revision':self._profile(saved['model']).get('revision') if saved['backend']=='local' else None,'backend':saved['backend']})
             from .chat_settings import defaults,sampling,configuration
             settings=saved.get('settings') or defaults(self._profile(saved['model']) if saved['backend']=='local' else {},saved['backend'])
             maximum=settings['max_tokens']
+            user=next(m for m in reversed(saved['messages'][:-1]) if m['role']=='user')
+            if saved.get('agent_id'):
+                return self._send_agent(saved,original)
+            image_turns=[m for m in saved['messages'][:-1] if m['role']=='user' or m.get('state') in {'succeeded','length_limit','cancelled'}]
+            images=list(dict.fromkeys(ref for m in image_turns for ref in m.get('attachments',[])))
+            if images:
+                from .chat_settings import configuration
+                context={'messages':([{'role':'system','content':saved['system_prompt']}] if saved['system_prompt'] else [])+[{'role':m['role'],'content':m['content'],**({'images':m['attachments']} if m.get('attachments') else {})} for m in image_turns],'configuration':configuration(settings),'sampling':sampling(settings),'thinking':settings.get('thinking','off')}
+                current=self.service.task_models.run({'task':'vision.describe','profile':saved['model'],'input':{'images':images,'prompt':user['content']},'options':{'max_tokens':min(maximum,8192)}},scope=('chat',entity),source='Chat',chat_context=context)
+                saved['active']=current['id'];saved['active_kind']='task_model';self._save(saved);return self.get(entity)
             if saved.get('agent_id'):
                 return self._send_agent(saved,original)
             if saved['backend']=='local':
@@ -332,9 +396,14 @@ class Conversations:
                 def prepare(ai,payload):
                     from .local_ai import count_prompt
                     window=min(saved['context_window'],ai.loaded['context_tokens'])
-                    return self._trim(entity,payload['messages'],window,maximum,lambda m:count_prompt(ai,{**payload,'messages':m}))
+                    prepared=self._trim(entity,payload['messages'],window,maximum,lambda m:count_prompt(ai,{**payload,'messages':m}))
+                    bound=count_prompt(ai,{**payload,'messages':prepared})+maximum
+                    if token_limit is not None and bound>token_limit:fail('preset_token_budget','The next input and response need '+str(bound)+' tokens; the remaining preset allowance is '+str(token_limit)+'. Review Total token budget before explicitly retrying.',429)
+                    with self.lock:
+                        current=self._read(entity);current['messages'][-1]['token_reservation']=bound;self._save(current)
+                    return prepared
                 def accepted(g):
-                    saved['active']=g['id'];self._save(saved)
+                    saved['active']=g['id'];saved.pop('active_kind',None);self._save(saved)
                 payload={'profile_id':saved['model'],'session_id':'chat-'+entity,'messages':messages,'tools':[],
                          'max_tokens':maximum,'cache':True,'thinking':settings.get('thinking','off')}
                 self.service.local_ai.chat(payload,request_label='Chat: '+saved['title'],on_accepted=accepted,prepare_messages=prepare,options={**sampling(settings),'allow_length':True,'check_context':True},configuration=configuration(settings))
@@ -369,19 +438,29 @@ class Conversations:
         def accepted(run,connection):
             saved['active']=run['id'];saved['messages'][-1].update(agent_run_id=run['id'],budgets=run['budgets'],agent_version=run['agent_version'])
             self._save(saved,connection)
-        self.service.agents.start({'operation_id':str(uuid4()),'agent_id':saved['agent_id'],'prompt':saved['messages'][-2]['content']},chat_context=context,on_accepted=accepted)
+        self.service.agents.start({'operation_id':str(uuid4()),'agent_id':saved['agent_id'],'prompt':saved['messages'][-2]['content'],**({'media':saved['messages'][-2]['attachments']} if saved['messages'][-2].get('attachments') else {})},chat_context=context,on_accepted=accepted,caller={'kind':'chat','chat_id':saved['id']})
         return self.get(saved['id'])
+
+    @staticmethod
+    def _agent_timing(run):
+        # Project the controller's active clock, never wall time or usage.seconds.
+        # Older runs without a saved clock must not acquire an invented zero.
+        duration=run.get('duration_seconds') if run.get('duration_recorded',True) else None
+        known=type(duration) in (int,float) and duration>=0
+        return {'duration_seconds':duration if known else None,
+                'waiting_seconds':deepcopy(run.get('waiting_seconds')) if known and run.get('waiting_recorded',True) else None}
 
     def _agent_status(self,saved):
         from .agents import TERMINAL
         run=self.service.agents.status(saved['active']);msg=saved['messages'][-1]
-        fields={'agent_run_id':run['id'],'state':run['state'],'content':run['answer'],'error':run.get('error'),'end_confirmed':run['end_confirmed'],
-                'trace':run['trace'],'pending':run['pending'],'revision':run['revision'],'budgets':run['budgets'],'usage':run['usage'],'queue_reason':run.get('queue_reason'),'approval_run':None}
+        fields={'agent_run_id':run['id'],'agent_version':run['agent_version'],'agent_version_id':run['agent_version_id'],'state':run['state'],'content':run['answer'],'error':run.get('error'),'end_confirmed':run['end_confirmed'],
+                'model_revision':run.get('model_revision'),'model_configuration':run.get('model_configuration'),'requested_model_configuration':run.get('requested_model_configuration'),'action_outcome':run.get('action_outcome'),'partial_answer':run.get('partial_answer',''),'limit_reason':run.get('limit_reason'),'token_accounting':run.get('token_accounting'),'owner_results':run.get('owner_results',[]),'trace':run['trace'],'pending':run['pending'],'revision':run['revision'],'budgets':run['budgets'],'usage':run['usage'],'queue_reason':run.get('queue_reason'),'approval_run':None}
+        fields.update(self._agent_timing(run))
         pending_run=run
         for _ in range(5):
             if not (pending_run.get('pending') or {}).get('child_run_id'):break
             pending_run=self.service.agents.status(pending_run['pending']['child_run_id'])
-        if pending_run.get('pending'):fields['approval_run']={k:pending_run[k] for k in ('id','revision','pending')}
+        if pending_run['state']=='waiting_for_answer' and pending_run.get('pending'):fields['approval_run']={k:pending_run[k] for k in ('id','revision','pending')}
         active=run.get('active') or {}
         if active.get('kind') in {'model','remote_model'}:
             ai=self.remote_agent_runtime(self.service.agents._read(run['id'])) if active['kind']=='remote_model' else self.service.local_ai
@@ -405,11 +484,15 @@ class Conversations:
     def trim_agent(self,run,ai,tools):
         from .local_ai import count_prompt
         context=run['chat_context'];window=min(context['settings']['context_tokens'],ai.loaded['context_tokens'])
-        maximum=min(context['settings']['max_tokens'],run['budgets']['tokens']-run['usage']['tokens']-1)
+        maximum=min(context['settings']['max_tokens'],run['pinned']['definition'].get('max_output_tokens',8192),run['budgets']['tokens']-run['usage']['tokens']-run['allocation']['tokens']-1)
         count=(lambda m:len(encode({'messages':m,'tools':tools}).encode())+64) if context['backend']=='remote' else lambda m:count_prompt(ai,{'messages':m,'tools':tools,'thinking':context['settings'].get('thinking','off')})
         messages=deepcopy(run['messages']);dropped=0
-        while len(messages)>128 or len(encode({'messages':messages,'tools':tools}).encode())>120000 or count(messages)+maximum>window:
-            if not context['history_lengths']:fail('chat_context_full','The current Agent turn and its tool results fill the context. Increase context or start a new conversation.')
+        while len(encode({'messages':messages,'tools':tools}).encode())>workload_limits(self.service)['request_bytes']//2 or count(messages)+maximum>window:
+            if not context['history_lengths']:
+                from .agents import StopAgent
+                from .token_limits import reason
+                detail=reason('context_limit',conversation_id=context['conversation_id'],output_limit_owner='chat',next_input_tokens=count(messages),context_tokens=window,requested_output_tokens=maximum,response_tokens=max(0,window-count(messages)),input_estimated=context['backend']=='remote')
+                raise StopAgent('failed',detail['message'],detail)
             n=context['history_lengths'].pop(0);del messages[1:1+n];context['turn_start']-=n;dropped+=1
         run=self.service.agents._update(run['id'],messages=messages,chat_context=context)
         with self.lock:
@@ -426,6 +509,18 @@ class Conversations:
             msg=saved['messages'][-1];target=msg.get('approval_run')
             if not target:fail('proposal_changed','There is no pending Agent approval.',409)
             self.service.agents.decision(target['id'],value)
+            return self.get(entity)
+
+    def answer(self,entity,value):
+        # A question reply is data, never an approval. Bind the exact run to a
+        # message in this conversation; Agents owns revision/digest/idempotency.
+        if not isinstance(value,dict) or set(value)!={'run_id','operation_id','expected_revision','pending_id','pending_digest','text'}:
+            fail('invalid_schema','Answer one saved question.',422)
+        with self.lock:
+            saved=self.get(entity);run=self.service.agents._read(value['run_id'])
+            if not any(m.get('agent_run_id')==run['root_run_id'] for m in saved['messages']):
+                fail('question_changed','This question does not belong to this conversation.',409)
+            self.service.agents.answer(run['id'],{k:v for k,v in value.items() if k!='run_id'})
             return self.get(entity)
 
     def _remote(self,entity,request,p,messages,maximum,record):
@@ -479,6 +574,7 @@ class Conversations:
             saved=self.get(entity);request=saved['active']
             if not request:return saved
             if saved.get('agent_id'):self.service.agents.cancel(request)
+            elif saved.get('active_kind')=='task_model':self.service.task_models.cancel(request)
             elif saved['backend']=='local':self.service.local_ai.cancel(request)
             else:
                 record=self.remote.get(request)
@@ -495,9 +591,9 @@ class Conversations:
         with self.lock:
             with self.store.transaction() as c:ids=[r[0] for r in c.execute('SELECT id FROM chats')]
             for entity in ids:
-                saved=self.get(entity)
+                saved=self._read(entity)
                 if saved.get('agent_id'):continue  # Agents.close owns active cleanup and preserves pending approvals.
-                self.stop(entity)
+                if saved.get('active'):self.stop(entity)
             threads=[r['thread'] for r in self.remote.values()]
         for thread in threads:thread.join(17)
         if any(t.is_alive() for t in threads):raise RuntimeError('Remote chat transport END unproven')

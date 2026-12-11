@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """B8 real Docker provenance, strict boundaries, Ask, errors, OOM and owner loss."""
 from pathlib import Path
-import json,os,secrets,urllib.request
+import ast,json,os,secrets,urllib.request
 from support import Personal,main,operation,wait,APIError
 from model_support import prepare
 from agent_support import finish
@@ -19,23 +19,36 @@ def proof(app,t):
 def agent(app,source,*,name):
     profile=app.request('/sandbox/defaults')['profile']
     a=app.request('/agents',{'operation_id':operation(),'agent_id':None,'definition':{'name':name,'model_profile':'qwen3.5-4b',
-       'instructions':'You MUST call propose_function exactly once with this complete Python source and dependencies=[]: '+source+'\nAfter the tool result, report it honestly. Do not propose any other code. /no_think',
+       'instructions':'You MUST call propose_function exactly once with the complete Python source supplied by the user and dependencies=[]. Copy every statement, including raise; do not catch exceptions or replace them with a return. After the tool result, report it honestly. Do not propose any other code. /no_think',
        'tools':[],'delegates':[],'repair_attempts':0,'thinking':'off','budgets':{'steps':4,'tokens':8192,'seconds':120,'tool_calls':1,'depth':0,'fanout':0},
        'propose_function':{'approval':'ask','profile':profile,'auto_confirmed':False,'confirmations':[]}}})
     a=app.request('/agents/'+a['id']+'/approve',{'operation_id':operation(),'definition_digest':a['definition_digest']})
-    r=app.request('/agents/runs',{'operation_id':operation(),'agent_id':a['id'],'prompt':'Use propose_function now, then report its result.'})
+    # Use the product's public sampling controls for this exact-source probe.
+    # The model still proposes real code, which is reviewed before any effect.
+    chat=app.request('/chats',{'backend':'local','model':'qwen3.5-4b','agent_id':a['id']})
+    settings=app.request('/chats/'+chat['id']+'/settings')['settings']
+    settings.update(temperature=0.0,seed=41,max_tokens=1024,presence_penalty=0.0,frequency_penalty=0.0,repeat_penalty=1.0)
+    app.request('/chats/'+chat['id'],{'settings':settings,'confirm_reload':True},method='PATCH')
+    chat=app.request('/chats/'+chat['id']+'/send',{'text':'Use propose_function exactly once with this complete source:\n```python\n'+source+'```\nThen report the tool result honestly.'})
+    r={'id':chat['active']}
     r=wait(lambda:app.request('/agents/runs/'+r['id']),lambda x:x['state'] in {'waiting_for_answer','succeeded','failed','unknown'},seconds=90)
     assert r['state']=='waiting_for_answer' and r['pending']['kind']=='sandbox_code',r
     assert r['pending']['dependencies']==[] and r['pending']['sandbox_profile']['network']['mode']=='none'
     assert r['usage']['tool_calls']==1 and r['active'] is None
     before=[t for t in app.request('/function-tasks')['tasks'] if t.get('agent_run_id')==r['id']];assert not before
-    p=r['pending'];app.request('/agents/runs/'+r['id']+'/decision',{'operation_id':operation(),'expected_revision':r['revision'],'pending_id':p['id'],'pending_digest':p['digest'],'decision':'approve'})
+    p=r['pending']
+    assert ast.dump(ast.parse(p['source']),include_attributes=False)==ast.dump(ast.parse(source),include_attributes=False),{'requested_source':source,'proposed_source':p['source']}
+    proposal=next(step for step in r['trace'] if step['type']=='model')
+    native=app.request('/local-ai/generations/'+proposal['generation_id'])['native_request_options']
+    assert native['temperature']==0.0 and native['seed']==41,native
+    app.request('/agents/runs/'+r['id']+'/decision',{'operation_id':operation(),'expected_revision':r['revision'],'pending_id':p['id'],'pending_digest':p['digest'],'decision':'approve'})
     ended=finish(app,r,seconds=120)
     tasks=[t for t in app.request('/function-tasks')['tasks'] if t.get('agent_run_id')==r['id']]
     assert len(tasks)==1 and tasks[0]['trust_mode']=='docker_sandbox' and tasks[0]['exit_confirmed'],tasks
     assert ended['end_confirmed'] and ended['usage']['tool_calls']==1
     assert app.request('/functions/'+p['solution_id'])['state']=='draft'
-    return ended,tasks[0],proof(app,tasks[0])
+    observed=proof(app,tasks[0]);observed.update(approved_source=p['source'],native_request_options=native)
+    return ended,tasks[0],observed
 
 def check():
     assert os.environ.get('SPL_GOLDEN_DOCKER')=='1','B8 requires the explicitly authorized --with-docker gate; no Docker action was performed.'

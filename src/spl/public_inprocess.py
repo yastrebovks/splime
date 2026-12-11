@@ -24,7 +24,10 @@ from spl.daemon_client import ClientError
 from spl.execution_results import PipelineResultNormalizer, collect_artifacts
 from spl.public_contract import CURRENT_PROCESS_CONTRACT, ContractError
 from spl.public_dependencies import inspect_dependencies
-from spl.runtime_environment import installed_framework_distribution
+from spl.runtime_environment import (
+    PROVIDED_FRAMEWORK_CAPABILITY, installed_framework_distribution,
+    validate_framework_requirements,
+)
 
 PUBLIC_CURRENT_PROCESS_CONTRACT = "spl.public_current_process.v1"
 
@@ -46,6 +49,12 @@ def admit(manifest: Mapping[str, Any], *, args: Any, kwargs: Any, timeout_second
         installed = installed_framework_distribution()
         if Version(installed.version) < Version(CURRENT_PROCESS_CONTRACT["minimum_framework_version"]):
             raise ValueError("installed Splime version is too old")
+        if "framework_requirements" in manifest:
+            if PROVIDED_FRAMEWORK_CAPABILITY not in manifest.get("required_capabilities", []):
+                raise ValueError("provided framework requirements need the signed provided-framework capability")
+            validate_framework_requirements(manifest["framework_requirements"])
+        elif PROVIDED_FRAMEWORK_CAPABILITY in manifest.get("required_capabilities", []):
+            raise ValueError("provided framework capability has no compatibility requirements")
     except (ValueError, ModuleNotFoundError) as exc:
         raise _error("public_framework_incompatible", str(exc)) from exc
     if not isinstance(args, list) or not isinstance(kwargs, dict):

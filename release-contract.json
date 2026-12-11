@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "release_id": "splime-0.6.3",
-  "version": "0.6.3",
-  "source_tag": "v0.6.3",
+  "release_id": "splime-0.7.0",
+  "version": "0.7.0",
+  "source_tag": "v0.7.0",
   "official_registry": {
     "origin": "https://splime.io",
     "signature_algorithm": "ed25519",
@@ -44,8 +44,8 @@
       "repository": "https://github.com/yastrebovks/splime",
       "workspace": "spl",
       "package": "splime",
-      "version": "0.6.3",
-      "source_ref": "v0.6.3",
+      "version": "0.7.0",
+      "source_ref": "v0.7.0",
       "source_binding": "signed_tag_external_provenance",
       "source_commit": null,
       "artifact": "splime"
@@ -54,8 +54,8 @@
       "repository": "https://github.com/yastrebovks/splime",
       "workspace": "spl",
       "package": "splime",
-      "version": "0.6.3",
-      "source_ref": "v0.6.3",
+      "version": "0.7.0",
+      "source_ref": "v0.7.0",
       "source_binding": "signed_tag_external_provenance",
       "source_commit": null,
       "artifact": "splime"
@@ -64,8 +64,8 @@
       "repository": "gitlab.com/spl894143/spl-server",
       "workspace": "spl-server",
       "package": "spl-server",
-      "version": "0.6.3",
-      "source_ref": "v0.6.3",
+      "version": "0.7.0",
+      "source_ref": "v0.7.0",
       "source_binding": "pinned_commit",
       "source_commit": null,
       "artifact": "spl-server"
@@ -74,8 +74,8 @@
       "repository": "gitlab.com/spl894143/spl-frontend",
       "workspace": "spl-frontend",
       "package": "splime-console",
-      "version": "0.6.3",
-      "source_ref": "v0.6.3",
+      "version": "0.7.0",
+      "source_ref": "v0.7.0",
       "source_binding": "pinned_commit",
       "source_commit": null,
       "artifact": "splime-console"
@@ -140,6 +140,30 @@
       "profile": "trusted_owner_text_v1",
       "mode": "SOFTWARE_ONLY_SUPPORTED",
       "executable": false
+    },
+    "public_recipes": {
+      "capability": "spl.public.recipes.v1",
+      "personal_import": "spl.personal.recipe_import.v1",
+      "distribution": "spl.public_recipe_distribution.v1",
+      "manifests": [
+        "spl.public_agent_recipe_manifest.v1",
+        "spl.public_workflow_recipe_manifest.v1"
+      ],
+      "handoff": "spl.public_recipe_handoff.v1",
+      "portable_function_source": "spl.public_portable_function_source.v2",
+      "legacy_objects_and_adapters": "independent_capability_negotiated"
+    },
+    "public_provided_framework": {
+      "capability": "spl.public_provided_framework.v1",
+      "runtime_lock": "spl.public_runtime_lock.v4",
+      "legacy_runtime_lock": "spl.public_runtime_lock.v3",
+      "framework_replacement_allowed": false
+    },
+    "personal_usage": {
+      "event_contract": "spl.personal_telemetry.v1",
+      "collector_origin": "https://splime.io",
+      "new_home_default_enabled": true,
+      "existing_home_policy": "preserve"
     }
   },
   "server_schema_target": 54,

@@ -41,20 +41,24 @@ class ModelAPI:
     def _record(self,c,value,entity):c.execute('INSERT INTO model_api_commands VALUES(?,?,?)',(value['operation_id'],digest(value),entity))
     def create(self,value):
         self.service.local_python._mutation()
-        if type(value) is not dict or set(value)!={'operation_id','name','profiles','operations','expires_seconds'}:
+        if type(value) is not dict or not {'operation_id','name','profiles','operations','expires_seconds'}<=set(value) or set(value)-{'operation_id','name','profiles','operations','expires_seconds','tasks'}:
             error('invalid_request','Select a name, profiles, operations and expiry.')
         if (not isinstance(value['name'],str) or not 1<=len(value['name'])<=100
-            or type(value['profiles']) is not list or not 1<=len(value['profiles'])<=32
+            or type(value['profiles']) is not list or not 0<=len(value['profiles'])<=32
             or any(not isinstance(p,str) for p in value['profiles']) or len(set(value['profiles']))!=len(value['profiles'])
-            or type(value['operations']) is not list or not value['operations'] or any(not isinstance(op,str) or op not in {'chat','embeddings'} for op in value['operations'])
+            or type(value['operations']) is not list or any(not isinstance(op,str) or op not in {'chat','embeddings'} for op in value['operations'])
             or len(set(value['operations']))!=len(value['operations'])
             or type(value['expires_seconds']) is not int or not 1<=value['expires_seconds']<=86400):
             error('invalid_request','Choose 1–32 distinct profiles, chat/embeddings operations and an expiry of 1–86400 seconds.')
+        from .model_api_tasks import checked_scope
+        tasks=checked_scope(self.service,value.get('tasks',{}))
+        if not value['profiles'] and not tasks:error('invalid_request','Choose explicit chat, embedding or task profiles.')
         with self.service.lock,self.store.transaction() as c:
             prior=self._prior(c,value)
             if prior:return self.view(self.connection(prior,active=False,db=c))
             selected=[self.service.local_ai.profile(profile) for profile in value['profiles']]
             if any(p.get('deleted') for p in selected):error('model_deleted','Choose a current model profile, not a deleted import.',409)
+            if any(p['kind'] not in {'chat','embedding'} for p in selected):error('invalid_request','Select task models under their explicit task operation.')
             kinds={'chat' if p['kind']=='chat' else 'embeddings' for p in selected}
             if set(value['operations'])!=kinds:error('invalid_request','Match Chat completions to chat profiles and Embeddings to embedding profiles.')
             if c.execute("SELECT COUNT(*) FROM model_api_connections WHERE json_extract(body,'$.revoked')=0 AND json_extract(body,'$.expires_at')>?",(time.time(),)).fetchone()[0]>=64:error('connection_limit','The limit is 64 active model API connections. Revoke a connection or wait for its expiry.',429)
@@ -87,18 +91,22 @@ class ModelAPI:
         return self.view(saved)
     def require(self,entity,profile,operation,*,ready=True):
         saved=self.connection(entity)
-        if profile not in saved['profiles'] or operation not in saved['operations']:
+        if operation not in {'chat','embeddings'}:
+            if profile not in saved.get('tasks',{}).get(operation,[]):error('scope_denied','This connection does not allow this task/profile pair.',403)
+        elif profile not in saved['profiles'] or operation not in saved['operations']:
             error('scope_denied','This connection does not allow this model or operation.',403)
         model=self.service.local_ai.profile(profile)
         kind='chat' if operation=='chat' else 'embedding'
-        if model['kind']!=kind:error('model_kind_invalid','Choose a '+kind+' profile for this operation.')
+        if operation in {'chat','embeddings'} and model['kind']!=kind:error('model_kind_invalid','Choose a '+kind+' profile for this operation.')
+        if operation not in {'chat','embeddings'} and operation not in model.get('tasks',{}):error('task_not_supported','The model does not support this task.')
         if model.get('deleted'):error('model_deleted','This imported model was deleted. Choose another model.',409)
         if ready and self.service.local_ai.model(profile)['state']!='ready':error('model_not_ready','Verify and set up this model in Personal first. The API never downloads models.',409)
         return saved
     def models(self,entity):
         saved=self.connection(entity);ai=self.service.local_ai
+        profiles=list(dict.fromkeys([*saved['profiles'],*(p for values in saved.get('tasks',{}).values() for p in values)]))
         return {'object':'list','data':[{'id':p,'object':'model','created':int(saved['created_at']),'owned_by':'splime'}
-            for p in saved['profiles'] if ('chat' if ai.profile(p)['kind']=='chat' else 'embeddings') in saved['operations'] and ai.model(p)['state']=='ready']}
+            for p in profiles if ai.model(p)['state']=='ready']}
     def config(self,entity,origin,mcp_connection=None):
         from urllib.parse import urlsplit
         u=urlsplit(origin)
@@ -121,14 +129,14 @@ class ModelAPI:
             openclaw['mcp']={'servers':{'splime':{'url':config['url'],'transport':'streamable-http','headers':config['headers']}}}
         return {'base_url':origin+'/v1','api_key':token,'scope':self.view(saved),
             'python':"from openai import OpenAI, DefaultHttpxClient\nclient = OpenAI(base_url="+repr(origin+'/v1')+", api_key="+repr(token)+", max_retries=0, timeout=2400, http_client=DefaultHttpxClient(trust_env=False))\n",
-            'openclaw':openclaw or None,'note':'Keep Personal running. This provider uses text Chat Completions. Tools are returned as data; pair a separate scoped MCP connection to execute approved Functions and Agents. Both tokens keep their own expiry and revocation.'}
+            'openclaw':openclaw or None,'note':'Keep Personal running. This connection permits only its listed chat/embedding operations and exact task/profile pairs. Speech returns WAV; images return b64_json. Tools are returned as data; pair a separate scoped MCP connection to execute approved Functions and Agents. Both tokens keep their own expiry and revocation.'}
     def new_request(self,connection,profile,operation):
         connection_record=self.require(connection,profile,operation)
         with self.lock:
             if self.stopping.is_set():error('unavailable','Personal is closing.',503)
             if len(self.requests)>=64 or sum(r['connection']==connection for r in self.requests.values())>=8:
                 error('request_limit','This model API connection is busy. Wait for accepted requests to confirm END.',429)
-            saved={'id':new_id(),'connection':connection,'profile':profile,'operation':operation,'generation_id':None,'cancel':Event(),'accepted':False,'transport_closed':False,'expires_at':connection_record['expires_at']}
+            saved={'id':new_id(),'connection':connection,'profile':profile,'operation':operation,'generation_id':None,'task_id':None,'cancel':Event(),'accepted':False,'transport_closed':False,'expires_at':connection_record['expires_at']}
             self.requests[saved['id']]=saved;return saved
     def live(self,request):
         if request['cancel'].is_set() or self.stopping.is_set() or self.service.restore_pending15:error('request_cancelled','The model API request was cancelled.',409)
@@ -137,11 +145,12 @@ class ModelAPI:
         self.live(request)
         self.require(request['connection'],request['profile'],request['operation'],ready=False)
     def snapshot(self,request):
+        if request.get('task_id'):return self.service.task_models.status(request['task_id'])
         root=self.service.local_ai
         with root.lock:
             for runtime in root._members():
                 value=runtime.generations.get(request['generation_id'])
-                if value is not None:return deepcopy(value)
+                if value is not None:return runtime.generation(request['generation_id'])
         error('request_missing','The accepted native request is unavailable; END remains unconfirmed.',503)
     def start(self,request,value):
         def accepted(g):
@@ -151,17 +160,34 @@ class ModelAPI:
             self.guard(request)
             method=self.service.local_ai.chat if request['operation']=='chat' else self.service.local_ai.embed_async
             payload=deepcopy(value);options=payload.pop('generation_options',None)
-            return method(payload,on_accepted=accepted,guard=lambda:self.guard(request),
+            return method(payload,on_accepted=accepted,guard=lambda:self.guard(request),api_connection=request['connection'],
                           request_label='Model API connection '+self.connection(request['connection'])['name'],
                           **({'options':options} if request['operation']=='chat' else {}))
         finally:
             if not request['accepted']:
                 with self.lock:self.requests.pop(request['id'],None)
+    def metadata(self,connection,entity):
+        self.connection(connection)
+        validate('personal_id',entity)
+        try:saved=self.service.local_ai.generation(entity)
+        except PythonFailure as exc:
+            if exc.code!='missing_entity':raise
+            error('generation_not_found','Generation metadata was not found for this connection.',404)
+        # Old dispatched records retain a namespace digest. It establishes
+        # caller ownership, never model identity or a current-catalog revision.
+        namespace=hashlib.sha256((str(self.store.installation_id)+'\0'+str(self.store.owner_id)+'\0model-api-'+connection).encode()).hexdigest()
+        if saved.get('model_api_connection_id')!=connection and not (
+                'model_api_connection_id' not in saved and saved.get('owner_session_digest')==namespace):
+            error('generation_not_found','Generation metadata was not found for this connection.',404)
+        from .generation_identity import metadata
+        return metadata(saved)
+
     def cancel(self,request):
         request['cancel'].set();request['transport_closed']=True
         entity=request['generation_id']
-        if entity:self.service.local_ai.cancel(entity)
-        elif not request['accepted']:
+        if request.get('task_id'):self.service.task_models.cancel(request['task_id'])
+        elif entity:self.service.local_ai.cancel(entity)
+        elif not request['accepted'] and not request.get('starting'):
             with self.lock:self.requests.pop(request['id'],None)
     def _watch(self):
         while not self.stopping.wait(.1):
@@ -172,11 +198,11 @@ class ModelAPI:
                 except (PythonFailure,PersonalError,OSError,ValueError):
                     try:self.cancel(request)
                     except (PythonFailure,PersonalError,OSError,ValueError):request['cleanup_unconfirmed']=True
-                entity=request['generation_id']
+                entity=request.get('task_id') or request['generation_id']
                 if entity:
                     try:g=self.snapshot(request)
                     except (PythonFailure,PersonalError,OSError,ValueError):continue
-                    if g['request_end_confirmed'] and request['transport_closed']:
+                    if g.get('end_confirmed',g.get('request_end_confirmed',False)) and request['transport_closed']:
                         with self.lock:self.requests.pop(request['id'],None)
     def close(self):
         self.stopping.set()

@@ -1,16 +1,3 @@
-# 0.6.2
-
-- Cancel local model streams when their HTTP client disconnects; require confirmed process END for Cancelled.
-- Make the generated official OpenAI client example connect directly to loopback.
-- Refresh the closed MCP component integrity manifest for the tested modules.
-- Coordinate SDK, private server and Console identity; schema 54 unchanged.
-
-# 0.6.1
-
-- Fix server Worker-detail reads blocking concurrent worker connect and heartbeat.
-- Keep Console/server release identity aligned; schema 54 unchanged.
-- Log safe connection-error stack locations without private exception values.
-
 # Changelog
 
 All notable changes to the `splime` package are documented here.
@@ -19,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-11
+
+- Add customizable saved Studio workflows, Home actions, real Function/Agent schedules and scoped SDK/MCP/Model API connections.
+- Add signed Public Hub Agent/Workflow recipes, exact required-Function review/adopt/approve/bind and preserved nullable/composite inputs.
+- Enforce explicit installed-framework requirements without replacing the SDK; preserve legacy signed releases and independent Object/Adapter access.
+- Configure content-free delivery to the official collector for new homes, with opt-out and a supported initial transport override; preserve all existing home policies and collectors.
+
+- Distinguish total Agent/Function token budgets, model context and response length; show confirmed usage and active/delegate reserves, count native vision input, and prevent truncated-tool dispatch or unsafe Agent replay. New Agent defaults use32768 total tokens with independently approved response limits.
+
+- Add task catalog v2, multilingual search, Studio’s four local task executors, scoped media and task SDK/Function access.
+- Add explicit runtime placement and version/one-call consent for generated/external host code, with END-aware cancellation and shared admission.
+- Preserve legacy model identities and upgrade Personal schema 27 → 28 independently of daemon/server schemas.
+- Add deterministic task qualification, official recipe drafts, Task tools, image attachments and runtime/media controls.
+
+## [0.6.2]
+
+- Cancel local model streams when their HTTP client disconnects; require confirmed process END for Cancelled.
+- Make the generated official OpenAI client example connect directly to loopback.
+- Refresh the closed MCP component integrity manifest for the tested modules.
+- Coordinate SDK, private server and Console identity; schema 54 unchanged.
+
+## [0.6.1]
+
+- Fix server Worker-detail reads blocking concurrent worker connect and heartbeat.
+- Keep Console/server release identity aligned; schema 54 unchanged.
+- Log safe connection-error stack locations without private exception values.
 
 ## [0.4.13] - 2026-10-14
 

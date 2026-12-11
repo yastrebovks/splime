@@ -4,7 +4,7 @@ Public container image for the splime local daemon, built from the released
 [`splime`](https://pypi.org/project/splime/) package on PyPI.
 
 - **Image:** `yastrebovks/spl-daemon`
-- **Tags:** versioned 0.4-series releases and `latest`
+- **Tags:** exact versioned releases, including `0.7.0`, and `latest`
 - **Base:** `python:3.13-slim` (multi-arch: `linux/amd64`, `linux/arm64`)
 - **Runs as:** non-root user `spl` (`10001:10001`)
 - **Port:** `8765` (bind to host loopback only)
@@ -24,10 +24,10 @@ docker run -d --name spl-daemon \
   --cap-drop ALL --security-opt no-new-privileges:true \
   -p 127.0.0.1:8765:8765 \
   -v /var/lib/spl-daemon:/var/lib/spl-daemon \
-  yastrebovks/spl-daemon:0.6.3
+  yastrebovks/spl-daemon:0.7.0
 ```
 
-## Per-node Docker nodes (0.4 series)
+## Per-node Docker nodes
 
 `splime` pipelines can tag individual nodes with the `docker` runtime. That
 feature needs the daemon to drive the host Docker engine, so it is **not
@@ -39,7 +39,7 @@ workloads. Those workers share the container daemon user's identity and daemon
 state, so their virtual environments are dependency boundaries, not OS
 sandboxes.
 
-## Offline cache and pull mirroring (0.4 series)
+## Offline cache and pull mirroring
 
 ## Owner-scoped libraries and @handles
 
@@ -103,15 +103,15 @@ docker login                                   # to your Docker Hub account (yas
 docker buildx create --use --name splime-builder
 
 # build + push multi-arch (version and latest)
-./publish.sh 0.6.3
+./publish.sh 0.7.0
 ```
 
 To build a single-arch image locally for testing:
 
 ```bash
-docker build -t yastrebovks/spl-daemon:0.6.3 .
+docker build -t yastrebovks/spl-daemon:0.7.0 .
 docker run --rm -p 127.0.0.1:8765:8765 \
-  -v /var/lib/spl-daemon:/var/lib/spl-daemon yastrebovks/spl-daemon:0.6.3
+  -v /var/lib/spl-daemon:/var/lib/spl-daemon yastrebovks/spl-daemon:0.7.0
 ```
 
 ## Security

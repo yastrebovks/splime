@@ -1,0 +1,17 @@
+WeSpeaker ResNet34 speaker embedding weights
+Official ONNX artifact: k2-fsa/sherpa-onnx release speaker-recongition-models,
+wespeaker_en_voxceleb_resnet34.onnx (release asset 767235027).
+SHA-256: 5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94
+
+Attribution: WeSpeaker authors (wenet-e2e/wespeaker) and the VoxCeleb dataset
+creators, Arsha Nagrani, Joon Son Chung and Andrew Zisserman.
+Weights license: Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/wenet-e2e/wespeaker/blob/9fecd6cb4f47475d01761d87c826298dff4ef18c/docs/pretrained.md
+The upstream pretrained-model page states that weights follow their training
+dataset's license and identifies VoxCeleb as CC-BY-4.0. The ONNX conversion
+changes the representation; it does not change this weights license.
+WeSpeaker toolkit code is Apache-2.0. That code license does not replace the
+weights license. Shared pyannote 3.0 segmentation weights retain their MIT
+license, separately from this embedding model. No identification of people is
+provided; output labels are anonymous speaker clusters.

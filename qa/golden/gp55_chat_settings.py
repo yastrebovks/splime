@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cached native settings and Metal/CPU switch; a pinned Agent cannot be reloaded."""
+"""Cached native settings and Metal/CPU switch; only an active Agent/model call blocks reloading."""
 from support import Personal,main,wait,APIError
 from model_support import prepare,PROFILE
 from agent_support import publish,tool,run,pending,decide,finish
@@ -34,24 +34,32 @@ def check():
         before=app.request('/local-ai/runtime')['process_identity']
         value={**settings,'context_tokens':8192}
         review=app.request('/chats/'+c['id']+'/settings/preview',value)
-        assert review['plan']['blocked'] and review['plan']['requires_reload']
+        assert not review['plan']['blocked'] and review['plan']['requires_reload']
+        assert any('settings hold' in h['message'] for h in review['plan']['holders'])
+        app.request('/chats/'+c['id'],{'settings':value,'confirm_reload':True},method='PATCH')
+        cpu={**settings,'run_on':'cpu'}
+        app.request('/chats/'+c['id'],{'settings':cpu,'confirm_reload':True},method='PATCH')
+        app.request('/chats/'+c['id']+'/send',{'text':'Reply hello.'})
+        final=wait(lambda:app.request('/chats/'+c['id']),lambda x:not x['active'],seconds=90)
+        assert final['messages'][-1]['backend']=='CPU'
+        assert app.request('/agents/runs/'+task['id'])['state']=='waiting_for_answer'
+        # An actual active call remains a hard fence, with an explicit Stop action.
+        live=app.request('/local-ai/chat',{'profile_id':PROFILE,'session_id':'settings-hard-call','messages':[{'role':'user','content':'Count from one to one thousand, one number per line.'}],'tools':[],'max_tokens':2048,'cache':False})
+        wait(lambda:app.request('/local-ai/generations/'+live['id']),lambda g:g['state']=='generating',seconds=30)
+        review=app.request('/chats/'+c['id']+'/settings/preview',value)
+        assert review['plan']['blocked'] and review['plan']['holders']
         try:app.request('/chats/'+c['id'],{'settings':value,'confirm_reload':True},method='PATCH')
         except APIError as exc:assert exc.status==409 and exc.value['error']['code']=='model_configuration_busy'
-        else:raise AssertionError('Reloaded a model held by an Agent')
-        assert app.request('/local-ai/runtime')['process_identity']==before
-        cpu={**settings,'run_on':'cpu'}
-        review=app.request('/chats/'+c['id']+'/settings/preview',cpu)
-        assert review['plan']['blocked']
-        try:app.request('/chats/'+c['id'],{'settings':cpu,'confirm_reload':True},method='PATCH')
-        except APIError as exc:assert exc.status==409 and exc.value['error']['code']=='model_configuration_busy'
-        else:raise AssertionError('Changed backend under a pinned Agent')
-        assert app.request('/local-ai/runtime')['process_identity']==before
+        else:raise AssertionError('Reloaded a model during an active call')
+        app.request('/local-ai/generations/'+live['id']+'/cancel',{})
+        wait(lambda:app.request('/local-ai/generations/'+live['id']),lambda g:g['request_end_confirmed'],seconds=30)
         shared=app.request('/chats',{'backend':'local','model':PROFILE})
-        app.request('/chats/'+shared['id'],{'settings':settings},method='PATCH')
+        app.request('/chats/'+shared['id'],{'settings':settings,'confirm_reload':True},method='PATCH')
         app.request('/chats/'+shared['id']+'/send',{'text':'Reply hello in one short sentence.'})
         shared=wait(lambda:app.request('/chats/'+shared['id']),lambda x:not x['active'],seconds=20)
         assert shared['messages'][-1]['state'] in {'succeeded','length_limit'}
-        decide(app,hold,'deny');finish(app,hold)
+        decide(app,hold,'deny');resumed=finish(app,hold)
+        assert resumed['end_confirmed'] and resumed['model_configuration']==hold['model_configuration']
         app.request('/chats/'+c['id'],{'settings':settings,'confirm_reload':True,'save_default':True},method='PATCH')
         next_chat=app.request('/chats',{'backend':'local','model':PROFILE})
         assert next_chat['settings']['temperature']==.2 and next_chat['settings']['seed']==42

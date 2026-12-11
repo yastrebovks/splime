@@ -26,6 +26,7 @@ def check():
             try:
                 ai=service.local_ai;profile='qwen3.5-4b'
                 assert ai.model(profile)['state']=='in_cache','Use verified cached models only; no external fallback'
+                service.placements.choose('llama.cpp',{'placement':'host','risk_tier':'A','engine_version':'b12722','confirmations':['host_not_isolated'],'scope':'profile:'+profile})
                 ai.download({'profile_id':profile,'catalog_digest':ai.digest,'consent':True})
                 ready=wait(lambda:ai.model(profile),lambda x:x['state'] in {'ready','failed'},seconds=60)
                 assert ready['state']=='ready',ready

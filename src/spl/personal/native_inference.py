@@ -4,9 +4,7 @@ The bundled CatalogProvider and HTTPS transport remain authoritative. This path
 does not produce, consume, or pretend to have VM qualification receipts.
 """
 from copy import deepcopy
-import ctypes
 import fcntl
-from functools import lru_cache
 import hashlib
 import http.client
 import json
@@ -26,6 +24,7 @@ from .local_python.environment import write_json
 from .local_python.service import PythonFailure, RESOURCE_NOTICE
 from .local_python.supervisor import OwnedProcess
 from .model_catalog import ModelError
+from .metal_probe import metal_available, metal_status
 from .native_artifacts import NativeArtifacts
 from .cpu_runtime import official_cpu_runtime, extract_cpu_runtime
 from .resource_defaults import performance_cores
@@ -35,18 +34,6 @@ from .validation import new_id
 def sha256(path):
     with Path(path).open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
-@lru_cache(maxsize=1)
-def metal_available():
-    if platform.system() != 'Darwin':
-        return False
-    try:
-        metal = ctypes.CDLL('/System/Library/Frameworks/Metal.framework/Metal')
-        metal.MTLCreateSystemDefaultDevice.restype = ctypes.c_void_p
-        return bool(metal.MTLCreateSystemDefaultDevice())
-    except (OSError, AttributeError):
-        return False
 
 
 class NativeInference(NativeArtifacts):
@@ -133,7 +120,12 @@ class NativeInference(NativeArtifacts):
     def _state(self, **changes):
         with self.lock:
             self.data.update(changes)
+            from .telemetry_generation import preparation_marker,reconcile
+            telemetry=getattr(self.service,'telemetry',None)
+            dirty=preparation_marker(self.data,'download') if telemetry and self.data.get('telemetry_operation_id') else False
             write_json(self.root / 'model.json', self.data)
+            saved=deepcopy(self.data) if dirty else None
+        if saved is not None:reconcile(saved,telemetry)
 
     def view(self):
         with self.lock:
@@ -155,7 +147,7 @@ class NativeInference(NativeArtifacts):
                 raise PythonFailure('model_busy', 409, 'Cancel the active generation before changing models.')
             file = next(f for f in entry['technical']['files'] if 'weights' in f['roles'])
             self.cancel_download.clear()
-            self._state(state='downloading', profile_id=entry['id'], total_bytes=file['bytes'],
+            self._state(state='downloading', telemetry_operation_id=new_id(),telemetry_markers_v1=[],profile_id=entry['id'], total_bytes=file['bytes'],
                         hash_verified=False, error=None, consent={'source': file['sources'][0],
                         'license': entry['provenance']['license_name'], 'bytes': file['bytes'], 'at': time.time(), 'runtime':official_cpu_runtime()})
             self.download_thread = Thread(target=self._download, args=(entry,), daemon=True)
@@ -258,7 +250,12 @@ class NativeInference(NativeArtifacts):
     def _generation(self, entity, **changes):
         with self.lock:
             self.generations[entity].update(changes)
+            from .telemetry_generation import marker,reconcile
+            telemetry=getattr(self.service,'telemetry',None)
+            marker_dirty=marker(self.generations[entity],telemetry)
             write_json(self.root / ('generation-' + entity + '.json'), self.generations[entity])
+            saved=deepcopy(self.generations[entity]) if marker_dirty else None
+        if saved is not None:reconcile(saved,telemetry)
 
     def generate(self, value):
         self.service.local_python._mutation()
@@ -273,7 +270,9 @@ class NativeInference(NativeArtifacts):
             limits = self.service.host.policy()['limits']
             gpu = limits['gpu_use'] != 'off' and metal_available()
             if limits['gpu_use'] == 'on' and not gpu:
-                raise PythonFailure('gpu_unavailable', 422, 'GPU use is On, but Metal is unavailable. Choose Auto or Off in Resources.')
+                detected = metal_status()
+                reason = detected['reason'] if detected['state'] == 'Unknown' else 'Metal is unavailable.'
+                raise PythonFailure('gpu_unavailable', 422, 'GPU use is On, but ' + reason + ' Choose Auto or Off in Resources.')
             generation = {'id': entity, 'profile_id': self.data['profile_id'], 'state': 'loading', 'text': '', 'chunks': [], 'error': None,
                 'tokens_per_second': 0, 'memory_bytes': 0, 'exit_confirmed': False,
                 'threads': limits['model_cpu_threads'] or performance_cores(), 'metal': False,

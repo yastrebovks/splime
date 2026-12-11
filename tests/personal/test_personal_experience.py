@@ -23,7 +23,7 @@ def test_preferences_are_closed_and_persisted(store):
     from spl.personal.experience import Experience
     from spl.personal.local_python.service import PythonFailure
     x=Experience(SimpleNamespace(store=store))
-    assert x.preferences()=={'model_sort':'size_asc','hide_unfit':False}
+    assert x.preferences()=={'model_sort':'size_asc','hide_unfit':False,'semantic_search':False,'semantic_profile':None,'semantic_allow_load':False,'model_group':'task'}
     assert x.preferences({'model_sort':'size_desc','hide_unfit':True})['hide_unfit']
     with pytest.raises(PythonFailure):x.preferences({'api_key':'must-not-store'})
 
@@ -48,7 +48,7 @@ def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point)
     from spl.personal import PersonalStore,PersonalError
     from spl.personal.migrations import SCHEMA_VERSION
     from .fixtures.database import legacy_database
-    from .test_mcp14_migration import saved
+    from .test_mcp14_migration import saved,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
     home=tmp_path/'migration';legacy_database(home,ids,26);db=home/'personal.sqlite3';before=saved(db)
     def fault(name):
         if name==point:raise OSError('controlled Chat migration fault')
@@ -58,14 +58,17 @@ def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point)
     version,after=saved(db)
     assert version==SCHEMA_VERSION
     assert {k:after[k] for k in before[1]}==before[1]
-    assert set(after)-set(before[1])=={'chats','chat_providers','experience'}
-    assert all(after[name]==[] for name in {'chats','chat_providers','experience'})
+    expected_tables={'chats','chat_providers','experience'}|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
+    assert expected_tables <= set(after)
+    new_tables=expected_tables-set(before[1])
+    assert set(after)-set(before[1])==new_tables
+    assert all(after[name]==[] for name in new_tables)
 
 @pytest.mark.parametrize('point',['chat_migration_statement','chat_migration_before_version'])
 def test_chat_migration_is_atomic_and_leaves_old_rows_unchanged(tmp_path,ids,point):
     from spl.personal import PersonalStore,PersonalError
     from .fixtures.database import legacy_database
-    from .test_mcp14_migration import saved
+    from .test_mcp14_migration import saved,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
     from spl.personal.migrations import SCHEMA_VERSION
     home=tmp_path/'migration';legacy_database(home,ids,26);db=home/'personal.sqlite3'
     before=saved(db);hits=[]
@@ -77,5 +80,8 @@ def test_chat_migration_is_atomic_and_leaves_old_rows_unchanged(tmp_path,ids,poi
     version,after=saved(db)
     assert version==SCHEMA_VERSION
     assert {key:after[key] for key in before[1]}==before[1]
-    assert set(after)-set(before[1])=={'experience','chats','chat_providers'}
-    assert all(not after[key] for key in {'experience','chats','chat_providers'})
+    expected_tables={'experience','chats','chat_providers'}|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
+    assert expected_tables <= set(after)
+    new_tables=expected_tables-set(before[1])
+    assert set(after)-set(before[1])==new_tables
+    assert all(not after[key] for key in new_tables)

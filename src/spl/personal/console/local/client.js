@@ -1,6 +1,6 @@
 /** Memory-only Local transport. Cookies are HttpOnly; no central imports. */
 export class LocalError extends Error {
-  constructor(code, status = 0, currentRevision = null, rejection = null) { super(code); this.code = code; this.status = status; this.currentRevision = currentRevision; this.rejection = rejection; }
+  constructor(code, status = 0, currentRevision = null, rejection = null) { super(code); this.code = code; this.status = status; this.currentRevision = currentRevision; this.rejection = rejection; if(code==="connection_lost")this.publicMessage="The connection could not be confirmed. Your input is kept. Check the saved status before starting the action again."; }
 }
 export class LocalClient {
   constructor(fetcher = globalThis.fetch.bind(globalThis)) { this.fetcher = fetcher; this.epoch = 0; this.session = null; this.binding = null; this.onSessionLoss = null; this._sessionLosses = new WeakSet(); }
@@ -17,21 +17,23 @@ export class LocalClient {
     }
     return error;
   }
-  async call(path, { method = "GET", body, bootstrap = false, sessionProbe = false, fleetGeneration = null, timeoutMs = 10000 } = {}) {
+  async call(path, { method = "GET", body, bootstrap = false, sessionProbe = false, fleetGeneration = null, timeoutMs = 10000, signal = null, raw = null, sha256 = null } = {}) {
     const epoch = this.epoch, session = this.session;
     const headers = { Accept: "application/json" };
     if(fleetGeneration!==null)headers["X-SPL-Fleet-Generation"]=fleetGeneration;
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (raw !== null) { headers['Content-Type']='application/octet-stream';headers['X-Content-SHA256']=sha256; }
     if (session) { headers["X-CSRF-Token"] = session.csrf; headers["X-SPL-Generation"] = session.generation; }
     const timeout = new AbortController();
+    const abort=()=>timeout.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
     const timer = setTimeout(() => timeout.abort(), Math.min(120000,Math.max(1000,timeoutMs)));
     let response;
-    try { response = await this.fetcher(`/personal/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", cache: "no-store", signal: timeout.signal }); }
+    try { response = await this.fetcher(`/personal/v1${path}`, { method, headers, body: raw!==null?raw:body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", cache: "no-store", signal: timeout.signal }); }
     catch { if (epoch !== this.epoch) throw new LocalError("stale_response"); throw new LocalError("connection_lost"); }
-    finally { clearTimeout(timer); }
+    finally { clearTimeout(timer);signal?.removeEventListener('abort',abort); }
     if (epoch !== this.epoch || session !== this.session) throw new LocalError("stale_response");
     const install = response.headers.get("X-SPL-Installation"), generation = response.headers.get("X-SPL-Generation");
-    if (session && (session.installation_id !== install || session.generation !== generation)) { throw this.loseSession(new LocalError("identity_mismatch", 401), session, epoch, { installation_id: install, generation }); }
+    if (session && (session.installation_id !== install || session.generation !== generation)) { throw this.loseSession(new LocalError(session.installation_id === install ? "process_restarted" : "identity_mismatch", 401), session, epoch, { installation_id: install, generation }); }
     const value = await response.json().catch(() => null);
     if (epoch !== this.epoch || session !== this.session) throw new LocalError("stale_response");
     if (!value || value.installation_id !== install || value.generation !== generation) throw new LocalError("invalid_response");
@@ -41,7 +43,8 @@ export class LocalClient {
       const proof=value.error?.rejection;
       const rejection=posted&&proof&&Object.keys(proof).sort().join(',')==='operation_id,outcome,request_digest'&&proof.outcome==='not_accepted'&&proof.operation_id===posted.operation_id&&proof.request_digest===posted.request_digest?proof:null;
       const error = new LocalError(value.error?.code || "request_failed", response.status, value.error?.current_revision, rejection);
-      if(['/python/','/functions','/registry/','/model-api/','/local-ai/imports','/sandbox/','/chats','/chat-providers','/experience/','/desktop/'].some(prefix=>path.startsWith(prefix)))error.publicMessage=value.error?.message;
+      if(['/hub','/telemetry','/python/','/functions','/agents','/registry/','/model-api/','/local-ai/','/task-models','/media/','/sandbox/','/chats','/chat-providers','/experience/','/studio/','/desktop/','/context-','/context/','/solution-sources/','/workload-profiles'].some(prefix=>path.startsWith(prefix)))error.publicMessage=value.error?.message;
+      error.details=value.error?.details;
       if (response.status === 401 && !bootstrap) throw this.loseSession(error, session, epoch);
       throw error;
     }

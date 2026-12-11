@@ -55,7 +55,7 @@ def uv_binary():
         return uv.find_uv_bin()
     except (ImportError,FileNotFoundError):error('sandbox_resolver_missing','Install the SDK dependency uv==0.11.25 to review Docker dependencies.')
 
-def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on_accepted=None):
+def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on_accepted=None,host=False):
     preview=dependency_preview(dependencies)
     dependencies=preview['install']
     directory=Path(directory);directory.mkdir(mode=0o700,exist_ok=True)
@@ -66,8 +66,10 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
         lock={'schema_version':1,'python_version':'3.13','machine':architecture,'packages':[],'total_bytes':0,'resolver':'standard library, not installed'}
         return {**lock,'digest':digest(lock)}
     env={k:v for k,v in os.environ.items() if k in {'PATH','HOME','TMPDIR','SYSTEMROOT'}}
+    target=(architecture+'-apple-darwin' if sys.platform=='darwin' else architecture+'-unknown-linux-gnu') if host else architecture+'-manylinux_2_28'
+    python_version=str(sys.version_info.major)+'.'+str(sys.version_info.minor) if host else '3.13'
     command=[uv_binary(),'--no-config','--no-cache','pip','compile',str(source),'--format','pylock.toml','--output-file',str(output),
-             '--python',sys.executable,'--python-version','3.13','--python-platform',architecture+'-manylinux_2_28',
+             '--python',sys.executable,'--python-version',python_version,'--python-platform',target,
              '--only-binary',':all:','--no-python-downloads','--index-url','https://pypi.org/simple','--keyring-provider','disabled']
     task=python.start_preparation(command,env,operation_id_value=operation_id,timeout=60)
     if on_accepted:on_accepted(task)
@@ -83,6 +85,9 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
     except (ValueError,OSError):error('sandbox_dependency_resolution_failed','The dependency resolver returned invalid lock metadata.')
     platforms=['manylinux_2_'+str(n)+'_'+architecture for n in range(28,16,-1)]+['manylinux2014_'+architecture,'linux_'+architecture]
     tags=list(cpython_tags((3,13),platforms=platforms))+list(compatible_tags((3,13),interpreter='cp313',platforms=platforms));rank={t:i for i,t in enumerate(tags)}
+    if host:
+        from packaging.tags import sys_tags
+        rank={t:i for i,t in enumerate(sys_tags())}
     packages=data.get('packages')
     if data.get('lock-version')!='1.0' or type(packages) is not list or not 1<=len(packages)<=128:error('sandbox_dependency_resolution_failed','Expected at most128 binary-only PyPI packages.')
     wheels=[]
@@ -93,14 +98,15 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
             u=urlsplit(wheel.get('url',''));name=unquote(u.path.rsplit('/',1)[-1]);hash=wheel.get('hashes',{}).get('sha256');size=wheel.get('size')
             if u.scheme!='https' or u.netloc!='files.pythonhosted.org' or u.query or u.fragment or not re.fullmatch('[A-Za-z0-9_.+-]+\\.whl',name) or type(size) is not int or not 0<size<=2<<30 or not isinstance(hash,str) or re.fullmatch('[a-f0-9]{64}',hash) is None:
                 error('sandbox_dependency_resolution_failed','Only exact HTTPS PyPI wheel URLs with size and SHA256 may enter this lock.')
-            try:distribution,version,_,wheel_tags=parse_wheel_filename(name)
+            try:distribution,wheel_version,_,wheel_tags=parse_wheel_filename(name)
             except ValueError:error('sandbox_dependency_resolution_failed','The resolver returned an invalid wheel filename.')
-            if canonicalize_name(distribution)!=canonicalize_name(package['name']) or str(version)!=package['version']:error('sandbox_dependency_resolution_failed','Wheel identity differs from its package lock.')
+            if canonicalize_name(distribution)!=canonicalize_name(package['name']) or str(wheel_version)!=package['version']:error('sandbox_dependency_resolution_failed','Wheel identity differs from its package lock.')
             compatible=wheel_tags & rank.keys()
             if compatible:matches.append((min(rank[t] for t in compatible),{'name':package['name'],'version':package['version'],'filename':name,'url':wheel['url'],'bytes':size,'sha256':hash}))
         if not matches:error('sandbox_dependency_resolution_failed','No compatible Linux/Python3.13 binary wheel for '+package['name']+'. Source builds are unavailable.')
         wheels.append(min(matches,key=lambda x:x[0])[1])
-    lock={'schema_version':1,'python_version':'3.13','machine':architecture,'packages':wheels,'total_bytes':sum(w['bytes'] for w in wheels),'resolver':'uv0.11.25 binary-only PyPI'}
+    lock={'schema_version':1,'python_version':python_version,'machine':architecture,'packages':wheels,'total_bytes':sum(w['bytes'] for w in wheels),'resolver':'uv0.11.25 binary-only PyPI'}
+    if host:lock['platform']=sys.platform
     return {**lock,'digest':digest(lock)}
 
 def transfer(lock,directory,*,transport_factory=None,aborted=None):

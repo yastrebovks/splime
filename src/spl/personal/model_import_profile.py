@@ -14,6 +14,7 @@ def metadata_summary(raw):
 
 def geometry(metadata):
     a=metadata['architecture'];f=metadata['facts']
+    if not isinstance(a,str):return None
     layers=f.get(a+'.block_count');embedding=f.get(a+'.embedding_length');heads=f.get(a+'.attention.head_count')
     kv=f.get(a+'.attention.head_count_kv',heads)
     if any(type(n) is not int or not 0<n<=65536 for n in (layers,embedding,heads,kv)) or embedding%heads:return None
@@ -23,7 +24,7 @@ def geometry(metadata):
     return layers*kv*(key+value)*2
 
 
-def make_profile(job_id,name,weights,metadata,lineage,license,*,template=None,projector=None,runtime):
+def make_profile(job_id,name,weights,metadata,lineage,license,*,template=None,projector=None,runtime,task='chat'):
     source={k:weights[k] for k in ('kind','repo','revision','filename') if k in weights}
     source['sha256']=weights['sha256']
     kv=geometry(metadata);filetype=metadata['facts'].get('general.file_type')
@@ -33,13 +34,13 @@ def make_profile(job_id,name,weights,metadata,lineage,license,*,template=None,pr
     projector_digest=projector.get('sha256') if projector else None
     identity={'weights_sha256':weights['sha256'],'metadata_digest':metadata['metadata_digest'],'source':source,
               'lineage':lineage,'license':license,'template_override_sha256':template_digest,'projector_sha256':projector_digest}
-    return {'id':'import-'+job_id,'title':name,'kind':'chat','bytes':weights['bytes'],'files':files,
+    return {'id':'import-'+job_id,'title':name,'kind':'embedding' if task=='text.embed' else 'chat','tasks':{task:{}},'bytes':weights['bytes'],'files':files,
         'revision':digest(identity),'origin':'imported','signature_status':'Imported — not catalog-signed',
         'source_identity':source,'source':weights.get('source'),'metadata':deepcopy(metadata),'lineage':deepcopy(lineage),
         'lineage_status':'Owner-supplied labels; hashes identify these files, not the truth of the supplied ancestry.',
         'license':license or 'Not provided','license_url':None,'license_status':'Owner supplied; not verified by the catalog',
         'languages':['Not provided'],'quantization':QUANTS.get(filetype,'Unknown GGUF file type '+str(filetype)),
-        'template_source':'Explicit Jinja data' if template else 'Embedded GGUF template','template_sha256':template_digest,
+        'template_source':'Not applicable · embeddings' if task=='text.embed' else 'Explicit Jinja data' if template else 'Embedded GGUF template','template_sha256':template_digest,'template_bytes':template.get('bytes') if template else None,
         'projector_sha256':projector_digest,'projector':deepcopy(projector),'projector_use':'Recorded only; this release accepts text inputs.',
         'layers':metadata['facts'].get(metadata['architecture']+'.block_count'),
         'kv_method':'Full-layer F16 KV from GGUF geometry' if kv is not None else 'Unknown: GGUF memory geometry is incomplete','kv_bytes_per_token':kv,'compatibility_unknown':kv is None,'recurrent_bytes':0,

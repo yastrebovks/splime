@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:splime:task:image.upscale:v1",
+  "title": "Upscale",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task": {
+      "const": "image.upscale"
+    },
+    "profile": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "string",
+          "pattern": "^media:[a-f0-9]{64}(?:\\.[a-f0-9-]{36})?$",
+          "maxLength": 108
+        }
+      },
+      "required": [
+        "image"
+      ]
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": {
+          "enum": [
+            2,
+            4
+          ]
+        }
+      },
+      "required": []
+    },
+    "operation_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "task",
+    "input"
+  ],
+  "$defs": {
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "media": {
+              "type": "string",
+              "pattern": "^media:[a-f0-9]{64}(?:\\.[a-f0-9-]{36})?$",
+              "maxLength": 108
+            },
+            "seed": {
+              "type": "integer"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32768
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32768
+            }
+          },
+          "required": [
+            "media",
+            "width",
+            "height"
+          ]
+        }
+      },
+      "required": [
+        "image"
+      ]
+    }
+  }
+}

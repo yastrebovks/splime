@@ -21,7 +21,7 @@ from .validation import digest, new_id, validate
 
 DEFINITION_KEYS = ('operation_id', 'source', 'filename', 'entrypoint', 'name', 'dependencies',
                    'provenance', 'input_schema', 'input_order', 'source_digest', 'trust_mode',
-                   'created_at', 'notice', 'side_effects', 'model_access', 'sandbox_profile', 'sandbox_digest', 'sandbox_weakenings', 'sandbox_warnings', 'sandbox_warning_details', 'sandbox_baseline', 'dependency_lock', 'dependency_review_id', 'reviewed_from', 'dependency_preview', 'generated_by')
+                   'created_at', 'notice', 'side_effects', 'model_access', 'code_placement', 'sandbox_profile', 'sandbox_digest', 'sandbox_weakenings', 'sandbox_warnings', 'sandbox_warning_details', 'sandbox_baseline', 'dependency_lock', 'dependency_review_id', 'reviewed_from', 'dependency_preview', 'generated_by')
 
 
 def definition(value):
@@ -30,7 +30,7 @@ def definition(value):
 
 def execution_digest(value):
     return digest({**{k: value[k] for k in ('source', 'filename', 'entrypoint', 'dependencies', 'trust_mode')},
-                   **({'model_access':value['model_access']} if 'model_access' in value else {}), **{k:value[k] for k in ('sandbox_profile','sandbox_digest','dependency_lock','reviewed_from') if k in value}})
+                   **({'model_access':value['model_access']} if 'model_access' in value else {}), **{k:value[k] for k in ('code_placement','sandbox_profile','sandbox_digest','dependency_lock','reviewed_from') if k in value}})
 
 
 def object_yaml(value):
@@ -241,14 +241,20 @@ class Functions:
                 FROM agent_runs r,json_each(r.body,'$.trace') step WHERE json_extract(step.value,'$.proposal.solution_id')=? LIMIT 1""",(entity,)).fetchone()
             if origin:value['generated_by']=dict(zip(('agent_name','agent_id','agent_version','run_id','root_run_id'),origin))
 
-        return {**value, 'side_effects': value.get('side_effects', True), 'id': row['id'], 'function_id': row['function_id'], 'kind': 'Function',
+        from .source_signature import output_annotation
+        parsed=ast.parse(value['source'])
+        selected=next((f for f in parsed.body if isinstance(f,ast.FunctionDef) and f.name==value['entrypoint']),None)
+        output=output_annotation(selected,value['input_schema']['properties']) if selected is not None else None
+        return {**value, 'output_schema':output, 'side_effects': value.get('side_effects', True), 'id': row['id'], 'function_id': row['function_id'], 'kind': 'Function',
                 'version': record['version'], 'execution_digest': binding['execution_digest'], 'function_ref': {
                     'object_id': record['id'], 'version_id': row['version_id'], 'content_hash': record['content_hash']}}
 
-    def list(self, c=None):
+    def list(self, c=None, *, all_versions=False):
         if c is None:
             with self.store.transaction() as db:
-                return self.list(db)
+                return self.list(db,all_versions=all_versions)
+        if all_versions:
+            return [self.get(row[0],c) for row in c.execute("SELECT id FROM function_versions WHERE json_extract(body,'$.state')!='deleted' ORDER BY rowid DESC")]
         # Rank per family before paging: an unapproved head cannot hide its
         # latest approved predecessor, even after many draft versions.
         rows = c.execute("""SELECT id,function_id FROM (

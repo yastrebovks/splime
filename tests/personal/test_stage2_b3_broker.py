@@ -187,3 +187,149 @@ def test_recovery_requires_exact_native_end_and_never_restores_a_task_capability
     else:
         assert not pending and after['state']=='interrupted' and after['exit_confirmed']
         assert after['model_calls'][0]['request_end_confirmed']
+
+
+def _inbox_threads(monkeypatch):
+    import spl.personal.model_calls as module
+    started=[]
+    class ThreadProbe:
+        def __init__(self,**kw):self.kw=kw
+        def start(self):started.append(self.kw)
+        def join(self,*a):pass
+    monkeypatch.setattr(module,'Thread',ThreadProbe)
+    return started
+
+
+def _ordered_inbox(monkeypatch,root,names):
+    """Small deterministic fixture only; production traversal stays lazy."""
+    import spl.personal.model_calls as module
+    real=module.os.scandir;scans=[]
+    class Scan:
+        def __init__(self,entries):self.entries=iter(entries);self.reads=0;self.closed=False
+        def __iter__(self):return self
+        def __next__(self):
+            assert not self.closed
+            self.reads+=1
+            return next(self.entries)
+        def close(self):self.closed=True
+    def scandir(path):
+        if path!=root:return real(path)
+        with real(path) as entries:available={entry.name:entry for entry in entries}
+        scan=Scan([available[name] for name in names if name in available]);scans.append(scan)
+        return scan
+    monkeypatch.setattr(module.os,'scandir',scandir)
+    return scans
+
+
+def test_inbox_known_prefix_denies_third_request_in_its_first_pump(model_task,monkeypatch):
+    p,entity,context=model_task;names=[];started=_inbox_threads(monkeypatch)
+    scans=_ordered_inbox(monkeypatch,Path(context['directory']),names)
+    first,_=request(p,entity,context);names.append(first)
+    p.model_calls.pump(entity);p.model_calls.pump(entity)
+    assert len(started)==1 and p._get('tasks',entity)['model_usage']['calls']==1
+    second,_=request(p,entity,context);names.append(second);p.model_calls.pump(entity)
+    third,folder=request(p,entity,context);names.append(third);p.model_calls.pump(entity)
+    denied=json.loads((folder/'response.json').read_text());task=p._get('tasks',entity)
+    assert len(started)==2 and task['model_usage']=={'calls':2,'tokens':0}
+    assert len(task['model_calls'])==2
+    assert denied['state']=='failed' and 'budget' in denied['error'].lower()
+    assert denied['request_end_confirmed'] and denied['end_confirmed']
+    assert all(scan.closed for scan in scans)
+    p.model_calls.pump(entity)
+    assert len(started)==2 and p._get('tasks',entity)['model_usage']=={'calls':2,'tokens':0}
+
+
+def test_inbox_cursor_advances_past_invalid_prefix_with_bounded_work(model_task,monkeypatch):
+    p,entity,context=model_task;root=Path(context['directory']);started=_inbox_threads(monkeypatch)
+    quantum=ACCESS['calls'];names=['not-an-operation-'+str(index) for index in range(3*quantum)]
+    for name in names:(root/name).mkdir()
+    op,_=request(p,entity,context);names.append(op)
+    scans=_ordered_inbox(monkeypatch,root,names)
+    for index in range(3):
+        before=sum(scan.reads for scan in scans);p.model_calls.pump(entity)
+        assert sum(scan.reads for scan in scans)-before<=quantum
+        assert not started and op not in p.model_calls.scopes[entity]['operations']
+    p.model_calls.pump(entity)
+    assert len(scans)==1 and scans[0].closed
+    assert len(started)==1 and p._get('tasks',entity)['model_usage']=={'calls':1,'tokens':0}
+
+
+def test_denied_ledger_never_enlarges_inbox_quantum(model_task,monkeypatch):
+    p,entity,context=model_task;root=Path(context['directory']);started=_inbox_threads(monkeypatch)
+    names=[]
+    for _ in range(3*ACCESS['calls']):
+        op,_=request(p,entity,context,cap='wrong');names.append(op)
+    scans=_ordered_inbox(monkeypatch,root,names)
+    for _ in range(3):
+        before=sum(scan.reads for scan in scans);p.model_calls.pump(entity)
+        assert sum(scan.reads for scan in scans)-before<=ACCESS['calls']
+    assert len(p.model_calls.scopes[entity]['operations'])==len(names)
+    assert not started and p._get('tasks',entity)['model_usage']=={'calls':0,'tokens':0}
+
+
+def test_accepted_cancel_does_not_wait_for_inbox_cursor(model_task,monkeypatch):
+    p,entity,context=model_task;root=Path(context['directory']);names=[];started=_inbox_threads(monkeypatch)
+    scans=_ordered_inbox(monkeypatch,root,names)
+    op,folder=request(p,entity,context);names.append(op);p.model_calls.pump(entity)
+    control=p.model_calls.scopes[entity]['operations'][op];control['generation_id']='accepted-generation'
+    cancelled=[];monkeypatch.setattr(p.service.local_ai,'cancel',cancelled.append)
+    prefix=['not-an-operation-'+str(index) for index in range(3*ACCESS['calls'])]
+    for name in prefix:(root/name).mkdir()
+    names[:]=prefix+[op]
+    write_private(folder/'cancel.json',{'capability':'wrong'});p.model_calls.pump(entity)
+    assert not cancelled and not control['cancelled']
+    write_private(folder/'cancel.json',{'capability':context['capability']});p.model_calls.pump(entity)
+    assert cancelled==['accepted-generation'] and control['cancelled']
+    p.model_calls.pump(entity)
+    assert cancelled==['accepted-generation'] and len(started)==1
+    assert p._get('tasks',entity)['model_usage']=={'calls':1,'tokens':0}
+
+
+def test_inbox_retries_directory_before_atomic_request_publication(model_task,monkeypatch):
+    p,entity,context=model_task;root=Path(context['directory']);started=_inbox_threads(monkeypatch)
+    op=str(uuid4());folder=root/op;folder.mkdir();names=[op]
+    scans=_ordered_inbox(monkeypatch,root,names)
+    p.model_calls.pump(entity)
+    assert op not in p.model_calls.scopes[entity]['operations'] and not started
+    write_private(folder/'request.json',{'operation_id':op,'capability':context['capability'],
+        'value':{'profile_id':'qwen3.5-4b','prompt':'Return a note.','max_tokens':64,'thinking':'off'},'main_thread':True})
+    p.model_calls.pump(entity);p.model_calls.pump(entity)
+    assert len(started)==1 and p._get('tasks',entity)['model_usage']=={'calls':1,'tokens':0}
+    assert all(scan.closed for scan in scans)
+
+
+def test_inbox_still_refuses_symlink_and_non_directory_entries(model_task,monkeypatch):
+    p,entity,context=model_task;root=Path(context['directory']);started=_inbox_threads(monkeypatch)
+    outside=p.root/entity/'outside-inbox';outside.mkdir()
+    op=str(uuid4());(root/op).symlink_to(outside,target_is_directory=True)
+    write_private(outside/'request.json',{'operation_id':op,'capability':context['capability'],
+        'value':{'profile_id':'qwen3.5-4b','prompt':'Return a note.','max_tokens':64,'thinking':'off'},'main_thread':True})
+    plain=str(uuid4());(root/plain).write_text('not a directory')
+    _ordered_inbox(monkeypatch,root,[op,plain]);p.model_calls.pump(entity)
+    assert not started and not p.model_calls.scopes[entity]['operations']
+    assert not (outside/'response.json').exists()
+
+
+@pytest.mark.parametrize('action',['revoke','close'])
+def test_inbox_scanner_closes_on_scope_revocation_and_shutdown(model_task,monkeypatch,action):
+    p,entity,context=model_task;root=Path(context['directory']);names=[]
+    for index in range(ACCESS['calls']+1):
+        name='not-an-operation-'+str(index);(root/name).mkdir();names.append(name)
+    scans=_ordered_inbox(monkeypatch,root,names);p.model_calls.pump(entity)
+    assert len(scans)==1 and not scans[0].closed
+    if action=='revoke':p.model_calls.revoke(entity)
+    else:p.model_calls.close()
+    assert scans[0].closed and p.model_calls.scopes[entity].get('inbox_scan') is None
+
+
+def test_inbox_scanner_closes_on_read_error(model_task,monkeypatch):
+    import spl.personal.model_calls as module
+    p,entity,context=model_task;root=Path(context['directory']);real=module.os.scandir
+    class Broken:
+        closed=False
+        def __next__(self):raise OSError('controlled inbox read failure')
+        def close(self):self.closed=True
+    scan=Broken();monkeypatch.setattr(module.os,'scandir',lambda path:scan if path==root else real(path))
+    with pytest.raises(OSError,match='controlled inbox read failure'):p.model_calls.pump(entity)
+    assert scan.closed and p.model_calls.scopes[entity].get('inbox_scan') is None
+    assert p._get('tasks',entity)['model_usage']=={'calls':0,'tokens':0}

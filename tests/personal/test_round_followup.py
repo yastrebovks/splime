@@ -5,6 +5,7 @@ from uuid import uuid4
 import time
 import pytest
 from spl.personal.local_ai import LocalAI
+from spl.personal.generation_identity import loaded, resolved
 from spl.personal.local_python.service import PythonFailure
 from .test_local_python import python_service, source
 from .test_agents import publish, approve
@@ -29,10 +30,19 @@ def test_load_waits_for_transient_admission_and_can_be_cancelled():
 
 def test_generation_resource_contention_stays_queued_then_dispatches_once():
     ai=object.__new__(LocalAI);ai.request_lock=RLock();ai.lock=RLock();ai.stopping=Event()
-    ai.service=SimpleNamespace(local_python=SimpleNamespace(lock=RLock()),store=SimpleNamespace(installation_id='i',owner_id='o'))
-    ai.loaded={'profile_id':'4b','process_identity':{},'threads':4,'metal':False,'offloaded_layers':0,'load_seconds':0}
+    ai.service=SimpleNamespace(local_python=SimpleNamespace(lock=RLock()),store=SimpleNamespace(installation_id='i',owner_id='o'),
+        host=SimpleNamespace(policy=lambda:{'limits':{'memory_cap_bytes':256<<20}}))
+    # Supply the immutable acceptance/load snapshots that an actual submitted
+    # generation has; resource contention must not bypass profile pin checks.
+    profile={'id':'4b','revision':'fixture-revision','engine':{'id':'llama.cpp'},'files':[]}
+    ai.profile=lambda _:profile
+    identity=loaded(profile,{'release':'unit-runtime','sha256':'b'*64},backend='CPU',placement='host')
+    config={'context_tokens':4096,'run_on':'cpu','gpu_layers':0}
+    ai.loaded={'state':'loaded','profile_id':'4b','process_identity':{},'threads':4,'metal':False,'offloaded_layers':0,'load_seconds':0,
+        'model_identity':identity,'context_tokens':4096,'configuration':config,'memory_bytes':64<<20}
     ai.slots=[{'busy':False,'namespace':None}];ai.cancels={'g':Event()};ai.guards={'g':None}
-    record={'state':'queued'};ai._generation=lambda _,**kw:record.update(kw)
+    record={'state':'queued','resolved_model_identity':resolved(profile),'submitted_monotonic':time.monotonic()}
+    ai.generations={'g':record};ai._generation=lambda _,**kw:record.update(kw)
     waiting=Event();release=Event();effects=[]
     def admit():
         waiting.set()
@@ -45,6 +55,7 @@ def test_generation_resource_contention_stays_queued_then_dispatches_once():
         assert not effects
         release.set();thread.join(2)
         assert not thread.is_alive() and effects==['dispatch']
+        assert record['model_identity']==identity and record['state']=='generating'
     finally:release.set();thread.join(2)
 
 

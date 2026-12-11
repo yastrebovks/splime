@@ -55,13 +55,16 @@ def inventory(path: Path) -> dict[str, Any]:
             free = re.search(r"Pages free:\s+(\d+)", vm)
             inactive = re.search(r"Pages inactive:\s+(\d+)", vm)
             if page and free and inactive:
-                # Match psutil/macOS available (free includes speculative).
-                # Inactive pages are reclaimable: estimate, never a hard cap.
+                # vm_stat prints free_count - speculative_count. Restore the
+                # disjoint speculative pages once to match Mach/psutil free.
+                # https://github.com/apple-oss-distributions/system_cmds/blob/main/vm_stat/vm_stat.c
+                speculative = re.search(r"Pages speculative:\s+(\d+)", vm)
                 purgeable = re.search(r"Pages purgeable:\s+(\d+)", vm)
                 reclaimable = max(int(inactive[1]), int(purgeable[1])) if purgeable else int(inactive[1])
-                available = (int(free[1]) + reclaimable) * int(page[1])
+                available = (int(free[1]) + (int(speculative[1]) if speculative else 0) + reclaimable) * int(page[1])
                 if physical is not None:available = min(physical, available)
                 if purgeable:available_source = "vm_stat.free+max(inactive,purgeable)"
+                if speculative:available_source = available_source.replace('vm_stat.free','vm_stat.free+speculative')
         swap_raw = command(["/usr/sbin/sysctl", "-n", "vm.swapusage"])
         match = re.search(r"used = ([\d.]+)M", swap_raw or "")
         swap = int(float(match[1]) * MIB) if match else None

@@ -235,6 +235,7 @@ def test_old_driver_failure_cannot_silently_override_gpu_on(python_service,tmp_p
     from spl.personal.gpu_runtime import cuda_spec
     from spl.personal.local_python.service import PythonFailure
     ai=python_service.service.local_ai
+    ai.service.placements.choose('llama.cpp',{'placement':'host','risk_tier':'A','confirmations':['host_not_isolated'],'engine_version':'b12722'})
     h={**host(),'memory':{'total_bytes':64<<30,'available_bytes':32<<30}}
     h['gpus'][0].update(available=False,backend=None)
     old=deepcopy(h);old['gpus'][0]['driver']['version']='550.54.14'
@@ -248,8 +249,9 @@ def test_old_driver_failure_cannot_silently_override_gpu_on(python_service,tmp_p
     monkeypatch.setattr(ai,'profile',lambda _:profile)
     monkeypatch.setattr(ai,'model',lambda _:{'state':'ready','hash_verified':True})
     monkeypatch.setattr(ai,'_artifact',lambda _:weights)
-    monkeypatch.setattr(ai,'refresh_backend',lambda **kw:None)
+    monkeypatch.setattr(ai,'request_runtime',lambda **kw:(deepcopy(ai.snapshot['runtime']),'CPU runtime fixture'))
     monkeypatch.setattr(ai,'hardware_view',lambda:h)
+    monkeypatch.setattr('spl.personal.local_ai.hardware',lambda:h)
     monkeypatch.setattr(ai,'_make_room',lambda *a:pytest.fail('Stale failure permitted CPU admission with GPU On'))
     ai.snapshot['runtime']={**ai.snapshot['runtime'],'backend':'CPU'}
     with pytest.raises(PythonFailure) as error:ai._load({'profile_id':profile['id']})

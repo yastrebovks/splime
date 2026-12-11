@@ -143,12 +143,16 @@ def test_failed_native_thread_start_records_known_end_before_dispatch(native_wir
         def start(self):raise RuntimeError('controlled thread creation failure')
     monkeypatch.setattr(local_ai,'Thread',Unavailable)
     try:
-        with pytest.raises(RuntimeError,match='controlled thread creation failure'):
+        with pytest.raises(RuntimeError,match='controlled thread creation failure') as error:
             ai.chat({'profile_id':'qwen3.5-4b','session_id':'thread-unavailable','messages':[{'role':'user','content':'A note'}],
                 'tools':[],'max_tokens':32,'cache':False})
+        assert isinstance(error.value,PythonFailure) and error.value.code=='request_thread_unavailable'
+        assert error.value.public_message=='The model request could not start.'
         assert len(ai.generations)==1 and not wire['requests']
-        g=next(iter(ai.generations.values()))
+        g=ai.generation(next(iter(ai.generations)))
         assert g['state']=='failed' and g['request_end_confirmed'] and not g['native_dispatch_started']
+        assert not ai.threads and g['input_tokens']==g['output_tokens']==0
+        assert g['id'] not in ai.cancels
     finally:ai.threads.clear()  # Baseline RED has an unstarted thread; no native effect exists.
 
 

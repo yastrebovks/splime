@@ -145,7 +145,7 @@ class OfficialCuda(NativeArtifacts):
         self.owner.service.local_python._mutation()
         if type(value) is not dict or set(value)!={'backend'} or value['backend'] not in {'auto','CUDA','Vulkan','user-CUDA','CPU'}:raise PythonFailure('invalid_schema',422,'Choose auto, CUDA, Vulkan, user-CUDA or CPU.')
         host=self._host();built=self.owner.cuda_build.runtime(host)
-        candidate,reason=runtime_choice(host,self._device(),installed_cuda=self.installed(host),built_cuda=built,preference=value['backend'])
+        candidate,reason=runtime_choice(host,self._device(),installed_cuda=self.installed(host,verify=True) if value['backend']!='CPU' else None,built_cuda=built,preference=value['backend'])
         if candidate is None:raise PythonFailure('gpu_backend_unavailable',409,reason+' This backend is not installed or its software is unavailable.')
         with self.owner.lock:
             self.selection={'backend':value['backend'],'failures':[]};write_json(self.root/'backend.json',self.selection)

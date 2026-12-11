@@ -30,13 +30,16 @@ def session_witness() -> dict[str, str]:
         return str(value)
 
     try:
-        before = boot_identity()
-        first, second = read(), read()
-        after = boot_identity()
-        if first != second or before != after or not re.fullmatch(r"[0-9a-f]{64}", before):
+        # Bound the legacy compatibility sample by the stable OS UUID.
+        # kern.boottime can move with the wall clock inside the same session;
+        # comparing its hashes would falsely revoke a live controller.
+        first = read()
+        legacy = boot_identity()
+        second = read()
+        if first != second or not re.fullmatch(r"[0-9a-f]{64}", legacy):
             raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         return {"provider": "darwin-kern.bootsessionuuid-v1" if sys.platform == "darwin"
-                else "linux-proc-boot-id-v1", "session_uuid": first, "legacy_boot_sha256": before}
+                else "linux-proc-boot-id-v1", "session_uuid": first, "legacy_boot_sha256": legacy}
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as exc:
         raise PersonalError(ErrorCode.PROCESS_UNCERTAIN) from exc
 

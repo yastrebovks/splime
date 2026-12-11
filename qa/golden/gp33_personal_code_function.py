@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A4/A7: actual Function revisions and independently valid launcher codes."""
-import re,subprocess,sys
+"""A4/A7: actual Function revisions and independently valid owner launcher tickets."""
+from spl.personal.desktop_control import rpc
 from support import Personal,main,operation,APIError
 
 def check():
@@ -15,13 +15,15 @@ def check():
         except APIError as exc:assert exc.status==409
         else:raise AssertionError('An old approval authorized changed side effects')
         assert app.approve(changed)['state']=='approved'
-        def code():
-            output=subprocess.check_output([sys.executable,'-m','spl.personal.launcher','--home',str(app.home),'code'],env=app.env,text=True,timeout=5)
-            return re.findall(r'\b[0-9]{8}\b',output)[-1]
-        older,newer=code(),code();assert older!=newer
-        body=lambda value:{'code':value,'installation_id':app.session['installation_id'],'generation':app.headers['X-SPL-Generation']}
-        app.request('/bootstrap/exchange',body(older));app.request('/bootstrap/exchange',body(newer))
-        try:app.request('/bootstrap/exchange',body(older))
-        except APIError as exc:assert exc.status==401
-        else:raise AssertionError('A used code was accepted twice')
+        def grant():
+            value=rpc(app.home,'open')
+            assert value['origin']==app.origin, 'Launcher grant selected another instance'
+            return {key:value[key] for key in ('ticket','installation_id','generation')}
+        older,newer=grant(),grant();assert older['ticket']!=newer['ticket']
+        # Issuing a second owner ticket must not revoke the first; each is
+        # consumed by the actual HTTP bootstrap endpoint exactly once.
+        app.request('/bootstrap/launcher',older);app.request('/bootstrap/launcher',newer)
+        try:app.request('/bootstrap/launcher',older)
+        except APIError as exc:assert exc.status==401 and exc.value['error']['code']=='bootstrap_invalid'
+        else:raise AssertionError('A used owner launcher ticket was accepted twice')
 if __name__=='__main__':main(33,check)

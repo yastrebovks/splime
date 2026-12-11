@@ -20,10 +20,17 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def console_base_version(version):
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:\.post[1-9]\d*)?", version) if isinstance(version,str) else None
+    if not match:
+        raise ValueError('Console version must be x.y.z or x.y.z.postN')
+    return match[1]
+
+
 def verify_tree(stage, release):
     raw = (stage / 'static-integrity.json').read_bytes()
     manifest = json.loads(raw)
-    if manifest['schema_version'] != 3 or manifest['release_id'] != 'splime-' + release:
+    if manifest['schema_version'] != 3 or manifest['release_id'] != 'splime-' + console_base_version(release):
         raise ValueError('Console integrity identity mismatch')
     expected = {'static-integrity.json'}
     for name, sha in manifest['assets'].items():
@@ -37,7 +44,7 @@ def verify_tree(stage, release):
     if {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()} != expected:
         raise ValueError('Unexpected Console payload files')
     build = json.loads((stage / 'build.json').read_bytes())
-    if build['version'] != release or build['evidence_state'] != 'built':
+    if build.get('release_id') != 'splime-' + console_base_version(release) or build['version'] != release or build['evidence_state'] != 'built' or build.get('source',{}).get('ref') != 'v'+release:
         raise ValueError('Console build identity is not built evidence for this release')
     return raw, manifest
 
@@ -57,6 +64,15 @@ def unpack(archive_path, sha256, destination, release):
     stage = destination / ('splime-console-' + release)
     verify_tree(stage, release)
     return stage
+
+
+def assert_server_identity(version, console_version):
+    base = console_base_version(console_version)
+    for key in ('declared','deployment'):
+        authority = version.get(key, {})
+        if console_base_version(authority.get('version')) != base or authority.get('release_id') != 'splime-' + base:
+            raise ValueError('Server declaration/deployment does not match the Console compatibility identity')
+
 
 
 def fetch(url):
@@ -92,8 +108,9 @@ def main():
     p.add_argument('--server-version-url', default='http://127.0.0.1:9876/version')
     p.add_argument('--receipt', type=Path)
     a = p.parse_args()
-    if any(re.fullmatch(r'\d+\.\d+\.\d+', v) is None for v in [a.version, a.previous_version]):
-        p.error('versions must have three numeric components')
+    try:
+        for v in [a.version, a.previous_version]: console_base_version(v)
+    except ValueError as exc: p.error(str(exc))
     if a.verify_only:
         if not a.archive or not a.sha256:p.error('--archive and --sha256 are required')
         with tempfile.TemporaryDirectory(prefix='console-verify-') as temp:
@@ -107,8 +124,7 @@ def main():
     if not a.public_base.startswith('https://'):raise SystemExit('--public-base must use HTTPS')
     expected_version = a.previous_version if a.rollback else a.version
     version = json.loads(fetch(a.server_version_url))
-    if any(version[k].get('version') != expected_version for k in ('declared','deployment')):
-        raise ValueError('Server declaration/deployment does not match the requested Console')
+    assert_server_identity(version, expected_version)
     if a.rollback:
         raw, manifest = verify_tree(a.backup, a.previous_version)
         exchange(a.live, a.backup)
@@ -149,7 +165,7 @@ def main():
             exchange(pending,a.live)
             if not a.rollback:pending.unlink()
     if not a.rollback:pending.rename(a.backup)
-    receipt={'release_id':'splime-'+expected_version,'rollback':a.rollback,
+    receipt={'release_id':'splime-'+console_base_version(expected_version),'console_version':expected_version,'rollback':a.rollback,
         'deployed_at':datetime.datetime.now(datetime.UTC).isoformat(),
         'archive_sha256':a.sha256 if not a.rollback else None,
         'active_path':str(a.live),'previous_console_backup':str(a.backup),

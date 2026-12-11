@@ -1,6 +1,9 @@
 const paths = {
+  edit: "m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   sidebarCollapse: "M3 3h18v18H3zM9 3v18M16 9l-3 3 3 3",
   sidebarExpand: "M3 3h18v18H3zM9 3v18M13 9l3 3-3 3",
+  studio: "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z",
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   library: "M5 4h11a3 3 0 0 1 3 3v13H7a2 2 0 0 1-2-2zM7 4v14",
   adapter: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-6 6v4M9 21h6",

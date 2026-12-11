@@ -22,7 +22,7 @@ const row=(id,bytes,extra={})=>({id,title:id,bytes,downloadable:true,fit:{capaci
 const no={capacity:{status:"Won't fit on this computer"}};
 const rows=[row('large',900,{fit:no}),row('pressure',200),row('import',800,{origin:'imported',fit:no}),row('downloaded',700,{state:'ready',fit:no}),row('legacy',1,{legacy:true}),row('reference',2,{downloadable:false})];
 const a=modelList(rows,{hide_unfit:true});
-if(a.hidden!==1||a.entries.map(x=>x.id).join()!=='pressure,downloaded,import')throw Error(JSON.stringify(a));
+if(a.hidden!==3||a.entries.map(x=>x.id).join()!=='pressure')throw Error(JSON.stringify(a));
 const b=modelList(rows,{model_sort:'size_desc'});
 if(b.entries.map(x=>x.id).join()!=='large,import,downloaded,pressure')throw Error(JSON.stringify(b));
 '''.replace('URL',repr(source))

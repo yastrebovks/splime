@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:splime:task:ocr.document:v1",
+  "title": "Read text",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task": {
+      "const": "ocr.document"
+    },
+    "profile": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "document": {
+          "type": "string",
+          "pattern": "^media:[a-f0-9]{64}(?:\\.[a-f0-9-]{36})?$",
+          "maxLength": 108
+        }
+      },
+      "required": [
+        "document"
+      ]
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "type": "string",
+          "pattern": "^(all|[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*)$",
+          "maxLength": 1024
+        },
+        "output": {
+          "enum": [
+            "markdown",
+            "text",
+            "blocks"
+          ]
+        },
+        "dpi": {
+          "type": "integer",
+          "minimum": 72,
+          "maximum": 600
+        }
+      },
+      "required": []
+    },
+    "operation_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "task",
+    "input"
+  ],
+  "$defs": {
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "markdown": {
+                "type": "string",
+                "maxLength": 32768
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 32768
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "minItems": 0,
+                "maxItems": 10000
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 0,
+                "maxItems": 100
+              }
+            },
+            "required": [
+              "index",
+              "markdown",
+              "text",
+              "warnings"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 10000
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000000
+        }
+      },
+      "required": [
+        "pages",
+        "text"
+      ]
+    }
+  }
+}

@@ -1,0 +1,414 @@
+{
+  "compatible_number_to_number": {
+    "budgets": {
+      "depth": 0,
+      "fanout": 0,
+      "seconds": 60,
+      "steps": 8,
+      "tokens": 1024,
+      "tool_calls": 3
+    },
+    "bundle": {
+      "bytes": 0,
+      "members": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "dependencies": [
+      {
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "kind": "function",
+        "manifest_hash": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "output_schema": {
+          "type": "number"
+        },
+        "ref": "producer",
+        "registry_origin": "http://127.0.0.1:63954",
+        "release_id": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "source_digest": "0f8eb535089550fc60e55c986f4fcba7a6b5d50a0fe944ab141519c5f7dafbcc"
+      },
+      {
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "kind": "function",
+        "manifest_hash": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "output_schema": {
+          "type": "object"
+        },
+        "ref": "consumer",
+        "registry_origin": "http://127.0.0.1:63954",
+        "release_id": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "source_digest": "0f8eb535089550fc60e55c986f4fcba7a6b5d50a0fe944ab141519c5f7dafbcc"
+      }
+    ],
+    "identity": {
+      "library": "audits",
+      "name": "invoice-pipeline-text",
+      "owner": "@independent-curator",
+      "release_id": "7f89df0b-a4c9-4cc1-a0da-a19c3722c93b",
+      "version": 1,
+      "version_id": "037ddb04-9c83-4183-9a84-43a36be926b2"
+    },
+    "licenses": {
+      "code": "Apache-2.0",
+      "models": [],
+      "recipe": "Apache-2.0"
+    },
+    "minimum_consumer_version": "0.6.3",
+    "models": [],
+    "permissions": [
+      {
+        "description": "Execute only the separately reviewed immutable stdlib ledger Function on explicit input.",
+        "id": "review-ledger-function",
+        "kind": "tool",
+        "required": true
+      }
+    ],
+    "provenance": {
+      "publisher": "independent audit",
+      "source_release": null,
+      "source_revision": "independent-20261210",
+      "traffic_class": "curator_fixture"
+    },
+    "quality_evidence": [],
+    "recipe": {
+      "agents": [],
+      "concurrency": 1,
+      "edges": [
+        {
+          "from": "produce",
+          "to": "consume"
+        }
+      ],
+      "entrypoint": "report",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "kind": "workflow",
+      "on_error": "stop",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "outputs": {
+        "report": {
+          "step": {
+            "id": "consume",
+            "output": "result"
+          }
+        }
+      },
+      "steps": [
+        {
+          "id": "produce",
+          "kind": "function",
+          "ref": "producer",
+          "bindings": {
+            "value": {
+              "field": "value"
+            }
+          }
+        },
+        {
+          "id": "consume",
+          "kind": "function",
+          "ref": "consumer",
+          "bindings": {
+            "value": {
+              "step": {
+                "id": "produce",
+                "output": "result"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "required_capabilities": [
+      "spl.personal.recipe_import.v1"
+    ],
+    "requirements": [
+      {
+        "capabilities": [],
+        "memory_model": {
+          "kv_bytes_per_token": 0,
+          "reserve_bytes": 0,
+          "source": "synthetic stdlib fixture; no model weights",
+          "uncertainty_bytes": 0,
+          "weights_bytes": 0,
+          "workspace_bytes": 1048576
+        },
+        "ref": "stdlib",
+        "supported_targets": []
+      }
+    ],
+    "runtimes": [],
+    "schema": "spl.public_workflow_recipe_manifest.v1",
+    "settings": [
+      {
+        "context_tokens": 1024,
+        "kv_type": "f16",
+        "max_output_tokens": 128,
+        "offload": "cpu",
+        "ref": "stdlib",
+        "sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95
+        },
+        "slots": 1,
+        "thinking": "off"
+      }
+    ],
+    "summary": "Independent no-model signed workflow over user-supplied synthetic invoice data.",
+    "title": "Invoices \u2192 validation \u2192 totals \u2192 reproducible report",
+    "variants": [
+      {
+        "id": "stdlib",
+        "model_refs": [],
+        "requirements_ref": "stdlib",
+        "settings_ref": "stdlib",
+        "title": "Python standard library; no model"
+      }
+    ]
+  },
+  "incompatible_string_to_object": {
+    "budgets": {
+      "depth": 0,
+      "fanout": 0,
+      "seconds": 60,
+      "steps": 8,
+      "tokens": 1024,
+      "tool_calls": 3
+    },
+    "bundle": {
+      "bytes": 0,
+      "members": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "dependencies": [
+      {
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "kind": "function",
+        "manifest_hash": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "output_schema": {
+          "type": "string"
+        },
+        "ref": "producer",
+        "registry_origin": "http://127.0.0.1:63954",
+        "release_id": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "source_digest": "0f8eb535089550fc60e55c986f4fcba7a6b5d50a0fe944ab141519c5f7dafbcc"
+      },
+      {
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "kind": "function",
+        "manifest_hash": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "output_schema": {
+          "type": "object"
+        },
+        "ref": "consumer",
+        "registry_origin": "http://127.0.0.1:63954",
+        "release_id": "fe8162aec8c3facd5c1a9812878c6223544b3c8e67ec8c8078a4efe71138b4a4",
+        "source_digest": "0f8eb535089550fc60e55c986f4fcba7a6b5d50a0fe944ab141519c5f7dafbcc"
+      }
+    ],
+    "identity": {
+      "library": "audits",
+      "name": "invoice-pipeline-text",
+      "owner": "@independent-curator",
+      "release_id": "7f89df0b-a4c9-4cc1-a0da-a19c3722c93b",
+      "version": 1,
+      "version_id": "037ddb04-9c83-4183-9a84-43a36be926b2"
+    },
+    "licenses": {
+      "code": "Apache-2.0",
+      "models": [],
+      "recipe": "Apache-2.0"
+    },
+    "minimum_consumer_version": "0.6.3",
+    "models": [],
+    "permissions": [
+      {
+        "description": "Execute only the separately reviewed immutable stdlib ledger Function on explicit input.",
+        "id": "review-ledger-function",
+        "kind": "tool",
+        "required": true
+      }
+    ],
+    "provenance": {
+      "publisher": "independent audit",
+      "source_release": null,
+      "source_revision": "independent-20261210",
+      "traffic_class": "curator_fixture"
+    },
+    "quality_evidence": [],
+    "recipe": {
+      "agents": [],
+      "concurrency": 1,
+      "edges": [
+        {
+          "from": "produce",
+          "to": "consume"
+        }
+      ],
+      "entrypoint": "report",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "kind": "workflow",
+      "on_error": "stop",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "outputs": {
+        "report": {
+          "step": {
+            "id": "consume",
+            "output": "result"
+          }
+        }
+      },
+      "steps": [
+        {
+          "id": "produce",
+          "kind": "function",
+          "ref": "producer",
+          "bindings": {
+            "value": {
+              "field": "value"
+            }
+          }
+        },
+        {
+          "id": "consume",
+          "kind": "function",
+          "ref": "consumer",
+          "bindings": {
+            "value": {
+              "step": {
+                "id": "produce",
+                "output": "result"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "required_capabilities": [
+      "spl.personal.recipe_import.v1"
+    ],
+    "requirements": [
+      {
+        "capabilities": [],
+        "memory_model": {
+          "kv_bytes_per_token": 0,
+          "reserve_bytes": 0,
+          "source": "synthetic stdlib fixture; no model weights",
+          "uncertainty_bytes": 0,
+          "weights_bytes": 0,
+          "workspace_bytes": 1048576
+        },
+        "ref": "stdlib",
+        "supported_targets": []
+      }
+    ],
+    "runtimes": [],
+    "schema": "spl.public_workflow_recipe_manifest.v1",
+    "settings": [
+      {
+        "context_tokens": 1024,
+        "kv_type": "f16",
+        "max_output_tokens": 128,
+        "offload": "cpu",
+        "ref": "stdlib",
+        "sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95
+        },
+        "slots": 1,
+        "thinking": "off"
+      }
+    ],
+    "summary": "Independent no-model signed workflow over user-supplied synthetic invoice data.",
+    "title": "Invoices \u2192 validation \u2192 totals \u2192 reproducible report",
+    "variants": [
+      {
+        "id": "stdlib",
+        "model_refs": [],
+        "requirements_ref": "stdlib",
+        "settings_ref": "stdlib",
+        "title": "Python standard library; no model"
+      }
+    ]
+  }
+}

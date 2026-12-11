@@ -19,11 +19,19 @@ PROFILE=dict(schema_version=1,profile='serial-software11',computing_tasks=1,infe
 _TURN = ContextVar('host_task_turn11', default=None)
 
 def _parent(host,conn,proof):
-    from .host_resources import controller_identity
+    from .host_resources import controller_identity,controller_session_identity
     if not proof or proof['root']!=str(host.root) or proof['epoch']!=host.epoch:return None
     row=conn.execute('SELECT * FROM allocations WHERE key=?',(proof['key'],)).fetchone()
     current=controller_identity()
-    if row is None or row['state']!='reserved' or row['epoch']!=host.epoch or row['scope']!=proof['scope'] or row['controller']!=proof['controller'] or any(json.loads(row['controller'])[k]!=current[k] for k in ('pid','start','pgid','command','boot')):return None
+    if row is None:return None
+    owner=json.loads(row['controller'])
+    session=controller_session_identity(owner)
+    current_session=controller_session_identity(current)
+    # New witnesses bind to the stable OS session. Legacy witnesses retain
+    # their exact boot check; a malformed typed witness never falls back.
+    same_session=(session is not None and current_session is not None and
+                  (session==current_session if 'os_session' in owner else owner['boot']==current['boot']))
+    if row['state']!='reserved' or row['epoch']!=host.epoch or row['scope']!=proof['scope'] or row['controller']!=proof['controller'] or not same_session or any(owner[k]!=current[k] for k in ('pid','start','pgid','command')):return None
     c=json.loads(row['consumer']) or {}
     if c.get('kind')!='task11' or c.get('task_id')!=proof['task_id'] or row['process'] or row['prep'] or row['uncertainty'] is not None:return None
     return row

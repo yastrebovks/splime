@@ -113,20 +113,29 @@ def running(home):
     except (OSError,RuntimeError,ValueError):return None
 
 
-def ensure_running(home):
+def ensure_running(home,*,port=18903,reserve=10_737_418_240,dispatch_profile=None):
     from .launcher import control_home
     from .database import safe_directory
     from .registry_mcp_config import stable_python
-    home=control_home(Path(home));fd=safe_directory(home);os.close(fd)
+    home=control_home(Path(home));fd=safe_directory(home)
+    try:
+        if os.fstat(fd).st_uid!=os.getuid():raise ValueError('Personal home must belong to your user.')
+        os.fchmod(fd,0o700)
+    finally:os.close(fd)
     descriptor=os.open(home/'desktop-start.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     try:
+        info=os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:raise ValueError('Unsafe Personal startup lock.')
+        os.fchmod(descriptor,0o600)
         fcntl.flock(descriptor,fcntl.LOCK_EX)
         current=running(home)
         if current:return current
-        with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         log=os.open(home/'personal.log',os.O_CREAT|os.O_APPEND|os.O_WRONLY|os.O_NOFOLLOW,0o600)
         try:
-            child=subprocess.Popen([stable_python(),'-m','spl.personal.launcher','serve','--home',str(home),'--port',str(port),'--quiet'],
+            info=os.fstat(log)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:raise ValueError('Unsafe Personal log.')
+            os.fchmod(log,0o600)
+            child=subprocess.Popen([stable_python(),'-m','spl.personal.launcher','serve','--home',str(home),'--port',str(port),'--auto-port','--reserve-bytes',str(reserve),'--quiet',*(['--dispatch-profile',dispatch_profile] if dispatch_profile else [])],
                 stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True)
         finally:os.close(log)
         deadline=time.monotonic()+30
@@ -142,8 +151,8 @@ def ensure_running(home):
 def handoff(home):
     from .desktop_control import rpc as _rpc
     ensure_running(home)
-    value=_rpc(home,'open')
-    return value['origin']+'/#signin='+value['code']
+    value=_rpc(home,'browser')
+    return value['browser_url']
 
 
 def open_window(url):
@@ -194,7 +203,8 @@ def start_tray(home):
 def main(argv):
     parser=argparse.ArgumentParser(description='Install and launch splime Personal for this user.')
     parser.add_argument('action',choices=['install','uninstall','launch'])
-    parser.add_argument('--home',type=Path,default=Path.home()/'.local/share/splime/personal')
+    from .home import default_home
+    parser.add_argument('--home',type=Path,default=default_home(),help='Data directory (default: ~/splime-personal)')
     parser.add_argument('--background',action='store_true')
     args=parser.parse_args(argv)
     try:

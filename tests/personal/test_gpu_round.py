@@ -22,6 +22,15 @@ def test_unified_memory_is_not_reserved_twice():
     p=offload_plan({'bytes':3<<30,'layers':32},{'terms':{'resident_bytes':5<<30}}, {'id':'metal','backend':'Metal','available':True,'unified_memory':True},'auto',-1,0)
     assert p['ram_bytes']==5<<30 and p['vram_bytes']==0 and p['layers']==-1
 
+def test_partial_offload_keeps_projector_as_fixed_gpu_memory():
+    from spl.personal.gpu import offload_plan
+    profile={'bytes':1400,'projector_bytes':400,'layers':10}
+    fit={'terms':{'resident_bytes':2000,'workspace_bytes':100}}
+    gpu={'id':'0','backend':'CUDA','available':True,'memory_bytes':1000}
+    plan=offload_plan(profile,fit,gpu,'auto',-1)
+    assert plan['layers']==5 and plan['vram_bytes']==1000 and plan['ram_bytes']==1000
+    assert offload_plan(profile,fit,{**gpu,'memory_bytes':499},'auto',-1)['layers']==0
+
 def test_no_toolkit_refuses_cuda_before_any_transfer(tmp_path):
     from spl.personal.gpu_runtime import check_cuda_build
     with pytest.raises(ModelError,match='CUDA toolkit'):check_cuda_build({'os':'Linux','cuda':{'toolkit':None}},tmp_path)

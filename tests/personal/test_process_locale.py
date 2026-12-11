@@ -77,30 +77,65 @@ def test_existing_witness_keeps_ownership_when_locale_changes(date,monkeypatch):
 
 
 @pytest.mark.parametrize('locale',['ru_RU.UTF-8','C'])
-def test_personal_public_cli_code_is_english_and_port_error_is_actionable(tmp_path,locale):
+def test_personal_public_cli_bootstrap_is_english_and_port_error_is_actionable(tmp_path,locale):
     import signal,socket,subprocess,sys,time,urllib.request,urllib.error
-    home=tmp_path/'personal';env={**os.environ,'LANG':locale,'SPL_PERSONAL_HOST_ROOT':str(tmp_path/'host')}
+    from spl.personal.local_python.mcp import PersonalClient
+    from spl.personal.desktop import running,quit_personal
+    home=tmp_path/'personal';auto_home=tmp_path/'automatic personal'
+    env={**os.environ,'LANG':locale,'SPL_PERSONAL_HOST_ROOT':str(tmp_path/'host')}
     env.pop('LC_ALL',None)
     if locale=='C':env['LC_ALL']='C'
-    rejected=subprocess.run([sys.executable,'-m','spl.personal.launcher','--home',str(home),'--port','0','serve'],env=env,capture_output=True,text=True,timeout=20)
+    auto_env={**env,'SPL_PERSONAL_HOST_ROOT':str(tmp_path/'automatic-host')}
+    cli=[sys.executable,'-m','spl.personal.launcher']
+    help_result=subprocess.run([*cli,'--help'],env=env,capture_output=True,text=True,timeout=20)
+    assert help_result.returncode==0 and 'Start Personal in the background' in help_result.stdout
+    assert 'splime-personal --home' in help_result.stdout and '--no-browser' in help_result.stdout
+    removed=subprocess.run([*cli,'--home',str(home),'code'],env=env,capture_output=True,text=True,timeout=20)
+    assert removed.returncode==2 and 'invalid choice' in removed.stderr
+    rejected=subprocess.run([*cli,'--home',str(home),'--port','0','serve'],env=env,capture_output=True,text=True,timeout=20)
     assert rejected.returncode==2
     assert '--port' in rejected.stderr and '1024' in rejected.stderr and '65535' in rejected.stderr
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+    origin='http://127.0.0.1:'+str(port)
     with (tmp_path/'serve.log').open('w+') as log:
-        child=subprocess.Popen([sys.executable,'-m','spl.personal.launcher','--home',str(home),'--port',str(port),'serve'],env=env,stdout=log,stderr=log,start_new_session=True)
+        child=subprocess.Popen([*cli,'--home',str(home),'--port',str(port),'--reserve-bytes','0','serve'],env=env,stdout=log,stderr=log,start_new_session=True)
         try:
             deadline=time.monotonic()+20
             while True:
                 assert child.poll() is None,'Personal stopped before HTTP readiness'
                 try:
-                    urllib.request.urlopen('http://127.0.0.1:'+str(port)+'/',timeout=1).close();break
+                    urllib.request.urlopen(origin+'/',timeout=1).close();break
                 except (urllib.error.URLError,TimeoutError):
                     assert time.monotonic()<deadline
                     time.sleep(.03)
-            result=subprocess.run([sys.executable,'-m','spl.personal.launcher','--home',str(home),'code'],env=env,capture_output=True,text=True,timeout=10)
-            assert result.returncode==0
-            assert 'One-time code (60 seconds)' in result.stdout
-            assert not any('\u0400'<=c<='\u04ff' for c in result.stdout)
+            client=PersonalClient(home);session=client.call('/session')
+            assert client.origin==origin and session['generation']==client.session['generation']
+            occupied=subprocess.run([*cli,'--home',str(tmp_path/'occupied'),'--port',str(port),'--reserve-bytes','0','serve'],env=env,capture_output=True,text=True,timeout=20)
+            assert occupied.returncode!=0 and 'already in use' in occupied.stderr and '--port' in occupied.stderr
+            assert 'without serve' in occupied.stderr and 'automatically' in occupied.stderr and 'Traceback' not in occupied.stderr
+            assert child.poll() is None and client.call('/session')['generation']==session['generation']
+            ordinary=[*cli,'--home',str(auto_home),'--port',str(port),'--reserve-bytes','0','--no-browser']
+            launched=subprocess.run(ordinary,env=auto_env,capture_output=True,text=True,timeout=35)
+            assert launched.returncode==0
+            second=PersonalClient(auto_home);second_session=second.call('/session')
+            assert second.origin!=origin and second.origin in launched.stdout
+            repeated=subprocess.run(ordinary,env=auto_env,capture_output=True,text=True,timeout=15)
+            assert repeated.returncode==0 and second.origin in repeated.stdout
+            assert second.call('/session')['generation']==second_session['generation']
+            assert child.poll() is None and client.call('/session')['generation']==session['generation']
+            log.flush();log.seek(0)
+            observed='\n'.join((help_result.stdout,help_result.stderr,removed.stdout,removed.stderr,rejected.stdout,rejected.stderr,
+                                occupied.stdout,occupied.stderr,launched.stdout,launched.stderr,repeated.stdout,repeated.stderr,
+                                log.read(),(auto_home/'personal.log').read_text()))
+            assert not any('\u0400'<=c<='\u04ff' for c in observed)
+            assert 'One-time code' not in observed and 'ticket=' not in observed
+            secrets=[]
+            for connection in (client,second):
+                secrets.extend((connection.session['csrf'],connection.session['session_nonce']))
+                for handler in connection.client.handlers:
+                    secrets.extend(cookie.value for cookie in getattr(handler,'cookiejar',()))
+            assert all(value and value not in observed for value in secrets), 'Owner session secret entered CLI output or logs'
         finally:
+            if running(auto_home):quit_personal(auto_home)
             if child.poll() is None:os.killpg(child.pid,signal.SIGTERM)
             child.wait(timeout=10)

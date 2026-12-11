@@ -47,8 +47,19 @@ def proposal(self,entity,call):
                 'sandbox_profile':manager.editable(config['profile'])},_generated_by={'agent_id':r['pinned']['id'],'agent_name':r['name'],'agent_version':r['pinned']['version'],'run_id':r['id'],'root_run_id':r['root_run_id']})
         except PythonFailure as exc:
             return {'is_error':True,'code':exc.code,'content':exc.public_message}
+        # Bind defaults and validate the exact signature before any approval.
+        from .function_inputs import arguments_for
+        try:arguments=arguments_for(f['input_schema'],call['arguments'].get('arguments',{}))
+        except PythonFailure as exc:
+            current=self._check(entity)
+            if current['repairs']>=current['pinned']['definition']['repair_attempts']:
+                from .agents import StopAgent
+                raise StopAgent('failed','Invalid Function arguments; the approved repair budget is exhausted. '+exc.public_message) from exc
+            current['repairs']+=1;self._save(current)
+            self._event(entity,'invalid_call',code=exc.code,message=exc.public_message,repair=current['repairs'])
+            return {'is_error':True,'code':exc.code,'content':exc.public_message,'input_schema':f['input_schema']}
         p={'kind':'sandbox_code','id':new_id(),'name':'propose_function','solution_id':f['id'],'function_ref':f['function_ref'],
-            'source':f['source'],'source_digest':f['source_digest'],'dependencies':f['dependencies'],'dependency_preview':f.get('dependency_preview',{}),'arguments':deepcopy(call['arguments'].get('arguments',{})),
+            'source':f['source'],'source_digest':f['source_digest'],'dependencies':f['dependencies'],'dependency_preview':f.get('dependency_preview',{}),'arguments':arguments,
             'sandbox_profile':f['sandbox_profile'],'sandbox_digest':f['sandbox_digest'],'sandbox_weakenings':f['sandbox_weakenings'],'sandbox_warnings':f['sandbox_warnings'],'sandbox_warning_details':f.get('sandbox_warning_details',{}),
             'caller':r['caller'],'root_run_id':r['root_run_id'],'call_index':r['tool_index'],'call_digest':digest(call)}
         p['digest']=digest(p)
@@ -64,10 +75,23 @@ def proposal(self,entity,call):
         if original['state']=='revoked' or original['source_digest']!=p['source_digest']:policy.error('sandbox_proposal_changed','The exact proposed Function was revoked or changed.',403)
         if (not pending or pending['id']!=p['id'] or pending['digest']!=p['digest'] or now['tool_index']!=p['call_index']
             or digest(now['calls'][now['tool_index']])!=p['call_digest'] or definition['digest']!=p['sandbox_digest']
-            or now.get('decision') not in {'approve','sandbox_auto'}
+            or now.get('decision') not in {'approve','sandbox_auto','approve_host'}
             or now.get('decision')=='sandbox_auto' and (definition['approval']!='auto' or not definition['auto_confirmed'] or p['dependencies'])):
             policy.error('sandbox_proposal_changed','The exact code proposal or owner decision changed.',403)
     right()
+    if r.get('decision')=='approve_host':
+        from .code_placements import HostProposalGrant
+        f=self.service.local_python.functions.get(r['host_function_id'])
+        def host_right():
+            right();now=self._check(entity)
+            if now.get('decision')!='approve_host' or now.get('host_function_id')!=f['id'] or f['code_placement']['one_call']!=p['id']:
+                policy.error('sandbox_proposal_changed','The exact one-call host approval changed.',403)
+            self.service.code_placements.guard(f)
+        grant=HostProposalGrant(f['id'],host_right)
+        try:
+            return self._execute(entity,{'name':'propose_function','engine':'native','function_ref':f['function_ref'],'solution_id':f['id'],'approval':'ask'},
+                                 {**call,'arguments':p['arguments']},proposal_grant=grant,already_charged=True)
+        finally:self.service.placements.revoke(f['code_placement']['id'])
     if p['kind']=='sandbox_code' and p['dependencies']:
         import time
         while True:

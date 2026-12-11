@@ -5,7 +5,7 @@ import argparse,datetime,importlib,importlib.metadata as metadata,json,os,platfo
 from packaging.requirements import Requirement
 
 SDK=Path(__file__).resolve().parents[2]
-def check(target):
+def check(target, *, ui_only=False):
     start=time.monotonic();checks=[]
     def record(name,ok,detail,remediation='Repair this QA environment before rerunning the preflight; do not start the full gate.'):
         checks.append({'name':name,'status':'PASS' if ok else 'FAIL','detail':detail,**({'remediation':remediation} if not ok else {})})
@@ -37,21 +37,27 @@ def check(target):
     record('Chromium executable',chrome.is_file(),str(chrome),'Set SPL_CHROME to the existing Chrome/Chromium executable; do not download another browser.')
     axe=Path(os.environ.get('SPL_AXE_MODULE','/private/tmp/splime-personal-ux-axe.min.js'))
     record('axe-core',axe.is_file(),str(axe),'Set SPL_AXE_MODULE to the existing axe-core script (mount it read-only in Linux).')
-    if chrome.is_file():
-        try:from playwright.sync_api import sync_playwright,Error as BrowserError
-        except ImportError as exc:record('Browser launch',False,str(exc),'Install the declared Playwright test dependency from the approved offline wheels.')
-        else:
-            try:
-                with sync_playwright() as p:
-                    browser=p.chromium.launch(executable_path=str(chrome),headless=True,args=['--no-sandbox'] if target=='linux' else [])
-                    page=browser.new_page();page.set_content('<title>QA preflight</title>');assert page.title()=='QA preflight'
-                    if axe.is_file():page.add_script_tag(path=str(axe));assert page.evaluate('typeof axe.run')=='function'
-                    browser.close()
-                record('Browser launch',True,'Headless launch and local HTML/axe; no download or screenshot')
-            except (BrowserError,AssertionError,OSError) as exc:record('Browser launch',False,str(exc),'Repair the existing Playwright/Chromium pairing or set SPL_CHROME to a working installed browser.')
+    try:from playwright.sync_api import sync_playwright,Error as BrowserError
+    except ImportError as exc:record('Browser engines',False,str(exc),'Install the declared Playwright test dependency from approved wheels.')
+    else:
+        with sync_playwright() as p:
+            for engine in ('chromium','firefox','webkit'):
+                try:
+                    options={'headless':True}
+                    if engine=='chromium':options.update(executable_path=str(chrome),args=['--no-sandbox'] if target=='linux' else [])
+                    browser=getattr(p,engine).launch(**options)
+                    try:
+                        page=browser.new_page();page.set_content('<title>QA preflight</title>');assert page.title()=='QA preflight'
+                        if axe.is_file():page.add_script_tag(path=str(axe));assert page.evaluate('typeof axe.run')=='function'
+                        record('Browser '+engine,True,browser.version+'; headless launch and local HTML/axe')
+                    finally:browser.close()
+                except (BrowserError,AssertionError,OSError) as exc:
+                    record('Browser '+engine,False,str(exc),'Prepare this platform’s exact Playwright browser cache before the gate: python -m playwright install firefox webkit (owner consent required for downloads); Linux: mount the preapproved Linux cache read-only and set PLAYWRIGHT_BROWSERS_PATH. Never substitute Chromium for a missing engine.')
+    previous=Path(os.environ.get('SPL_PREVIOUS_CONSOLE_ARCHIVE',SDK.parent/'Release/release-0.6.3/public/splime-console-0.6.3.tar.gz'))
+    record('Previous Console archive',previous.is_file(),str(previous),'Prepare the immutable 0.6.3 Console archive before the gate and set SPL_PREVIOUS_CONSOLE_ARCHIVE; no test-time download.')
     free=shutil.disk_usage(Path(os.environ.get('TMPDIR','/tmp'))).free
     record('Free disk',free>=8*(1<<30),f'{free/(1<<30):.1f} GiB available; at least 8 GiB required','Free at least 8 GiB on the temporary-files volume; the owner chooses any deletions.')
-    if target=='macos':
+    if target=='macos' and not ui_only:
         pnpm=Path.home()/'.cache/node/corepack/v1/pnpm/11.9.0/bin/pnpm.cjs'
         record('pnpm',pnpm.is_file(),str(pnpm),'Restore the existing pnpm 11.9.0 runner at '+str(pnpm))
         command('Docker daemon',['docker','info','--format','{{.ServerVersion}}'],'Start the already installed Docker Desktop and rerun preflight.')
@@ -72,11 +78,11 @@ def check(target):
         for artifact in runtime_files(runtime) if runtime else []:
             path=cache/(artifact['sha256']+'.tar.gz')
             record('Runtime cache',path.is_file() and path.stat().st_size==artifact['bytes'],str(path),'Restore the previously approved cached runtime archive; do not download one in this round.')
-    return {'status':'PASS' if all(c['status']=='PASS' for c in checks) else 'FAIL','platform':target,'host_platform':platform.platform(),'python':sys.version,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'seconds':time.monotonic()-start,'no_downloads':True,'checks':checks}
+    return {'status':'PASS' if all(c['status']=='PASS' for c in checks) else 'FAIL','platform':target,'host_platform':platform.platform(),'python':sys.version,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'seconds':time.monotonic()-start,'no_downloads':True,'browser_engines':['chromium','firefox','webkit'],'scope':'ui' if ui_only else 'full','checks':checks}
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--platform',choices=['macos','linux'],required=True);parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
-    result=check(args.platform);args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(result,indent=2)+'\n')
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--platform',choices=['macos','linux'],required=True);parser.add_argument('--ui-only',action='store_true');parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
+    result=check(args.platform,ui_only=args.ui_only);args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(result,indent=2)+'\n')
     for c in result['checks']:
         if c['status']=='FAIL':print('FAIL '+c['name']+': '+c['detail']+'\nREMEDIATION: '+c['remediation'])
     print('QA preflight '+result['status']+' ('+args.platform+', '+str(round(result['seconds'],2))+'s)');raise SystemExit(0 if result['status']=='PASS' else 1)

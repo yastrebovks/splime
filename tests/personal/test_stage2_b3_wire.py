@@ -38,9 +38,14 @@ def native_wire(python_service):
     thread=Thread(target=http.serve_forever,daemon=True);thread.start()
     ai.port=http.server_port;ai.headers={'Content-Type':'application/json'}
     ai.loaded={'state':'loaded','profile_id':'qwen3.5-4b','memory_bytes':1<<20,'threads':1,
-               'process_identity':{'pid':1,'started_at':0},'metal':False,'offloaded_layers':0,'load_seconds':0,'last_used':time.monotonic(),'idle_seconds':3600}
+               'process_identity':{'pid':1,'started_at':0},'exit_confirmed':False,'metal':False,'offloaded_layers':0,'load_seconds':0,'last_used':time.monotonic(),'idle_seconds':3600}
+    # Mirror the configuration and frozen identity of a successfully loaded
+    # runtime; no real weights are used by this loopback protocol fixture.
+    from spl.personal.generation_identity import loaded
+    ai.loaded.update(context_tokens=4096,configuration={'context_tokens':4096,'run_on':'cpu','gpu_layers':0},
+                     model_identity=loaded(ai.profile('qwen3.5-4b'),{'release':'wire-fixture','sha256':'b'*64},backend='CPU',placement='host'))
     ai.slots=[{'busy':False,'namespace':None}]
-    ai.server=SimpleNamespace(status=lambda:{'memory_bytes':1<<20})
+    ai.server=SimpleNamespace(directory=ai.root/'fake-native-process',status=lambda:{'memory_bytes':1<<20},close=lambda **kw:False,ended=lambda:False)
     try:yield ai,wire
     finally:
         for t in list(ai.threads.values()):t.join(5);assert not t.is_alive()
@@ -70,6 +75,7 @@ def test_native_schema_uses_nested_wire_wrapper_and_explicit_thinking(native_wir
     assert payload['reasoning_budget_tokens']==(32 if thinking=='on' else 0)
     assert g['reasoning_budget_tokens']==payload['reasoning_budget_tokens']
     assert 'violet-canary-739' not in json.dumps(payload['messages'])
+
 
 @pytest.mark.parametrize('text,reasoning,finish',[
     ('"violet-canary-739"','','stop'),('[]','','stop'),('null','','stop'),
@@ -114,9 +120,11 @@ def test_failed_task_acceptance_cannot_leave_a_queued_native_request(native_wire
                  'tools':[],'max_tokens':64,'cache':False},on_accepted=unavailable)
     assert not wire['requests'] and not ai.threads and not ai.slots[0]['busy']
     assert len(ai.generations)==1
-    record=next(iter(ai.generations.values()))
+    entity=next(iter(ai.generations))
+    record=ai.generation(entity)
     assert record['state']=='failed' and record['request_end_confirmed'] and not record['native_dispatch_started']
     assert record['id'] not in ai.guards
+    assert record['id'] not in ai.cancels
 
 
 def test_scoped_guard_is_checked_before_native_admission(native_wire):

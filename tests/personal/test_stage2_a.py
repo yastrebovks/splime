@@ -97,7 +97,7 @@ def test_every_personal_code_lives_its_full_60_seconds_and_is_single_use():
 def test_queued_generation_explains_occupant_position_and_automatic_start():
     from threading import RLock
     from spl.personal.local_ai import LocalAI
-    ai=object.__new__(LocalAI);ai.lock=RLock()
+    ai=object.__new__(LocalAI);ai.lock=RLock();ai.loaded=None
     ai.generations={'active':{'id':'active','state':'generating','created_at':0,'request_label':'Agent Note reader'},
                     'q1':{'id':'q1','state':'queued','created_at':1},
                     'q2':{'id':'q2','state':'queued','created_at':2,'queue_resource':'CPU'}}

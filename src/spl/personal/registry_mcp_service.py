@@ -60,7 +60,7 @@ def tools(python, refs=None, connection=None):
             if sum(s['function_id']==family for s in approved)>1:
                 name = name[:30] + '_' + saved['id'].replace('-', '')
             result.append({'name': name, 'solution_id': saved['id'], 'function_ref': saved['function_ref'],
-                'description': saved['name'][:200] + (' · Docker sandbox.' if saved.get('trust_mode')=='docker_sandbox' else '. Runs with owner permissions; not a sandbox.'),
+                'description': saved['name'][:200] + (' · Outside sandbox; explicit host consent for this version.' if saved.get('code_placement') else ' · Docker sandbox.' if saved.get('trust_mode')=='docker_sandbox' else '. Runs with owner permissions; not a sandbox.'),
                 'inputSchema': saved['input_schema']})
         return result
 
@@ -83,9 +83,10 @@ def export_tools(service, refs=None, connection=None):
                 c.execute('INSERT INTO function_tool_names VALUES(?,?)',(key,name))
         if refs and sum(x.get('object_id')==a['agent_ref']['object_id'] for x in refs)>1:name=name[:30]+'_'+a['id'].replace('-','')
         result.append({'name':name,'agent_id':a['id'],'function_ref':a['agent_ref'],
-            'description':a['name'][:100]+' · Version '+str(a['version'])+' · '+a['agent_ref']['version_id']+'. Approved Agent with finite shared budgets and declared Function permissions.',
+            'description':a['name'][:100]+' · Version '+str(a['version'])+' · '+a['agent_ref']['version_id']+'. Approved Agent; '+execution_modes(service,a,connection=connection)+'. Finite shared budgets; each tool keeps its reviewed permissions.',
             'inputSchema':{'type':'object','additionalProperties':False,'required':['prompt'],
-                           'properties':{'prompt':{'type':'string','minLength':1,'maxLength':8192}}}})
+                           'properties':{'prompt':{'type':'string','minLength':1,'maxLength':8192},
+                                         'media':{'type':'array','maxItems':16,'items':{'type':'string','pattern':r'^media:[a-f0-9]{64}\.[a-f0-9-]{36}$'}}}}})
     return result
 
 
@@ -98,6 +99,11 @@ class NativeBackend:
 
     @property
     def answer_available(self):return not self.functions_only
+    @property
+    def media_available(self):return self.connection is not None
+    def media_content(self,value):
+        from .task_mcp_media import result
+        return result(self,value)
 
     def selected(self):
         if self.connection is None:
@@ -135,6 +141,9 @@ class NativeBackend:
             self.service.registry_mcp.connection(self.connection)
         if method == 'handshake':
             return {'ready': True}
+        if method=='media_put':
+            from .task_mcp_media import put
+            return put(self,params)
         if method == 'catalog':
             return {'tools': [{k: v for k, v in t.items() if k not in {'solution_id', 'agent_id', 'function_ref'}} for t in self.selected()]}
         if method == 'start':
@@ -160,8 +169,8 @@ class NativeBackend:
                 if selected is None:
                     raise PersonalError(ErrorCode.SCOPE_DENIED)
                 if 'agent_id' in selected:
-                    if set(params['arguments']) != {'prompt'}:raise PersonalError(ErrorCode.INVALID_SCHEMA)
-                    task=self.service.agents.start({'operation_id':operation,'agent_id':selected['agent_id'],'prompt':params['arguments']['prompt']},
+                    if not {'prompt'}<=set(params['arguments']) or set(params['arguments'])-{'prompt','media'}:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+                    task=self.service.agents.start({'operation_id':operation,'agent_id':selected['agent_id'],**params['arguments']},
                         scope=self.connection,caller={'kind':'mcp','connection_id':self.connection,'owner_id':self.python.store.owner_id},request_tag=tag)
                     return self.service.agents.status(task['id'],summary=True)
                 task = self.python.run({'operation_id': operation, 'solution_id': selected['solution_id'],
@@ -203,6 +212,19 @@ class NativeBackend:
         if method == 'close':
             return {'disconnected': True, 'tasks_cancelled': False}
         raise PersonalError(ErrorCode.SCOPE_DENIED)
+
+
+def execution_modes(service,agent,seen=None, *, connection=None):
+    seen=set() if seen is None else seen
+    if agent['id'] in seen:return 'delegation already described'
+    seen.add(agent['id']);modes=set()
+    for tool in agent['definition'].get('tools',[]):
+        if tool['engine']!='native':modes.add('remote worker tool');continue
+        f=service.agents._function(tool['function_ref'],connection=connection)
+        modes.add('explicit host code consent' if f.get('code_placement') else 'Native Docker sandbox' if f.get('trust_mode')=='docker_sandbox' else 'owner Function (host permissions, not isolated)')
+    for child in agent['definition'].get('delegates',[]):
+        modes.add('delegate: '+execution_modes(service,service.agents._agent_ref(child['agent_ref'],connection=connection),seen,connection=connection))
+    return ', '.join(sorted(modes)) or 'no Function execution permission'
 
 
 class RegistryMCP:

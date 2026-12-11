@@ -14,16 +14,23 @@ class RecoveredProcess:
         path=self.directory/'status.json'
         return json.loads(path.read_text()) if path.is_file() else {'exit_confirmed':False}
     def ended(self):
-        if not self.status().get('exit_confirmed'):return False
-        try:
-            p=psutil.Process(self.identity['pid'])
-            return p.create_time()!=self.identity['started_at'] or p.status()==psutil.STATUS_ZOMBIE
-        except psutil.NoSuchProcess:return True
-    def close(self):
+        from .runtime_recovery import confirm_end,read_record
+        self.identity=self.identity or read_record(self.directory/'identity.json')
+        return confirm_end(self.directory,self.identity,clean_orphan=True)
+    def _docker_end(self):
+        journal=self.directory/'docker-ownership.json'
+        return not journal.is_file() or bool(json.loads(journal.read_text()).get('end_confirmed'))
+    def close(self,*,force=False):
         if not self.directory.is_dir():return False
         (self.directory/'cancel').touch()
+        if force:(self.directory/'force-stop').touch()
         deadline=time.monotonic()+4
         while time.monotonic()<deadline:
+            journal=self.directory/'docker-ownership.json'
+            if journal.is_file():
+                from .task_docker import cleanup,DockerSourceError
+                try:cleanup(journal)
+                except (OSError,ValueError,DockerSourceError):return False
             if self.ended():return True
             time.sleep(.025)
         return False
@@ -42,6 +49,7 @@ class ModelPool:
         with root.lock:
             if entity in root.runtimes:return root.runtimes[entity]
             if profile['kind']=='embedding' and root.embedding.bound_profile in (None,entity):runtime=root.embedding
+            elif 'text.rerank' in profile.get('tasks',{}):runtime=type(root)(root.service,model_owner=root,runtime_key=entity)
             elif root.bound_profile in (None,entity):runtime=root
             else:
                 runtime=type(root)(root.service,model_owner=root,runtime_key=entity)
@@ -53,12 +61,36 @@ class ModelPool:
         with root.pin_lock:
             from .agents import TERMINAL
             if run['state'] not in TERMINAL or not run.get('end_confirmed') and run.get('active'):
-                root.pins[run['id']]={'profile_id':run['model_profile'],'name':run['name'],'state':run['state']}
+                tools=run.get('pinned',{}).get('definition',run.get('definition',{})).get('tools',[])
+                profiles={p for tool in tools for rule in tool.get('task_model_access',{}).get('tasks',{}).values() for p in rule['profiles']}
+                hard=run['state']!='waiting_for_answer' and (run.get('active') or {}).get('kind')=='model'
+                root.pins[run['id']]={'profile_id':run['model_profile'],'task_profiles':sorted(profiles),'name':run['name'],'state':run['state'],'hard':hard}
             else:root.pins.pop(run['id'],None)
 
     def pinned(self,profile):
         root=self.owner
-        with root.pin_lock:return any(p['profile_id']==profile for p in root.pins.values()) or profile in getattr(getattr(root,'qualifications',None),'active',{})
+        with root.pin_lock:return any(p['profile_id']==profile or profile in p.get('task_profiles',[]) for p in root.pins.values()) or profile in getattr(getattr(root,'qualifications',None),'active',{})
+
+    def hard_pinned(self,profile):
+        root=self.owner
+        with root.pin_lock:return any(p['profile_id']==profile and p.get('hard',False) for p in root.pins.values()) or profile in getattr(getattr(root,'qualifications',None),'active',{})
+
+    def holders(self,profile):
+        root=self.owner;result=[]
+        with root.pin_lock:
+            for entity,pin in root.pins.items():
+                if pin['profile_id']==profile:
+                    result.append({'kind':'agent','id':entity,'name':pin['name'],'state':pin['state'],
+                        'hard':pin.get('hard',False),'url':'#agent-run/'+entity,
+                        'message':'Used by Agent “'+pin['name']+'” — '+('waiting for your approval or answer' if pin['state']=='waiting_for_answer' else 'generating' if pin.get('hard') else 'between calls'),
+                        'actions':['Open','Cancel run']})
+        for runtime in root._members():
+            for entity,g in tuple(runtime.generations.items()):
+                if g.get('profile_id')==profile and g.get('state') in {'loading','generating','cancelling','unknown'} and not g.get('request_end_confirmed'):
+                    result.append({'kind':'request','id':entity,'name':g.get('request_label','Model request'),
+                        'state':g['state'],'hard':True,'url':g.get('source_url','#settings/resources'),'message':'Used by '+g.get('request_label','a model request')+' — '+g['state'],
+                        'actions':['Open','Stop']})
+        return result
 
     def resident_limit(self,*,automatic=False):
         root=self.owner;limits=root.service.host.policy()['limits']
@@ -68,15 +100,18 @@ class ModelPool:
             if total+demand<=limits['memory_cap_bytes']:count+=1;total+=demand
         return max(1,min(8,count,limits['processes']//2,max(1,limits['cpu_millicores']//1000)))
 
-    def _make_room(self,memory,other_memory,limits):
+    def _make_room(self,memory,other_memory,limits,*,evict_self=False):
         root=self.owner
         while True:
             residents=[r for r in root._members() if r.loaded]
+            tasks=getattr(root.service,'task_models',None)
+            task_count=sum(1 for entity,hold in tasks.holds.items() if hold.get('memory_bytes') and not hold.get('resident_auxiliary') and (tasks.status(entity)['engine']!='llama.cpp' or tasks.status(entity)['placement']=='docker')) if tasks else 0
+            resident_count=len(residents)+task_count
             available=root.service.host.resources()['inventory']['readings']['available_memory']['value']
             physical_pressure=available is not None and memory>available
-            if not physical_pressure and len(residents)<root.resident_limit() and root.reservation()['memory_bytes']+memory+other_memory<=limits['memory_cap_bytes']:return
-            candidates=sorted((r for r in residents if r is not self and r.loaded['state']=='loaded'
-                and not root.pinned(r.loaded['profile_id']) and not any(s['busy'] for s in r.slots)),key=lambda r:r.loaded['last_used'])
+            if not physical_pressure and resident_count<root.resident_limit() and root.reservation()['memory_bytes']+memory+other_memory<=limits['memory_cap_bytes']:return
+            candidates=sorted((r for r in residents if (evict_self or r is not self) and r.loaded['state']=='loaded'
+                and not root.hard_pinned(r.loaded['profile_id']) and not any(s['busy'] for s in r.slots)),key=lambda r:r.loaded['last_used'])
             evicted=False
             for candidate in candidates:
                 if not candidate.request_lock.acquire(blocking=False):continue
@@ -86,11 +121,17 @@ class ModelPool:
                     evicted=True;break
                 finally:candidate.request_lock.release()
             if not evicted:
-                self._resource_wait('a resident model slot' if len(residents)>=root.resident_limit() else 'memory')
+                from .memory_admission import gb
+                self._resource_wait('a resident model slot — Unload in Resources' if resident_count>=root.resident_limit()
+                    else gb(max(0,memory-(available or 0),root.reservation()['memory_bytes']+memory+other_memory-limits['memory_cap_bytes']))+' RAM to be freed — Unload in Resources')
 
     def _runtime_view(self):
-        return {'profile_id':self.bound_profile,**deepcopy(self.loaded or self.last_runtime),'reservation':self._own_reservation(),
-                'slots':[{'id':i,'busy':s['busy'],'namespace_bound':s['namespace'] is not None} for i,s in enumerate(self.slots)]}
+        profile=(self.loaded or self.last_runtime).get('profile_id') or self.bound_profile
+        holders=self.owner.holders(profile) if profile and hasattr(self.owner,'pin_lock') else []
+        return {'profile_id':self.bound_profile,**deepcopy(self.loaded or self.last_runtime),
+                'exit_confirmed':not self.loaded and bool(self.last_runtime.get('exit_confirmed')),'reservation':self._own_reservation(),
+                'slots':[{'id':i,'busy':s['busy'],'namespace_bound':s['namespace'] is not None} for i,s in enumerate(self.slots)],
+                'holders':holders}
 
     def _checkpoint(self):
         value=deepcopy(self.loaded or self.last_runtime)

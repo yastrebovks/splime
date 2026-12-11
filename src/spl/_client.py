@@ -1734,6 +1734,21 @@ class SPLClient:
         return self._model_client
 
     @property
+    def media(self):
+        from spl.model_client import MediaClient
+        if self._embedded_backend is not None or self._personal_home is None:raise ValueError('Owner media requires personal_home=/absolute/path.')
+        if not hasattr(self,'_media_client'):self._media_client=MediaClient(transport=self.models.client)
+        return self._media_client
+
+    @property
+    def personal_usage(self):
+        from spl.usage_client import PersonalUsageClient
+        if self._embedded_backend is not None or self._personal_home is None:
+            raise ValueError('Owner usage controls require personal_home=/absolute/path.')
+        if not hasattr(self,'_personal_usage_client'):self._personal_usage_client=PersonalUsageClient(self._personal_home)
+        return self._personal_usage_client
+
+    @property
     def agents(self):
         from spl.agent_client import AgentClient
         if self._embedded_backend is not None:

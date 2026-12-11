@@ -3,7 +3,7 @@ import {escapeText as e,operationKey} from './client.js';
 import {ModelAPIScreen} from './model-api.js';
 export class ApprovedToolsScreen {
   constructor(client,hooks){this.client=client;this.h=hooks;this.api=new ModelAPIScreen(client,hooks);this.reset();}
-  reset(){this.api.reset();this.tab='tools';this.configuration=null;this.tools=[];this.functions=[];this.connections=[];this.newConfig=null;this.error='';this.busy=false;}
+  reset(){this.api.reset();this.tab='tools';this.configuration=null;this.tools=[];this.functions=[];this.connections=[];this.newConfig=null;this.error='';this.formError='';this.draft={name:'',expires:'3600',versions:[]};this.busy=false;}
   retire(){this.newConfig=null;this.busy=false;this.api.retire();}
   handles(route){return this.h.supported?.()!==false&&route==='mcp'&&(this.h.query?.()||new URLSearchParams()).get('mode')!=='advanced';}
   async enter(){
@@ -15,23 +15,39 @@ export class ApprovedToolsScreen {
       const versions=await Promise.all((Array.isArray(functions)?functions:[]).map(f=>this.client.call('/functions/'+f.id+'/versions')));
       if(!this.h.owns(owner))return;
       this.configuration=configuration;this.tools=tools;this.connections=connections;
-      this.functions=[...versions.flat().filter(f=>f.state==='approved'&&f.provenance==='owner'),...agents.filter(a=>a.state==='approved').map(a=>({...a,function_ref:a.agent_ref}))];this.error='';
+      this.functions=[...versions.flat().filter(f=>f.state==='approved'&&(f.provenance==='owner'||f.trust_mode==='docker_sandbox')),...agents.filter(a=>a.state==='approved').map(a=>({...a,function_ref:a.agent_ref}))];this.error='';
     }catch(error){if(!this.client.isSessionLoss(error)&&this.h.owns(owner))this.error=error.publicMessage||'Functions could not be read. Check the connection to Personal.';}
     finally{if(this.h.owns(owner))this.h.render();}
   }
-  input(target){return this.tab==='models'&&this.api.input(target); }
+  selected(){return this.functions.filter(f=>this.draft.versions.includes(f.id));}
+  scopeHint(){const n=this.selected().length;return !n?'Select at least one approved Function or Agent version (up to 16).':n>16?'Select no more than 16 versions.':n+' approved version(s) selected.';}
+  canCreate(){return !this.busy&&!!this.draft.name.trim()&&this.selected().length>0&&this.selected().length<=16;}
+  input(target){
+    if(this.tab==='models')return this.api.input(target);
+    const form=target.closest?.('form');if(form?.id!=='registry-mcp-create')return false;
+    if(target.name==='version')this.draft.versions=target.checked?[...new Set([...this.draft.versions,target.value])]:this.draft.versions.filter(id=>id!==target.value);
+    else if(['name','expires'].includes(target.name))this.draft[target.name]=target.value;
+    else return false;
+    this.formError='';const submit=form.querySelector('button[type="submit"]'),hint=form.querySelector('#registry-mcp-scope-help'),error=form.querySelector('#registry-mcp-form-error');
+    if(submit)submit.disabled=!this.canCreate();if(hint)hint.textContent=this.scopeHint();if(error){error.textContent='';error.hidden=true;}
+    return true;
+  }
   async create(form){
     if(form.id==='model-api-create'){await this.api.create(form);return;}
-    if(this.busy)return;const owner=this.h.owner(),data=new FormData(form);this.busy=true;this.error='';
-    const refs=data.getAll('version').map(id=>this.functions.find(f=>f.id===id)?.function_ref).filter(Boolean);
+    if(this.busy)return;const owner=this.h.owner(),data=new FormData(form);
+    this.draft={name:String(data.get('name')||''),expires:String(data.get('expires')||'3600'),versions:data.getAll('version')};
+    const refs=this.selected().map(f=>f.function_ref);
+    this.formError=!this.draft.name.trim()?'Enter a name for this connection.':!refs.length||refs.length>16?'Select 1–16 approved Function or Agent versions.':'';
+    if(this.formError){this.h.render();if(typeof document!=='undefined')document.querySelector(this.draft.name.trim()?'#registry-mcp-create input[name="version"]':'#registry-mcp-create input[name="name"]')?.focus();return;}
+    this.busy=true;this.error='';this.h.render();
     try{
-      const saved=await this.client.call('/registry/mcp/connections',{method:'POST',body:{operation_id:operationKey(),name:String(data.get('name')),exports:refs,expires_seconds:Number(data.get('expires'))}});
+      const saved=await this.client.call('/registry/mcp/connections',{method:'POST',body:{operation_id:operationKey(),name:this.draft.name,exports:refs,expires_seconds:Number(this.draft.expires)}});
       if(!this.h.owns(owner))return;
       const configuration=await this.client.call('/registry/mcp/connections/'+saved.id+'/config');
       if(!this.h.owns(owner))return;
-      this.newConfig=configuration;await this.enter();
-    }catch(error){if(this.h.owns(owner)&&!this.client.isSessionLoss(error))this.error=error.publicMessage||'Connection could not be created. Check its saved status before trying again.';}
-    finally{if(this.h.owns(owner)){this.busy=false;this.h.render();}}
+      this.newConfig=configuration;this.draft={name:'',expires:'3600',versions:[]};await this.enter();
+    }catch(error){if(this.h.owns(owner)&&!this.client.isSessionLoss(error))this.formError=error.code==='invalid_schema'?'Check the connection name, select 1–16 approved versions and choose an expiry. Your entries are kept.':error.publicMessage||'Connection could not be created. Your entries are kept. Check its saved status before trying again.';}
+    finally{if(this.h.owns(owner)){this.busy=false;this.h.render();if(this.formError&&typeof document!=='undefined')document.getElementById('registry-mcp-form-error')?.focus();}}
   }
   async action(action,id){
     if(action==='api-tab'||action==='tools-tab'){if(this.busy||this.api.busy)return;this.newConfig=null;this.api.retire();this.tab=action==='api-tab'?'models':'tools';await this.enter();return;}
@@ -44,5 +60,5 @@ export class ApprovedToolsScreen {
     }catch(error){if(this.h.owns(owner)&&!this.client.isSessionLoss(error)){this.error=error.publicMessage||'The action could not be completed.';this.h.render();}}
   }
   tabs(){return `<nav aria-label="Integration type"><button class="button secondary" data-registry-mcp="tools-tab" aria-pressed="${this.tab==='tools'}" ${this.busy||this.api.busy?'disabled':''}>Functions and Agents · MCP</button><button class="button secondary" data-registry-mcp="api-tab" aria-pressed="${this.tab==='models'}" ${this.busy||this.api.busy?'disabled':''}>Model API</button></nav>`;}
-  page(){if(this.tab==='models')return this.tabs()+this.api.page();return this.tabs()+`<section class="local-card"><h2>Approved Functions and Agents over MCP</h2><p>Only your explicitly approved Functions are exposed. Calls run with your user permissions and appear in Tasks. Not a sandbox.</p>${this.error?`<p role="alert">${e(this.error)}</p>`:''}<h3>Client configuration · stdio</h3><p>Keep Personal running. Add this configuration to Claude Desktop or Cursor, then reconnect.</p><pre class="local-text">${e(this.configuration?JSON.stringify(this.configuration,null,2):'Reading configuration…')}</pre><h3>Available tools</h3>${this.tools.length?`<ul>${this.tools.map(tool=>`<li>${e(tool.name)}<details><summary>Inputs</summary><pre class="local-text">${e(JSON.stringify(tool.inputSchema,null,2))}</pre></details></li>`).join('')}</ul>`:'<p>No approved Functions yet.</p>'}<h3>Loopback HTTP connections</h3><p>Each connection pins the selected approved versions. Revoking it immediately refuses new requests.</p><form id="registry-mcp-create" class="local-form"><label>Name<input name="name" required maxlength="100" placeholder="My MCP client"></label><label>Expires after<select name="expires"><option value="3600">1 hour</option><option value="86400">24 hours</option></select></label><fieldset><legend>Functions, Agents and versions (up to 16)</legend>${this.functions.map(f=>`<label><input type="checkbox" name="version" value="${e(f.id)}">${e(f.name)} · Version ${e(f.version)}</label>`).join('')||'<p>Approve a Function version first.</p>'}</fieldset><button class="button primary" ${this.busy||!this.functions.length?'disabled':''}>Create connection</button></form>${this.newConfig?`<section aria-label="New connection configuration"><h3>Save this configuration now</h3><p>Its bearer token grants access to the selected Functions. This configuration is shown here once; it disappears when you leave or close it.</p><pre class="local-text">${e(JSON.stringify(this.newConfig,null,2))}</pre><button class="button secondary" data-registry-mcp="copy">Copy configuration</button><button class="button secondary" data-registry-mcp="hide">Close configuration</button></section>`:''}<ul>${this.connections.map(c=>`<li>${e(c.name)} · ${c.revoked?'Revoked':c.expires_at*1000<=Date.now()?'Expired':'Active'} · ${e(new Date(c.expires_at*1000).toLocaleString('en-US'))}${!c.revoked?` <button class="button secondary" data-registry-mcp="revoke" data-id="${e(c.id)}">Revoke</button>`:''}</li>`).join('')}</ul><a class="button secondary" href="#library/functions">Open Functions</a><details><summary>Advanced</summary><a href="#mcp?mode=advanced">VM integrations</a></details></section>`;}
+  page(){if(this.tab==='models')return this.tabs()+this.api.page();return this.tabs()+`<section class="local-card"><h2>Approved Functions and Agents over MCP</h2><p>Only explicitly approved versions are exposed. Each Function keeps its reviewed execution mode: native Docker sandbox, owner code on this computer, or separately consented host code. Agents retain the execution modes and approvals of their pinned Functions. Calls appear in Tasks.</p>${this.error?`<p role="alert">${e(this.error)}</p>`:''}<h3>Client configuration · stdio</h3><p>Keep Personal running. Add this configuration to Claude Desktop or Cursor, then reconnect.</p><pre class="local-text">${e(this.configuration?JSON.stringify(this.configuration,null,2):'Reading configuration…')}</pre><h3>Available tools</h3>${this.tools.length?`<ul>${this.tools.map(tool=>`<li>${e(tool.name)}<p>${e(tool.description)}</p><details><summary>Inputs</summary><pre class="local-text">${e(JSON.stringify(tool.inputSchema,null,2))}</pre></details></li>`).join('')}</ul>`:'<p>No approved Functions yet.</p>'}<h3>Loopback HTTP connections</h3><p>Each connection pins the selected approved versions. Revoking it immediately refuses new requests.</p><form id="registry-mcp-create" class="local-form"><label>Name<input name="name" required maxlength="100" placeholder="My MCP client" value="${e(this.draft.name)}" ${this.busy?'disabled':''}></label><label>Expires after<select name="expires" ${this.busy?'disabled':''}><option value="3600" ${this.draft.expires==='3600'?'selected':''}>1 hour</option><option value="86400" ${this.draft.expires==='86400'?'selected':''}>24 hours</option></select></label><fieldset aria-describedby="registry-mcp-scope-help" ${this.busy?'disabled':''}><legend>Functions, Agents and versions (up to 16)</legend><p id="registry-mcp-scope-help" role="status">${e(this.scopeHint())}</p>${this.functions.map(f=>`<label><input type="checkbox" name="version" value="${e(f.id)}" ${this.draft.versions.includes(f.id)?'checked':''}>${e(f.name)} · Version ${e(f.version)}</label>`).join('')||'<p>Approve a Function or Agent version first.</p>'}</fieldset><p id="registry-mcp-form-error" role="alert" tabindex="-1" ${this.formError?'':'hidden'}>${e(this.formError)}</p><button type="submit" class="button primary" aria-describedby="registry-mcp-scope-help" ${this.canCreate()?'':'disabled'}>${this.busy?'Creating connection…':'Create connection'}</button></form>${this.newConfig?`<section aria-label="New connection configuration"><h3>Save this configuration now</h3><p>Its bearer token grants access to the selected Functions. This configuration is shown here once; it disappears when you leave or close it.</p><pre class="local-text">${e(JSON.stringify(this.newConfig,null,2))}</pre><button class="button secondary" data-registry-mcp="copy">Copy configuration</button><button class="button secondary" data-registry-mcp="hide">Close configuration</button></section>`:''}<ul>${this.connections.map(c=>`<li>${e(c.name)} · ${c.revoked?'Revoked':c.expires_at*1000<=Date.now()?'Expired':'Active'} · ${e(new Date(c.expires_at*1000).toLocaleString('en-US'))}${!c.revoked?` <button class="button secondary" data-registry-mcp="revoke" data-id="${e(c.id)}">Revoke</button>`:''}</li>`).join('')}</ul><a class="button secondary" href="#library/functions">Open Functions</a><details><summary>Advanced</summary><a href="#mcp?mode=advanced">VM integrations</a></details></section>`;}
 }

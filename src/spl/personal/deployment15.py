@@ -853,7 +853,7 @@ class Manager:
             else:value=self.rpc('open',native_parent=native_parent)
             phase('completed',result='own_control_available',release=name)
             # Deliberately omit code from machine output/journal.
-            return {k:v for k,v in value.items()if k!='code'}
+            return {k:v for k,v in value.items()if k not in {'code','ticket'}}
     def native_failure(self,error):
         directory=private_dir(self.root/'native-errors15')
         write(directory/(uuid.uuid4().hex+'.json'),dict(kind='native_open_failed',code=str(error)if isinstance(error,Refusal)else'owned_start_failed',state='not_opened_no_end_inferred'))
@@ -875,7 +875,7 @@ class Manager:
     def carrier_valid(self):
         try:
             app=self.root/'SPLime Personal.app';info=read(app/'Contents/Info.json')
-            if info!=dict(instance=self.config()['instance_id'],carrier_format=15,carrier_protocol=2):return False
+            if info!=dict(instance=self.config()['instance_id'],carrier_format=15,carrier_protocol=3):return False
             return read(self.root/'shortcut15-inventory.json')==dict(instance=self.config()['instance_id'],files=self.carrier_files(app))
         except (OSError,Refusal,ValueError,KeyError):return False
     def entrypoints_valid(self,release):
@@ -900,12 +900,12 @@ class Manager:
         if self.carrier_valid():return
         stage=self.root/('.shortcut15-'+uuid.uuid4().hex+'.app')
         command=shlex.join(['/usr/bin/arch','-arm64',str(Path(sys._base_executable).resolve()),'-I','-B',str(self.root/'bootstrap15.py'),'native-open','--destination',str(self.root)])
-        script='on run\nactivate\ntry\nset reply15 to do shell script '+json.dumps(command,ensure_ascii=False)+'\nset code15 to paragraph 1 of reply15\nset origin15 to paragraph 2 of reply15\nif code15 is "!ERROR15" then\ndisplay alert "splime Personal is not open" message "The installation or launcher needs repair. Your data is saved. Check the installation log." as critical giving up after 60\nreturn\nend if\nset response15 to display alert "SPLime Personal" message ("One-time code (60 seconds): " & code15) buttons {"Close", "Open Console"} default button 2 giving up after 60\nif button returned of response15 is "Open Console" then open location origin15\non error\nreturn\nend try\nend run\non reopen\nrun\nend reopen\n'
+        script='on run\nactivate\ntry\nset reply15 to do shell script '+json.dumps(command,ensure_ascii=False)+'\nset browser15 to paragraph 1 of reply15\nif browser15 is "!ERROR15" then\ndisplay alert "splime Personal is not open" message "The installation or launcher needs repair. Your data is saved. Check the installation log." as critical giving up after 60\nreturn\nend if\nopen location browser15\non error\nreturn\nend try\nend run\non reopen\nrun\nend reopen\n'
         compiled=subprocess.run(['/usr/bin/osacompile','-o',str(stage),'-'],input=script.encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
         if compiled.returncode:raise Refusal('native_shortcut_compile_failed')
         plist=stage/'Contents/Info.plist';value=plistlib.loads(plist.read_bytes())
         value.update(CFBundleIdentifier='local.splime.personal.'+instance,CFBundleName='SPLime Personal',LSArchitecturePriority=['arm64'])
-        plist.write_bytes(plistlib.dumps(value));write(stage/'Contents/Info.json',dict(instance=instance,carrier_format=15,carrier_protocol=2))
+        plist.write_bytes(plistlib.dumps(value));write(stage/'Contents/Info.json',dict(instance=instance,carrier_format=15,carrier_protocol=3))
         for p in stage.rglob('*'):os.chmod(p,0o700 if p.is_dir()or p==stage/'Contents/MacOS/applet'else 0o600)
         os.chmod(stage,0o700);sync_tree(stage)
         if final.exists():
@@ -1173,13 +1173,13 @@ def main():
             helper=m.native_helper()
             if not helper.register(m.home,os.getpid()):raise Refusal('native_owner_unavailable')
             try:
-                m.start(native_parent=os.getpid());value=m.rpc('open',native_parent=os.getpid())
+                m.start(native_parent=os.getpid());value=m.rpc('browser',native_parent=os.getpid())
             except Exception as error:
                 m.native_failure(error)
                 print('!ERROR15\nowned_start_failed');return
             # Private native pipe only; no code in argv, URL or durable journal.
             if not value['origin'].startswith('http://127.0.0.1:')or not value['origin'].removeprefix('http://127.0.0.1:').isdigit():raise Refusal('control_origin_invalid')
-            sys.stdout.write(value['code']+'\n'+value['origin']+'\n');return
+            sys.stdout.write(value['browser_url']+'\n');return
         elif a.command=='stop':result=m.stop()
         elif a.command=='recover':result=m.recover()
         elif a.command=='rollback':result=m.rollback()

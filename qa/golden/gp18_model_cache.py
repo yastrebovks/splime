@@ -29,6 +29,8 @@ def network_check():
                     prepare(second_home, PROFILE)
                     reused = second_home.request('/local-ai/models/' + PROFILE)
                     assert reused['cache_hit'] and reused['model_path'] == first['model_path']
+                    shared=second_home.request('/local-ai/models/'+PROFILE,{'delete_cached_weights':True,'consent':True},method='DELETE')
+                    assert shared['deleted_bytes']==0 and shared['kept_shared'] and Path(first['model_path']).is_file()
                 removed = app.request('/local-ai/models/' + PROFILE, {'delete_cached_weights': True, 'consent': True}, method='DELETE')
                 assert removed['state'] == 'not_downloaded' and removed['deleted_bytes'] == model['bytes']
                 app.request('/local-ai/models/download', request)
@@ -93,6 +95,7 @@ def offline_check():
                         yield ai
                     finally:service.close()
             def prepare_local(ai):
+                ai.service.placements.choose('llama.cpp',{'placement':'host','risk_tier':'A','engine_version':'b12722','confirmations':['host_not_isolated'],'scope':'engine'})
                 ai.download({'profile_id':PROFILE,'catalog_digest':ai.digest,'consent':True})
                 result=wait(lambda:ai.model(PROFILE),lambda r:r['state'] in {'ready','failed'},seconds=120)
                 assert result['state']=='ready' and result['hash_verified'],result
@@ -126,6 +129,10 @@ def offline_check():
                     assert len(source.requests)==before_requests
                     reused=prepare_local(second)
                     assert reused['cache_hit'] and reused['hash_verified']
+                    # Explicitly uninstall the second disposable installation.
+                    # Its shared bytes must survive until the first is removed.
+                    shared=second.delete(PROFILE,{'delete_cached_weights':True,'consent':True})
+                    assert shared['deleted_bytes']==0 and shared['kept_shared'] and Path(first['model_path']).is_file()
                 removed=ai.delete(PROFILE,{'delete_cached_weights':True,'consent':True})
                 assert removed['state']=='not_downloaded' and removed['deleted_bytes']==profile['bytes']
                 ai.download(request)

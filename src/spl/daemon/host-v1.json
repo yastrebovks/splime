@@ -190,7 +190,7 @@
         "model_context_tokens": {
           "type": "integer",
           "minimum": 512,
-          "maximum": 32768
+          "maximum": 9007199254740991
         },
         "model_slots": {
           "type": "integer",
@@ -830,7 +830,7 @@
             "model_context_tokens": {
               "type": "integer",
               "minimum": 512,
-              "maximum": 32768
+              "maximum": 9007199254740991
             },
             "model_slots": {
               "type": "integer",

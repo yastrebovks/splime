@@ -129,7 +129,7 @@ def build_console_artifact(
             f"Console source is missing required deployable directories: {missing_directories!r}"
         )
 
-    version = contract["version"]
+    version = contract["components"]["console"]["version"]
     stage_directory = output / "console"
     archive_path = output / f"splime-console-{version}.tar.gz"
     integrity_path = stage_directory / "static-integrity.json"
@@ -393,8 +393,15 @@ def _validate_contract(contract: dict[str, Any]) -> None:
         raise ConsoleArtifactError("release contract version must be a three-part numeric version")
     if release_id != f"splime-{version}":
         raise ConsoleArtifactError("release contract release_id does not match its version")
-    if not isinstance(console, dict) or console.get("version") != version:
-        raise ConsoleArtifactError("release contract Console version does not match the release")
+    if not isinstance(console, dict):
+        raise ConsoleArtifactError("release contract Console identity is missing")
+    server = contract.get("components", {}).get("server", {})
+    if server.get("version") != version:
+        raise ConsoleArtifactError("Server version does not match the Console compatibility identity")
+    console_version = console.get("version", "")
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:\.post[1-9]\d*)?", console_version)
+    if not match or match[1] != version or console.get("source_ref") != "v" + console_version:
+        raise ConsoleArtifactError("Console version/ref must match the server compatibility identity")
 
 
 def _require_clean_source(repository: Path, *, expected_commit: str) -> None:

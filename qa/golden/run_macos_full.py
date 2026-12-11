@@ -18,7 +18,8 @@ commands=[('goldens',ROOT,['bash',str(ROOT/'qa/golden/run_all.sh')]),
           ('sdk',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=',*(() if args.with_docker else ('-m','not docker')),'tests','-q']),
           ('server',ROOT/'spl-server',[sys.executable,'-m','pytest','-o','pythonpath=','tests','-q']),
           ('console',ROOT/'spl-frontend',[NODE,str(Path.home()/'.cache/node/corepack/v1/pnpm/11.9.0/bin/pnpm.cjs'),'run','check'])]
-commands=[c for c in commands if c[0]=='goldens' or c[0] in args.components]
+commands.append(('task-locale',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=','tests/core/test_personal_console_builder.py','tests/personal/test_task_adapters.py','tests/personal/test_speech_language.py','tests/personal/test_meeting_notes.py','tests/personal/test_build48_followup.py','tests/personal/test_memory_admission.py','tests/personal/test_chat_settings.py','tests/core/test_chat_settings_ux.py','tests/personal/test_local_ai.py','tests/personal/test_process_locale.py','tests/personal/test_host_controller_session94.py','-q']))
+commands=[c for c in commands if c[0]=='task-locale' and 'sdk' in args.components or c[0]=='goldens' or c[0] in args.components]
 result={'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':sys.executable,'node':NODE,
         'scope':'Full selected components on macOS/default locale; '+('Docker goldens and SDK Docker tests included' if args.with_docker else 'SDK Docker marker excluded; Docker goldens are not authorized'), 'selected_components':args.components,'with_docker':args.with_docker,
         'components':[],'complete':False}
@@ -31,7 +32,8 @@ for name,cwd,command in commands:
     started=time.monotonic();result['running']=name;save();print('Starting full '+name,flush=True)
     summary=[]; counts={'passed':0,'failed':0,'skipped':0}
     with gzip.open(OUT/('full-'+name+'.log.gz'),'wb') as log:
-        proc=subprocess.Popen(command,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        run_env={**env,'LANG':'ru_RU.UTF-8','LC_ALL':'ru_RU.UTF-8'} if name=='task-locale' else env
+        proc=subprocess.Popen(command,cwd=cwd,env=run_env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         for line in proc.stdout:
             log.write(line)
             decoded=line.decode(errors='replace').strip()

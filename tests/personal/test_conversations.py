@@ -100,3 +100,93 @@ def test_continue_is_a_system_action_in_saved_history_and_export(conversations):
     exported=x.export(c['id'])['content']
     assert '## Action\n\nContinued response' in exported
     assert '## User\n\nContinue immediately' not in exported
+
+
+@pytest.mark.parametrize('saved_defaults,explicit_context,expected_context',[
+    (None,None,32768),
+    ({'temperature':.23},None,32768),
+    ({'context_tokens':8192,'temperature':.23},None,8192),
+    (None,8192,8192),
+    ({'context_tokens':16384,'temperature':.23},8192,8192),
+])
+def test_new_local_chat_inherits_resource_context_without_overwriting_owner_choices(
+        conversations,monkeypatch,saved_defaults,explicit_context,expected_context):
+    from spl.personal.experience import Experience
+    x=conversations
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':32768}})
+    monkeypatch.setattr(x.service.local_ai,'profile',lambda _: {'id':'cached','kind':'chat','context_tokens':65536})
+    x.service.experience=Experience(x.service)
+    if saved_defaults is not None:
+        x.service.experience.write('chat-default:local::cached',saved_defaults)
+    request={'backend':'local','model':'cached'}
+    if explicit_context is not None:request['context_window']=explicit_context
+    chat=x.create(request)
+    assert chat['settings']['context_tokens']==chat['context_window']==chat['context']['window']==expected_context
+    assert x._read(chat['id'])['settings']['context_tokens']==expected_context
+    assert chat['settings']['temperature']==(.23 if saved_defaults is not None else .7)
+    assert x.service.local_ai.calls==[]
+    assert x.service.experience.read('chat-default:local::cached',None)==saved_defaults
+
+
+def test_new_agent_chat_inherits_resource_context_without_changing_approved_authority(conversations,monkeypatch):
+    from spl.personal.experience import Experience
+    x=conversations
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':32768}})
+    monkeypatch.setattr(x.service.local_ai,'profile',lambda _: {'id':'cached','kind':'chat','context_tokens':65536})
+    x.service.experience=Experience(x.service)
+    approved={'id':'approved-version','agent_id':'approved-family','state':'approved','version':3,'name':'Analyst',
+              'definition':{'model_profile':'cached','max_output_tokens':8192,'budgets':{'tokens':262144,'steps':20,'tool_calls':16}}}
+    original=deepcopy(approved)
+    x.service.agents=SimpleNamespace(get=lambda _:deepcopy(approved))
+    chat=x.create({'backend':'local','model':'ignored-by-pinned-agent','agent_id':approved['id']})
+    assert chat['model']=='cached' and chat['agent_id']==approved['id'] and chat['agent_version']==3
+    assert chat['settings']['context_tokens']==32768
+    assert chat['turn_budget']==approved['definition']['budgets']
+    assert approved==original and x.service.local_ai.calls==[]
+
+
+@pytest.mark.parametrize('saved_defaults,explicit_context,expected_context',[
+    (None,None,8192),
+    ({'context_tokens':16384,'temperature':.23},None,16384),
+    ({'context_tokens':16384,'temperature':.23},65536,65536),
+])
+def test_new_remote_chat_context_remains_independent_of_local_resource_policy(
+        conversations,monkeypatch,saved_defaults,explicit_context,expected_context):
+    from spl.personal.experience import Experience
+    x=conversations
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':32768}})
+    monkeypatch.setattr(x,'_provider',lambda _: {'id':'provider'})
+    x.service.experience=Experience(x.service)
+    if saved_defaults is not None:x.service.experience.write('chat-default:remote:provider:remote-model',saved_defaults)
+    request={'backend':'remote','model':'remote-model','provider_id':'provider'}
+    if explicit_context is not None:request['context_window']=explicit_context
+    chat=x.create(request)
+    assert chat['settings']['context_tokens']==chat['context_window']==expected_context
+    assert not {'run_on','gpu_layers','thinking','min_p','top_k','repeat_penalty'}&chat['settings'].keys()
+    assert x.service.local_ai.calls==[]
+
+
+def test_existing_chat_keeps_its_saved_context_when_resource_defaults_change(conversations,monkeypatch):
+    x=conversations
+    monkeypatch.setattr(x.service.local_ai,'profile',lambda _: {'id':'cached','kind':'chat','context_tokens':65536})
+    before=x.create({'backend':'local','model':'cached','context_window':8192})
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':32768}})
+    assert x.get(before['id'])['settings']['context_tokens']==8192
+    assert x.create({'backend':'local','model':'cached'})['settings']['context_tokens']==32768
+    assert x.get(before['id'])['context_window']==8192
+
+
+def test_inherited_chat_context_keeps_profile_checks_and_a_bounded_response(conversations,monkeypatch):
+    x=conversations
+    monkeypatch.setattr(x.service.local_ai,'profile',lambda _: {'id':'cached','kind':'chat','context_tokens':65536})
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':1024}})
+    chat=x.create({'backend':'local','model':'cached'})
+    assert chat['settings']['context_tokens']==1024
+    assert 0<chat['settings']['max_tokens']<1024
+    with pytest.raises(PythonFailure) as caught:
+        x.create({'backend':'local','model':'cached','context_window':65537})
+    assert caught.value.code=='invalid_chat'
+    monkeypatch.setattr(x.service.host,'policy',lambda:{'limits':{'model_context_tokens':65537}})
+    with pytest.raises(PythonFailure) as caught:x.create({'backend':'local','model':'cached'})
+    assert caught.value.code=='invalid_chat'
+    assert x.service.local_ai.calls==[]

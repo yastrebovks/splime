@@ -8,7 +8,7 @@ from agent_support import setup, tool, publish, finish
 
 def checkpoint(app,name,result):
     out=Path(os.environ['SPL_GOLDEN_EVIDENCE']);out.mkdir(parents=True,exist_ok=True)
-    tasks=[{k:t.get(k) for k in ('id','name','state','result','error','exit_confirmed')} for t in app.request('/function-tasks')['tasks'] if t.get('agent_run_id')==result['id']]
+    tasks=[{k:t.get(k) for k in ('id','name','state','result','error','exit_confirmed','source','engine','function_ref','agent_run_id','root_run_id','parent_run_id','caller')} for t in app.request('/function-tasks')['tasks'] if t.get('agent_run_id')==result['id']]
     (out/('gp22-'+name+'.json')).write_text(json.dumps({'run':result,'tasks':tasks},indent=2))
 
 def finish_recorded(app,task,name):
@@ -32,7 +32,15 @@ def check():
         assert all(t in types for t in ['model','tool_start','tool_result','answer'])
         calls = [t for t in app.request('/function-tasks')['tasks'] if t.get('agent_run_id') == task['id']]
         assert len(calls) == 1 and calls[0]['result'] == 42
-        assert calls[0]['root_run_id'] == task['id'] and calls[0]['caller']['kind'] == 'owner'
+        expected_caller = {'kind': 'sdk', 'owner_id': app.session['owner_id']}
+        correlation = {'agent': {k: done.get(k) for k in ('id', 'root_run_id', 'parent_run_id', 'caller')},
+                       'task': {k: calls[0].get(k) for k in ('id', 'agent_run_id', 'root_run_id', 'parent_run_id', 'caller')},
+                       'expected_caller': expected_caller}
+        assert done['root_run_id'] == task['id'] and done['parent_run_id'] is None, correlation
+        assert done['caller'] == expected_caller, correlation
+        assert calls[0]['agent_run_id'] == task['id'], correlation
+        assert calls[0]['root_run_id'] == task['id'] and calls[0]['parent_run_id'] == task['id'], correlation
+        assert calls[0]['caller'] == done['caller'] == expected_caller, correlation
         assert client.agents.status(task['id'])['state'] == 'succeeded'
         prepare(app,'qwen3-embedding-0.6b')
         helper='from spl.personal.local_python.mcp import PersonalClient;import json;print(len(PersonalClient('+repr(str(app.home))+').call("/local-ai/embeddings",{"profile_id":"qwen3-embedding-0.6b","texts":["approved corpus query"]})["vectors"][0]))'

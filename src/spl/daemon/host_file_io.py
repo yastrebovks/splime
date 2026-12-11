@@ -92,27 +92,43 @@ class IOGuard:
 
 
 def controller() -> dict[str, Any]:
+    from spl.personal.os_session import session_witness
+
+    session = session_witness()
     before = snapshot(os.getpid())
     argv = native_argv(os.getpid())
     after = snapshot(os.getpid())
+    final_session = session_witness()
     if not before or not after or not argv or any(before[k] != after[k] for k in ("pid", "start", "pgid", "ppid")):
         raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-    return {
-        "version": 1,
+    value = {
+        "version": 2,
         "argv_version": 2,
         "pid": os.getpid(),
         "start": after["start"],
-        "boot": boot_identity(),
+        "boot": final_session["legacy_boot_sha256"],
+        "os_session": final_session,
         "argv": argv,
     }
+    if (not valid_controller(value) or _session_identity(value) != _session_identity(
+            {"boot": session["legacy_boot_sha256"], "os_session": session})):
+        raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
+    return value
+
+
+def _session_identity(value: dict[str, Any]) -> tuple[str, str] | None:
+    from .host_resources import controller_session_identity
+
+    return controller_session_identity(value) if "os_session" in value else None
 
 
 def valid_controller(value: Any) -> bool:
-    return bool(
+    common = {"version", "argv_version", "pid", "start", "boot", "argv"}
+    if not (
         isinstance(value, dict)
-        and set(value) == {"version", "argv_version", "pid", "start", "boot", "argv"}
+        and common <= value.keys()
         and type(value["version"]) is int
-        and value["version"] == 1
+        and value["version"] in (1, 2)
         and type(value["argv_version"]) is int
         and value["argv_version"] == 2
         and type(value["pid"]) is int
@@ -123,7 +139,30 @@ def valid_controller(value: Any) -> bool:
         and isinstance(value["boot"], str)
         and re.fullmatch("[0-9a-f]{64}", value["boot"])
         and valid_argv(value["argv"])
-    )
+    ):
+        return False
+    if value["version"] == 1:
+        return set(value) == common
+    return set(value) == common | {"os_session"} and _session_identity(value) is not None
+
+
+def _same_controller(saved: Any, current: Any) -> bool:
+    """New typed sessions survive clock drift; legacy proofs remain exact."""
+    if not valid_controller(saved) or not valid_controller(current):
+        return False
+    if (saved["pid"] != current["pid"] or saved["start"] != current["start"]
+            or not same_argv(saved["argv"], current["argv"])):
+        return False
+    if saved["version"] == 1 or current["version"] == 1:
+        # No inferred OS session, historical rewrite, or legacy proof upgrade.
+        return saved["boot"] == current["boot"]
+    return _session_identity(saved) == _session_identity(current)
+
+
+def _controller_key(value: dict[str, Any]) -> tuple[int, str, str, str]:
+    session = _session_identity(value) if value["version"] == 2 else ("legacy", value["boot"])
+    assert session is not None  # caller has validated the complete proof
+    return value["pid"], value["start"], *session
 
 
 def observation(value: Any) -> str:
@@ -136,10 +175,17 @@ def observation(value: Any) -> str:
 def _observation(value: Any) -> str:
     if not valid_controller(value):
         return "unknown"
-    if boot_identity() != value["boot"]:
-        # This is a legacy wall-clock hash, not a qualified OS-session END
-        # witness. Keep the reservation until the supported recovery proof.
-        return "unknown"
+    if value["version"] == 1:
+        if boot_identity() != value["boot"]:
+            # A legacy wall-clock mismatch cannot establish END or a new session.
+            return "unknown"
+    else:
+        from spl.personal.os_session import session_witness
+
+        now = session_witness()
+        if _session_identity(value) != _session_identity({
+                "boot": now["legacy_boot_sha256"], "os_session": now}):
+            return "unknown"
     current = snapshot(value["pid"])
     if current is None:
         try:
@@ -173,7 +219,7 @@ def totals(conn: sqlite3.Connection) -> dict[str, int]:
             "unknown_observation_allocations",
         )
     }
-    seen: set[tuple[int, str, str]] = set()
+    seen: set[tuple[int, str, str, str]] = set()
     for row in conn.execute("SELECT * FROM file_io WHERE state!='ended'"):
         demand = json.loads(row["demand"])
         if row['state']=='retained':
@@ -188,7 +234,7 @@ def totals(conn: sqlite3.Connection) -> dict[str, int]:
         if row["state"] in {"running", "unknown"}:
             state = observation(proof)
             known = state == "live"
-            key = (proof.get("pid"), proof.get("start"), proof.get("boot")) if isinstance(proof, dict) else (0, "", "")
+            key = _controller_key(proof) if known else None
             if known and key not in seen:
                 from .host_telemetry import command
 
@@ -196,7 +242,7 @@ def totals(conn: sqlite3.Connection) -> dict[str, int]:
                 known = bool(raw and raw.isdigit() and observation(proof) == "live")
                 if known:
                     observed = int(cast(str, raw)) * 1024
-                    seen.add(cast(tuple[int, str, str], key))
+                    seen.add(cast(tuple[int, str, str, str], key))
         if not known:
             out["unknown_observation_allocations"] += 1
         reserved = demand["tool_bytes"]
@@ -304,7 +350,7 @@ def begin(
         )
         if original != requested or json.loads(old["owner"]) != owner:
             raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
-        if old["epoch"] != host.epoch or json.loads(old["controller"]) != proof or old["state"] != "running":
+        if old["epoch"] != host.epoch or not _same_controller(json.loads(old["controller"]), proof) or old["state"] != "running":
             raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         return dict(old)
 
@@ -376,7 +422,7 @@ def finish(host: Any, guard: IOGuard, key: str, *, handles_closed: bool) -> bool
             not row
             or row["epoch"] != host.epoch
             or json.loads(row["owner"]) != owner
-            or json.loads(row["controller"]) != current
+            or not _same_controller(json.loads(row["controller"]), current)
         ):
             return False
         if row["state"] == "ended":
@@ -394,7 +440,7 @@ def retain_runtime(host: Any,guard: IOGuard,key: str,*,handles_closed: bool)->bo
     owner=guard.owner();proof=controller()
     with host.transaction()as c:
         row=c.execute('SELECT * FROM file_io WHERE key=?',(key,)).fetchone()
-        if row is None or row['epoch']!=host.epoch or json.loads(row['owner'])!=owner or json.loads(row['controller'])!=proof or row['state']not in{'running','retained'}:return False
+        if row is None or row['epoch']!=host.epoch or json.loads(row['owner'])!=owner or not _same_controller(json.loads(row['controller']),proof) or row['state']not in{'running','retained'}:return False
         c.execute("UPDATE file_io SET state='retained',reason='runtime_copy_handles_ended_disk_retained' WHERE key=?",(key,))
     return True
 
@@ -407,7 +453,7 @@ def retire_runtime(host: Any,guard: IOGuard,key: str,cleanup_key: str,*,files_re
         work=c.execute('SELECT * FROM file_io WHERE key=?',(cleanup_key,)).fetchone()
         if old is None:return False
         if old['state']=='ended':return True
-        if old['state']!='retained'or work is None or work['state']!='running'or work['epoch']!=host.epoch or json.loads(work['owner'])!=owner or json.loads(work['controller'])!=proof:return False
+        if old['state']!='retained'or work is None or work['state']!='running'or work['epoch']!=host.epoch or json.loads(work['owner'])!=owner or not _same_controller(json.loads(work['controller']),proof):return False
         previous=json.loads(old['owner'])
         if any(previous.get(k)!=owner[k]for k in('version','root','device','inode','lock_device','lock_inode')):return False
         c.execute("UPDATE file_io SET state='ended',reason='retained_runtime_files_removed_by_owned_cleanup' WHERE key=?",(key,))

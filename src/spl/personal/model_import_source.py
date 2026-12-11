@@ -5,6 +5,7 @@ from pathlib import Path,PurePosixPath
 from urllib.parse import quote
 from .local_python.service import PythonFailure
 from .model_facts import gguf
+from .task_import_facts import SUFFIXES
 from .model_catalog import ModelError
 from .model_transport import HTTPTransport,CHUNK
 from .validation import loads
@@ -17,10 +18,10 @@ def identity(info):
     return {key:str(getattr(info,attribute)) for key,attribute in [('device','st_dev'),('inode','st_ino'),('bytes','st_size'),('mtime_ns','st_mtime_ns'),('ctime_ns','st_ctime_ns')]}
 
 @contextmanager
-def local_file(path,expected=None):
+def local_file(path,expected=None,*,allowed_suffixes=None):
     if not isinstance(path,str) or len(path)>4096 or not Path(path).is_absolute():error('invalid_import_path','Choose an absolute path to a regular GGUF file.')
     raw=Path(path)
-    if raw.suffix.lower()!='.gguf' or '..' in raw.parts:error('invalid_import_path','Choose a .gguf file without parent path segments.')
+    if raw.suffix.lower() not in (allowed_suffixes or SUFFIXES) or '..' in raw.parts:error('invalid_import_path','Choose a .gguf file without parent path segments.')
     # Metadata only: reject links in every component before opening any content.
     # Resolve the OS /var→/private/var alias once; user-selected symlinks stay denied.
     parts=raw.parts;current=Path(raw.anchor)
@@ -42,7 +43,7 @@ def local_file(path,expected=None):
             fd=os.open(walk[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
         finally:os.close(directory)
         info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or not 24<=info.st_size<=2_199_023_255_552:error('invalid_import_file','Choose a regular bounded GGUF file, not a directory, link or device.')
+        if not stat.S_ISREG(info.st_mode) or not 24<=info.st_size:error('invalid_import_file','Choose a regular GGUF file, not a directory, link or device.')
         stamp=identity(info)
         if expected is not None and stamp!=expected:error('import_source_changed','The source changed after preview. Preview it again before importing.',409)
         with os.fdopen(fd,'rb') as stream:
@@ -52,11 +53,16 @@ def local_file(path,expected=None):
     finally:
         if fd is not None:os.close(fd)
 
-def inspect_local(path,*,projector=False):
+def inspect_local(path,*,projector=False,limits=None):
     with local_file(path) as (stream,stamp):
-        try:metadata=gguf(stream,imported=True,projector=projector)
-        except (ModelError,PersonalError) as exc:
-            reason='Split GGUF shards are not supported; import one complete GGUF file.' if getattr(exc,'code',None)=='gguf_split_unsupported' else 'This file does not contain supported, bounded GGUF metadata.'
+        try:
+            if Path(path).suffix.lower()=='.gguf':metadata=gguf(stream,imported=True,projector=projector,limits=limits)
+            elif projector:error('invalid_import_file','A projector must be GGUF data.')
+            else:
+                from .task_import_facts import inspect
+                metadata=inspect(stream,Path(path).suffix.lower(),int(stamp['bytes']))
+        except (ModelError,PersonalError,ValueError,RecursionError) as exc:
+            reason=getattr(exc,'public_message',None) or ('Split GGUF shards are not supported; import one complete GGUF file.' if getattr(exc,'code',None)=='gguf_split_unsupported' else 'This file does not contain supported, bounded GGUF metadata: '+str(getattr(exc,'code','invalid metadata'))+'.')
             error(getattr(exc,'code','gguf_metadata_invalid'),reason)
         if identity(os.fstat(stream.fileno()))!=stamp:error('import_source_changed','The source changed during preview. Preview it again.',409)
     return {'kind':'local_file','path':path,'filename':Path(path).name,'revision':None,'stat_identity':stamp,
@@ -64,7 +70,7 @@ def inspect_local(path,*,projector=False):
 
 
 def pinned_hf(value):
-    if type(value) is not dict or set(value)-{'repo','revision','filename','projector_filename','template'} or not {'repo','revision','filename'}<=set(value):
+    if type(value) is not dict or set(value)-{'repo','revision','filename','projector_filename','template','task'} or not {'repo','revision','filename'}<=set(value):
         error('invalid_import_source','Provide a public Hugging Face repo, exact40-character commit and GGUF filename.')
     repo,revision=value['repo'],value['revision']
     if (not isinstance(repo,str) or re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}',repo) is None
@@ -73,7 +79,7 @@ def pinned_hf(value):
     for name in ('filename','projector_filename'):
         if value.get(name) is None and name=='projector_filename':continue
         filename=value.get(name)
-        if (not isinstance(filename,str) or not 1<=len(filename)<=512 or not filename.lower().endswith('.gguf')
+        if (not isinstance(filename,str) or not 1<=len(filename)<=512 or Path(filename).suffix.lower() not in SUFFIXES
             or filename.startswith('/') or '\\' in filename or any(p in {'','.','..'} for p in filename.split('/'))
             or any(ord(c)<32 or ord(c)==127 for c in filename)):
             error('invalid_import_source','Choose a relative GGUF filename without empty or parent path segments.')
@@ -106,7 +112,7 @@ def hf_metadata(value,*,transport_factory=HTTPTransport):
         row=next((r for r in data['siblings'] if isinstance(r,dict) and r.get('rfilename')==name),None)
         lfs=row.get('lfs') if row else None
         if (not isinstance(lfs,dict) or not isinstance(lfs.get('sha256'),str) or re.fullmatch('[a-f0-9]{64}',lfs['sha256']) is None
-            or type(lfs.get('size')) is not int or not 24<=lfs['size']<=2_199_023_255_552):
+            or type(lfs.get('size')) is not int or not 24<=lfs['size']):
             error('import_digest_unavailable','The pinned GGUF needs an advertised SHA256 and byte size. Import a verified local file instead.')
         result.append({'kind':'huggingface','repo':repo,'revision':revision,'filename':name,'bytes':lfs['size'],
             'sha256':lfs['sha256'],'source':'https://huggingface.co/'+repo+'/resolve/'+revision+'/'+quote(name,safe='/'),

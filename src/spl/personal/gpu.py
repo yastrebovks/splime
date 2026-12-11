@@ -26,9 +26,9 @@ def offload_plan(profile,fit,gpu,use,layers,held_vram=0):
         return {**plan,'backend':gpu['backend'],'layers':layers,'reason':'CPU and GPU share one memory reservation.'}
     capacity=min(max(0,(gpu.get('memory_bytes') or 0)-held_vram),gpu.get('available_memory_bytes',gpu.get('memory_bytes') or 0))
     # The GGUF block count is mandatory for a partial-offload estimate.
-    count=profile.get('layers');weights=profile['bytes']
+    count=profile.get('layers');projector=profile.get('projector_bytes',0);weights=profile['bytes']-projector
     if type(count) is not int or not 1<=count<=65536:count=None
-    overhead=sum(fit['terms'].get(k,0) or 0 for k in ('kv_bytes','workspace_bytes','recurrent_bytes'))
+    overhead=projector+sum(fit['terms'].get(k,0) or 0 for k in ('kv_bytes','workspace_bytes','recurrent_bytes'))
     full=weights+overhead
     if capacity>=full:
         chosen=-1 if layers<0 else min(layers,count or layers)
@@ -111,8 +111,7 @@ def memory_observation(gpu,server):
         except (OSError,ValueError,KeyError,TypeError):return None
     if gpu.get('vendor')=='NVIDIA':
         try:
-            processes=psutil.Process(server.identity['pid']).children(recursive=True)
-            owned={p.pid for p in processes}
+            owned=server.gpu_processes() if hasattr(server,'gpu_processes') else {p.pid for p in psutil.Process(server.identity['pid']).children(recursive=True)}
             result=subprocess.run(['nvidia-smi','--query-compute-apps=pid,used_gpu_memory','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=3,check=True)
             total=0
             for line in result.stdout.splitlines():

@@ -66,8 +66,8 @@ def test_macos_available_memory_counts_inactive_pages_like_psutil(monkeypatch, t
         return None
     monkeypatch.setattr(host_telemetry, 'command', command)
     reading = host_telemetry.inventory(tmp_path)['readings']['available_memory']
-    assert reading['value'] == (500 + 50000) * 16384
-    assert reading['source'] == 'vm_stat.free+inactive' and reading['kind'] == 'estimated'
+    assert reading['value'] == (500 + 50 + 50000) * 16384
+    assert reading['source'] == 'vm_stat.free+speculative+inactive' and reading['kind'] == 'estimated'
 
 
 def test_native_tool_arguments_reject_nonfinite_json_numbers():
@@ -181,3 +181,17 @@ def test_macos_host_inventory_includes_purgeable_without_double_count(monkeypatc
     reading=host_telemetry.inventory(tmp_path)['readings']['available_memory']
     assert reading['value']==20500*16384
     assert reading['source']=='vm_stat.free+max(inactive,purgeable)'
+
+
+@pytest.mark.parametrize('purgeable,expected',[(100,350000),(400,550000)])
+def test_macos_available_memory_restores_speculative_once_in_both_readers(monkeypatch,tmp_path,purgeable,expected):
+    from spl.daemon import host_telemetry
+    from spl.hardware import available_memory
+    from types import SimpleNamespace
+    raw=f'Mach Virtual Memory Statistics: (page size of 1000 bytes)\nPages free: 100.\nPages inactive: 200.\nPages speculative: 50.\nPages purgeable: {purgeable}.\n'
+    monkeypatch.setattr(host_telemetry.platform,'system',lambda:'Darwin')
+    monkeypatch.setattr(host_telemetry,'command',lambda args:'1000000' if args[-1]=='hw.memsize' else raw if args==['/usr/bin/vm_stat'] else None)
+    reading=host_telemetry.inventory(tmp_path)['readings']['available_memory']
+    assert reading['value']==expected and reading['source']=='vm_stat.free+speculative+max(inactive,purgeable)'
+    memory=SimpleNamespace(total=1000000,available=350000)
+    assert available_memory(memory,'Darwin',raw)['available_bytes']==expected

@@ -120,7 +120,12 @@ def usage(g):
 
 def completed(g):
     if g['state']!='succeeded' or not g['request_end_confirmed']:
-        error(g.get('error_code') or 'inference_failed',g.get('error') or 'The model request did not finish with confirmed END.',400 if g.get('error_code')=='context_length_exceeded' else 409 if g.get('error_code') in {'model_capacity','model_not_ready','model_deleted','model_estimate_unavailable'} else 408 if g.get('error_code')=='model_queue_timeout' else 502)
+        failure=ModelAPIError(g.get('error_code') or 'inference_failed',413 if g.get('error_code')=='model_response_budget' else 400 if g.get('error_code')=='context_length_exceeded' else 409 if g.get('error_code') in {'model_capacity','model_not_ready','model_deleted','model_estimate_unavailable','model_profile_changed'} else 408 if g.get('error_code')=='model_queue_timeout' else 502,g.get('error') or 'The model request did not finish with confirmed END.')
+        failure.response_details={'generation_id':g['id'],'handle':'generation:'+g['id'],'request_end_confirmed':g.get('request_end_confirmed',False),
+            'limit_reason':g.get('limit_reason'),'response_accounting':g.get('response_accounting'),
+            'partial':g.get('partial_response') or {'text':g.get('text',''),'reasoning':g.get('reasoning','')},
+            'usage':{'prompt_tokens':g.get('input_tokens',0),'completion_tokens':g.get('output_tokens',0),'confirmed':g.get('usage_confirmed',False),'observed':g.get('observed_usage')}}
+        raise failure
     usage(g)
     return g
 
@@ -187,6 +192,10 @@ def register(app,service,auth,envelope):
     async def api_config(entity):
         if set(request.args)-{'mcp_connection'} or any(len(request.args.getlist(k))!=1 for k in request.args):error('unsupported_parameter','Select at most one existing MCP connection.')
         return jsonify(envelope(await asyncio.to_thread(api.config,entity,auth.origin,request.args.get('mcp_connection'))))
+    @app.get('/v1/generations/<entity>/metadata')
+    async def generation_metadata(entity):
+        if request.args:error('unsupported_parameter','Query parameters are not supported.')
+        return jsonify(await asyncio.to_thread(api.metadata,g.model_api_connection['id'],entity))
     @app.get('/v1/models')
     async def models():
         if request.args:error('unsupported_parameter','Query parameters are not supported.')
@@ -222,7 +231,7 @@ def register(app,service,auth,envelope):
                         await asyncio.sleep(.05)
                 except (PythonFailure,ModelError,PersonalError,OSError,ValueError) as exc:
                     message=getattr(exc,'public_message','The local model stream did not complete. No successful END was reported.')
-                    yield 'data: '+json.dumps({'error':{'message':message,'type':'server_error','code':getattr(exc,'code','inference_failed'),'param':None}})+'\n\n'
+                    yield 'data: '+json.dumps({'error':{'message':message,'type':'server_error','code':getattr(exc,'code','inference_failed'),'param':None,**getattr(exc,'response_details',{})}})+'\n\n'
                 finally:api.cancel(r)
             response=Response(events(),content_type='text/event-stream');response.timeout=2400
             transferred=True;return response
@@ -240,3 +249,5 @@ def register(app,service,auth,envelope):
             u=usage(g0);api.live(r)
             return jsonify({'id':'embd-'+g0['id'],'object':'list','model':g0['profile_id'],'data':rows,'usage':{'prompt_tokens':u['prompt_tokens'],'total_tokens':u['total_tokens']}})
         finally:api.cancel(r)
+    from .model_api_task_http import register as register_tasks
+    register_tasks(app,api,new_request)

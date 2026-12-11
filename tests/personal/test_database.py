@@ -170,3 +170,58 @@ import spl.personal
 """
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+@pytest.mark.parametrize('point',[None,'workload_migration_statement','workload_migration_before_version'])
+def test_workload_history_upgrade_preserves_exact_records_and_rolls_back(tmp_path,ids,point):
+    home=tmp_path/'workload28'
+    with PersonalStore(home,*ids,reserve_bytes=0):pass
+    db=home/'personal.sqlite3';conn=sqlite3.connect(db)
+    # Construct an actual historical schema28, without later analytics objects.
+    for kind,name in conn.execute("SELECT type,name FROM sqlite_master WHERE name LIKE 'telemetry_%' AND type IN ('trigger','table') ORDER BY type DESC").fetchall():
+        conn.execute('DROP '+kind+' '+name)
+    body='{"state":"budget_steps","end_confirmed":true,"input":"a\\r\\nb\\n"}'
+    for table in ('chats','agent_runs'):
+        conn.execute('DROP TABLE '+table)
+        conn.execute('CREATE TABLE '+table+'(id TEXT PRIMARY KEY,body TEXT NOT NULL CHECK(json_valid(body) AND length(CAST(body AS BLOB))<=5242880))')
+        conn.execute('INSERT INTO '+table+' VALUES(?,?)',('saved',body))
+    conn.execute('PRAGMA user_version=28');conn.commit();conn.close()
+    if point:
+        def fault(at):
+            if at==point:raise RuntimeError('interrupted workload migration')
+        with pytest.raises(RuntimeError):PersonalStore(home,*ids,reserve_bytes=0,fault=fault)
+        conn=sqlite3.connect(db)
+        assert conn.execute('PRAGMA user_version').fetchone()[0]==28
+        assert conn.execute('SELECT body FROM agent_runs').fetchone()[0]==body
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name IN ('chats29','agent_runs29')").fetchall()
+        conn.close()
+    with PersonalStore(home,*ids,reserve_bytes=0) as store:
+        assert store.health()['schema_version']==SCHEMA_VERSION
+        with store.transaction() as conn:
+            for table in ('chats','agent_runs'):
+                assert conn.execute('SELECT body FROM '+table+' WHERE id=?',('saved',)).fetchone()[0]==body
+                with pytest.raises(sqlite3.IntegrityError):conn.execute('INSERT INTO '+table+' VALUES(?,?)',('invalid','{broken'))
+
+@pytest.mark.parametrize('point',['telemetry_migration_statement','telemetry_migration_before_version'])
+def test_telemetry_upgrade_atomicity_keeps_primary_work(tmp_path,ids,point):
+    home=tmp_path/'telemetry29'
+    with PersonalStore(home,*ids,reserve_bytes=0):pass
+    db=home/'personal.sqlite3';connection=sqlite3.connect(db)
+    for kind,name in connection.execute("SELECT type,name FROM sqlite_master WHERE name LIKE 'telemetry_%' AND type IN ('trigger','table') ORDER BY type DESC").fetchall():
+        connection.execute('DROP '+kind+' '+name)
+    primary='{"state":"succeeded","private":"PRIMARY-CANARY"}'
+    connection.execute('INSERT INTO agent_runs VALUES(?,?)',('unchanged',primary))
+    connection.execute('PRAGMA user_version=29');connection.commit();connection.close()
+    def fault(at):
+        if at==point:raise RuntimeError('analytics migration interrupted')
+    with pytest.raises(RuntimeError,match='analytics migration interrupted'):
+        PersonalStore(home,*ids,reserve_bytes=0,fault=fault)
+    connection=sqlite3.connect(db)
+    assert connection.execute('PRAGMA user_version').fetchone()[0]==29
+    assert not connection.execute("SELECT name FROM sqlite_master WHERE name LIKE 'telemetry_%'").fetchall()
+    assert connection.execute('SELECT body FROM agent_runs').fetchone()[0]==primary
+    connection.close()
+    with PersonalStore(home,*ids,reserve_bytes=0) as store:
+        assert store.health()['schema_version']==SCHEMA_VERSION
+        with store.transaction() as connection:
+            assert connection.execute('SELECT body FROM agent_runs').fetchone()[0]==primary
+            assert connection.execute('SELECT count(*) FROM telemetry_outbox').fetchone()[0]==0

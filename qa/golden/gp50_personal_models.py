@@ -9,13 +9,14 @@ def check():
     with Personal() as app:
         prefs = app.request('/experience/preferences')
         assert prefs['model_sort'] == 'size_asc' and not prefs['hide_unfit']
+        baseline=dict(prefs)
         app.request('/experience/preferences', {'model_sort':'size_desc', 'hide_unfit':True})
         app.stop(); app.start()
         prefs = app.request('/experience/preferences')
-        assert prefs['model_sort'] == 'size_desc' and prefs['hide_unfit']
+        assert prefs=={**baseline,'model_sort':'size_desc','hide_unfit':True}
         app.request('/experience/preferences',{'model_sort':'size_asc','hide_unfit':False})
         app.stop();app.start()
-        assert app.request('/experience/preferences')=={'model_sort':'size_asc','hide_unfit':False}
+        assert app.request('/experience/preferences')==baseline
     fixture_models()
 
 def fixture_models():
@@ -36,9 +37,9 @@ const client={call:async(p,o)=>o.body,isSessionLoss:()=>false};
 const screen=new NativeModelScreen(client,{owner:()=>({}),owns:()=>true,render:()=>{}});
 screen.entries=ROWS;screen.preferences={model_sort:'size_asc',hide_unfit:true};
 let html=screen.page();
-for(const text of ['1 models hidden','Show all','Free memory pressure','Not enough free memory now','Imported','Downloaded'])if(!html.includes(text))throw Error('Missing '+text);
-for(const text of ['Legacy reference','Unavailable reference','>Large<'])if(html.includes(text))throw Error('Unexpected '+text);
-await screen.action('show-all');html=screen.page();if(!html.includes('>Large<')||html.includes('1 models hidden'))throw Error('Show all failed');screen.retire();
+for(const text of ['3 models hidden','Show all','Free memory pressure','Not enough free memory now'])if(!html.includes(text))throw Error('Missing '+text);
+for(const text of ['Legacy reference','Unavailable reference','>Large<','>Imported<','>Downloaded<'])if(html.includes(text))throw Error('Unexpected '+text);
+await screen.action('show-all');html=screen.page();if(!html.includes('>Large<')||html.includes('3 models hidden'))throw Error('Show all failed');screen.retire();
 """.replace('MODULE',json.dumps(module)).replace('ROWS',json.dumps(rows))
     node=os.environ.get('SPL_NODE') or shutil.which('node')
     if not node or not shutil.which(node):

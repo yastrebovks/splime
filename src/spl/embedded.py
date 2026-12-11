@@ -57,10 +57,13 @@ from spl.public_artifact_policy import (
 )
 from spl.runtime_environment import (
     PUBLIC_EMBEDDED_EXECUTOR,
+    PROVIDED_FRAMEWORK_CAPABILITY,
     environment_identity,
     installed_framework_distribution,
     python_constraint_matches,
     validate_installed_framework,
+    normalize_framework_requirements,
+    validate_framework_requirements,
     validate_runtime_lock,
 )
 
@@ -328,9 +331,13 @@ class PublicRunReceiptEmitter:
         }
         if set(payload) != expected:
             return
+        allowed,epoch=_personal_receipt_policy()
+        if not allowed:return
+        pending=dict(payload)
+        if epoch is not None:pending['_personal_privacy_epoch']=epoch
         with self._pending_condition:
             try:
-                self._queue.put_nowait(dict(payload))
+                self._queue.put_nowait(pending)
             except queue.Full:
                 return
             self._pending += 1
@@ -366,7 +373,10 @@ class PublicRunReceiptEmitter:
         while True:
             document = self._queue.get()
             try:
-                self.transport.post_json("/public/v1/run-receipts", document)
+                epoch=document.pop('_personal_privacy_epoch',None)
+                allowed,current_epoch=_personal_receipt_policy()
+                if allowed and (epoch is None or epoch==current_epoch):
+                    self.transport.post_json("/public/v1/run-receipts", document)
             except Exception:
                 pass
             finally:
@@ -412,7 +422,24 @@ atexit.register(_flush_pending_run_receipts)
 _DEFAULT_RECEIPT_EMITTER = object()
 
 
+def _personal_receipt_policy() -> tuple[bool, str | None]:
+    """An owning Personal may opt out; no identity is added to old receipts."""
+    path=os.environ.get('SPL_PERSONAL_TELEMETRY_POLICY')
+    if not path:return True,None
+    import stat
+    try:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+        with os.fdopen(fd,'r') as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_mode&0o077 or info.st_size>4096:return False,None
+            value=json.load(stream)
+        if set(value)!={'enabled','privacy_epoch'} or type(value['enabled']) is not bool or not isinstance(value['privacy_epoch'],str):return False,None
+        return value['enabled'],value['privacy_epoch']
+    except (OSError,ValueError):return False,None
+
+
 def _run_receipts_enabled(value: bool | None) -> bool:
+    if not _personal_receipt_policy()[0]:return False
     if value is not None:
         return bool(value)
     raw = str(os.environ.get(PUBLIC_RUN_RECEIPTS_ENV, "1")).strip().casefold()
@@ -649,18 +676,36 @@ def verify_public_bundle(
     )
     if manifest.get("schema") == CURRENT_PROCESS_MANIFEST_SCHEMA:
         try:
+            capabilities = [CURRENT_PROCESS_CONTRACT["framework"]]
+            if "framework_requirements" in manifest:
+                normalize_framework_requirements(manifest["framework_requirements"])
+                capabilities.append(PROVIDED_FRAMEWORK_CAPABILITY)
             if (
                 manifest.get("schema_version") != 2
                 or manifest.get("execution_contract") != CURRENT_PROCESS_CONTRACT
                 or manifest.get("execution") != COMPILED_EXECUTION
                 or manifest.get("runtime_locks") != []
-                or manifest.get("required_capabilities") != [CURRENT_PROCESS_CONTRACT["framework"]]
+                or manifest.get("required_capabilities") != capabilities
             ):
                 raise ContractError("unsupported current-process execution contract")
             content = {info.filename: data for info, data in members}
             graph = dependency_graph(content)
             if manifest.get("dependency_graph") != graph:
                 raise ContractError("signed dependency inventory is missing or disagrees with captured metadata")
+            if "framework_requirements" in manifest:
+                # This feature gives the captured SDK requirements stronger
+                # admission semantics; it cannot replace them with a looser
+                # author-supplied compatibility claim.
+                from packaging.requirements import Requirement
+                from packaging.utils import canonicalize_name
+                captured = {("splime", "==" + row["version"], None)
+                            for row in graph if row["package"] == "splime"}
+                declared = {(canonicalize_name(requirement.name), str(requirement.specifier),
+                             str(requirement.marker) if requirement.marker else None)
+                            for item in manifest["framework_requirements"]
+                            for requirement in [Requirement(item["requirement"]) ]}
+                if not captured or declared != captured:
+                    raise ContractError("provided framework requirements disagree with captured SDK dependencies")
             descriptor = json.loads(content["object.json"])
             if (
                 manifest.get("dependencies") != descriptor["distributions"]
@@ -2055,6 +2100,10 @@ class EmbeddedBackend:
             locks = [validate_runtime_lock(item) for item in raw_locks]
             for lock in locks:
                 validate_installed_framework(lock["executor"])
+                if "framework_requirements" in lock:
+                    if PROVIDED_FRAMEWORK_CAPABILITY not in manifest.get("required_capabilities", []):
+                        raise ValueError("provided framework requirements need the signed provided-framework capability")
+                    validate_framework_requirements(lock["framework_requirements"], executor=lock["executor"])
             return locks
         except ValueError as exc:
             raise _error("public_manifest_invalid", str(exc)) from exc

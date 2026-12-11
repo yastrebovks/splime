@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splime"
-version = "0.6.3"
+version = "0.7.0"
 
 description = "Reuse Python functions across projects without rewriting or redeploying them."
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "NOTICE.d/**/*"]
 keywords = ["splime", "spl", "python", "functions", "reuse", "nodes", "pipeline", "remote-execution", "registry"]
 
 authors = [
@@ -28,6 +28,7 @@ dependencies = [
   "keyring==25.7.0",
   "quart==0.20.0",
   "jsonschema==4.26.0",
+  "rfc3339-validator==0.1.4",
   "rfc8785==0.1.4",
   "referencing==0.37.0",
 ]
@@ -115,7 +116,7 @@ include = ["spl*"]
 
 [tool.setuptools.package-data]
 "*" = ["py.typed", "*.json"]
-"spl.personal" = ["console/**/*", "console/*", "mcp14-component.json"]
+"spl.personal" = ["console/**/*", "console/*", "mcp14-component.json", "task_fixtures/*", "recipe_fixtures/*"]
 
 [tool.uv]
 constraint-dependencies = [

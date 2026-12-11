@@ -23,7 +23,11 @@ def gguf(path,*,arch='qwen2',split=1):
     path.write_bytes(raw+b'\0'*256);return path
 
 @pytest.fixture
-def imports(python_service):return python_service.service.local_ai.imports
+def imports(python_service,tmp_path,monkeypatch):
+    owner=python_service.service.local_ai
+    cache=tmp_path/'synthetic-model-cache';cache.mkdir()
+    monkeypatch.setattr(owner,'cache',cache)
+    return owner.imports
 
 def preview(imports,path):return imports.preview({'path':str(path)})
 def start(imports,review,**changes):
@@ -174,3 +178,30 @@ def test_pinned_repository_body_timeout_is_a_public_error_and_closes_transport()
     with pytest.raises(PythonFailure) as error:
         hf_metadata({'repo':'owner/model','revision':'a'*40,'filename':'weights.gguf'},transport_factory=Transport)
     assert error.value.code=='import_metadata_unavailable' and closed==[True]
+
+
+@pytest.mark.parametrize('browser_upload',[False,True])
+def test_isolated_imports_still_count_existing_cache_bytes_before_copy(imports,tmp_path,browser_upload):
+    original=gguf(tmp_path/'quota.gguf');size=original.stat().st_size
+    (imports.owner.cache/'existing.bin').write_bytes(b'x'*size)
+    required=size*2 if browser_upload else size+imports.owner.snapshot['runtime']['bytes']*4
+    policy=imports.owner.service.host.policy()
+    imports.owner.service.host.mutate('policy',{'schema_version':1,'operation_id':str(uuid4()),
+        'expected_revision':policy['revision'],'limits':{**policy['limits'],'model_storage_quota_bytes':required+size-1}})
+    assert imports.owner.storage_bytes()==size
+    with pytest.raises(PythonFailure) as error:
+        if browser_upload:imports.upload_start({'operation_id':str(uuid4()),'filename':'quota.gguf','bytes':size})
+        else:start(imports,preview(imports,original))
+    assert error.value.code=='model_storage_limit'
+    assert not imports.list() and not list(imports.upload_root.iterdir())
+    assert original.stat().st_size==size and imports.owner.storage_bytes()==size
+
+def test_copy_uses_reviewed_inspection_budget_when_active_profile_changes(imports,tmp_path):
+    from spl.personal.workload_limits import current,profiles
+    s=imports.owner.service
+    review=preview(imports,gguf(tmp_path/'reviewed.gguf'))
+    assert review['inspection_limits']['metadata_bytes']==16<<20
+    small=current(s);small['metadata_bytes']=128;profiles(s,{'name':'Small future inspections','limits':small})
+    job=start(imports,review);imports.thread.join(5)
+    result=imports.get(job['id'])
+    assert result['state']=='ready' and result['completed_bytes']==review['total_bytes']

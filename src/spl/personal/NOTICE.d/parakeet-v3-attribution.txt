@@ -1,0 +1,7 @@
+NVIDIA Parakeet TDT 0.6B v3 — NVIDIA Corporation
+Exported to ONNX and quantized to int8 by the sherpa-onnx project.
+Model weights: Creative Commons Attribution 4.0 International.
+License: https://creativecommons.org/licenses/by/4.0/legalcode
+Original: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+Pinned conversion: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tree/ed5d745623472f97cfc2e6c2916ee248798fc5a8
+Changes: ONNX export and int8 quantization; no fine-tuning by splime.

@@ -36,6 +36,7 @@ permissions:
   contents: read
 
 env:
+  SPL_PERSONAL_COLLECTOR_ORIGIN: "off"
   RELEASE_TAG: ${{ inputs.release-tag }}
   PUBLIC_COOKBOOK_URL: ${{ inputs.cookbook-url }}
   PUBLIC_COOKBOOK_SHA256: ${{ inputs.cookbook-sha256 }}

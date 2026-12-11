@@ -1,0 +1,262 @@
+{
+  "schema": "spl.public_agent_recipe_manifest.v1",
+  "identity": {
+    "owner": "@splime-curator",
+    "library": "analytics",
+    "name": "scoring-analyst",
+    "release_id": "46f09bb0-66d5-5b26-b051-80de99acff82",
+    "version_id": "cf885ac3-92b6-5081-9d1a-13006a8ac6e4",
+    "version": 1
+  },
+  "title": "Explain scoring evidence",
+  "summary": "Calculate and explain validation evidence on explicit scoring CSV. Reusable standard-library tools supply the numerical facts.",
+  "required_capabilities": [
+    "spl.personal.recipe_import.v1"
+  ],
+  "minimum_consumer_version": "0.6.3",
+  "recipe": {
+    "kind": "agent",
+    "entrypoint": "analyst",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "csv_text": {
+          "type": "string",
+          "title": "Scoring CSV"
+        },
+        "question": {
+          "type": "string",
+          "default": "Explain the validation evidence and limitations."
+        }
+      },
+      "required": [
+        "csv_text"
+      ]
+    },
+    "output_schema": {
+      "type": "string"
+    },
+    "agents": [
+      {
+        "ref": "analyst",
+        "name": "Scoring evidence analyst",
+        "instructions": "Review scoring evidence from the provided calculations. Use approved Functions for every numerical calculation. Distinguish observed facts from explanation and uncertainty. State metric direction and class definition. Do not invent data or claim quality evaluation from completion.",
+        "model_ref": "main",
+        "settings_ref": "balanced",
+        "tools": [
+          {
+            "name": "validate_scoring_csv",
+            "dependency_ref": "validate_scoring_csv",
+            "approval": "auto"
+          },
+          {
+            "name": "calculate_scoring_metrics",
+            "dependency_ref": "calculate_scoring_metrics",
+            "approval": "auto"
+          }
+        ],
+        "delegates": [],
+        "budgets": {
+          "steps": 12,
+          "tokens": 131072,
+          "tool_calls": 16,
+          "seconds": 900,
+          "depth": 1,
+          "fanout": 2
+        },
+        "repair_attempts": 1
+      }
+    ],
+    "steps": [],
+    "edges": [],
+    "outputs": {},
+    "concurrency": 1,
+    "on_error": "stop"
+  },
+  "variants": [
+    {
+      "id": "balanced",
+      "title": "Qwen3.6 35B A3B \u00b7 Q4_K_M",
+      "model_refs": [
+        "main"
+      ],
+      "settings_ref": "balanced",
+      "requirements_ref": "balanced-fit"
+    }
+  ],
+  "models": [
+    {
+      "ref": "main",
+      "architecture": "qwen3.6",
+      "modality": "text",
+      "quantization": "Q4_K_M",
+      "artifacts": [
+        {
+          "role": "weights",
+          "format": "gguf",
+          "bytes": 22134528992,
+          "sha256": "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
+          "upstream_revision": "a483e9e6cbd595906af30beda3187c2663a1118c",
+          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+        }
+      ],
+      "runtime_ref": "llama",
+      "capability_requirements": [
+        "tools"
+      ]
+    }
+  ],
+  "runtimes": [
+    {
+      "ref": "llama",
+      "engine": "llama.cpp",
+      "release": "b12722",
+      "contract": "llama.cpp.server.v1",
+      "backend": "Metal",
+      "artifacts": [
+        {
+          "os": "Darwin",
+          "arch": "arm64",
+          "artifact": {
+            "role": "runtime",
+            "format": "tar.gz",
+            "bytes": 16827533,
+            "sha256": "e940a93856765eff3b2d9c663d123bbeafa06f3220ceaafb0f2382f33983ea3f",
+            "upstream_revision": "e6443bd7eb970d940b0669cd9ea0d82d91d620a1",
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-macos-arm64.tar.gz"
+          }
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "ref": "balanced",
+      "thinking": "off",
+      "context_tokens": 16384,
+      "max_output_tokens": 2048,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95
+      },
+      "kv_type": "f16",
+      "slots": 1,
+      "offload": "hybrid"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "validate_scoring_csv",
+      "kind": "function",
+      "registry_origin": "https://splime.io",
+      "release_id": "d4265388-6c32-5f72-b65b-74db9a884979",
+      "manifest_hash": "cbf3690337678fe8d0c571e7e0f3dd44ace7edec0dc4e4290fb1cf806ea6572e",
+      "source_digest": "3de6b46e82757064dfe8e874cffd821aff96710752aac41147c74d91bd930920",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "csv_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csv_text"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    },
+    {
+      "ref": "calculate_scoring_metrics",
+      "kind": "function",
+      "registry_origin": "https://splime.io",
+      "release_id": "540485f7-c944-5e18-9c42-930e51924894",
+      "manifest_hash": "bb3c42d41fd8d917cef34ee835ec93a8021c8e9fbb038fc02d1820846e8c013b",
+      "source_digest": "073b38d420ea254ed2a3b43419017aef6739e554db4458ddf31fd7b47ae5fda6",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "csv_text": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "default": "baseline"
+          }
+        },
+        "required": [
+          "csv_text"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "id": "calculate-scoring",
+      "kind": "tool",
+      "description": "Execute only the explicitly mapped, separately approved scoring Functions on supplied CSV.",
+      "required": true
+    }
+  ],
+  "budgets": {
+    "steps": 12,
+    "tokens": 131072,
+    "tool_calls": 16,
+    "seconds": 900,
+    "depth": 1,
+    "fanout": 2
+  },
+  "requirements": [
+    {
+      "ref": "balanced-fit",
+      "capabilities": [
+        "tools"
+      ],
+      "supported_targets": [
+        {
+          "os": "Darwin",
+          "arch": "arm64",
+          "backend": "Metal"
+        }
+      ],
+      "memory_model": {
+        "weights_bytes": 22134528992,
+        "kv_bytes_per_token": 81920,
+        "workspace_bytes": 1073741824,
+        "reserve_bytes": 2147483648,
+        "uncertainty_bytes": 2147483648,
+        "source": "Catalog weights and conservative FP16 KV upper bound; not a measured peak."
+      }
+    }
+  ],
+  "licenses": {
+    "recipe": "Apache-2.0",
+    "code": "Apache-2.0",
+    "models": [
+      {
+        "ref": "main",
+        "license": "Apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7"
+      }
+    ]
+  },
+  "provenance": {
+    "publisher": "Local splime curator fixture",
+    "source_release": null,
+    "source_revision": "case7-portable-20261209-v1",
+    "traffic_class": "curator_fixture"
+  },
+  "quality_evidence": [],
+  "bundle": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "members": []
+  }
+}

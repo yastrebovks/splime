@@ -7,6 +7,7 @@ from __future__ import annotations
 from .shutdown86 import remaining as remaining_shutdown
 from dataclasses import dataclass
 import time
+import math
 import threading
 import json
 from jsonschema import Draft202012Validator
@@ -71,6 +72,17 @@ class QualificationAttempts:
         remaining=h['active_deadline_mono']-time.monotonic()
         if remaining<=0 or h.get('cancel_attempted'):raise BackendError('deadline_exceeded')
         return remaining
+    def _deadline_expired(self,doc,h):
+        # A guard created by this controller proves the monotonic origin even
+        # after its thread stops. Wall-clock rollback must not grant more time.
+        if doc['id'] in self._guards:
+            deadline=h.get('active_deadline_mono')
+            if type(deadline) not in (int,float) or not math.isfinite(deadline):
+                raise BackendError('deadline_observation_invalid',unknown=True)
+            return time.monotonic()>=deadline
+        # Recovered/legacy and guest-owned controllers have no local guard.
+        # Preserve their conservative fallback; never invent a new deadline.
+        return int(time.time()*1000)-h.get('started_epoch_ms',0)>doc['limits']['max_active_ms']
     def _arm(self,doc,cid):
         # This timer does NOT acquire service.lock: a slow create/start cannot
         # postpone deadline enforcement until the launch call returns.
@@ -465,14 +477,14 @@ class QualificationAttempts:
                     self._failure(entity,BackendError('cleanup_outcome_unknown',unknown=True),'cleanup_readback',state='unknown_end',cleanup=True);return ack
                 if view['status']=='created' and h.get('start_sent') and not h.get('start_ack'):raise BackendError('start_outcome_unknown',unknown=True)
                 if not view['end']:
-                    if int(time.time()*1000)-h.get('started_epoch_ms',0)>doc['limits']['max_active_ms']:
+                    if self._deadline_expired(doc,h):
                         self._failure(entity,BackendError('deadline_exceeded',unknown=True),'deadline',state='unknown_end')
                     return ack
                 self._event(entity,'physical_end',end=view['end'],container_id=view['container_id'])
                 if not h.get('start_sent') and view['status']=='created':
                     self._unvalidated(doc,no_start=True);self._event(entity,'awaiting_cleanup',state='ended',reason='created_without_payload_start');return ack
                 try:
-                    if int(time.time()*1000)-h.get('started_epoch_ms',0)>doc['limits']['max_active_ms']:raise BackendError('deadline_exceeded')
+                    if self._deadline_expired(doc,h):raise BackendError('deadline_exceeded')
                     seen=set();self.runtime.adapter.results(view['container_id'],lambda record:self._record(doc,record,seen))
                     self._unvalidated(doc)
                     observation=self.get(entity)['observation'];out=observation['outcomes']

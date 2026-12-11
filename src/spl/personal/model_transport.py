@@ -89,6 +89,7 @@ class HTTPTransport:
     ignored_response_headers = frozenset()
     fixture = False
     configuration = "production-https-v1"
+    allowed_hosts = PRODUCTION_HOSTS
 
     def validate_url(self, url: str) -> tuple[str, str, int, str]:
         try:
@@ -97,7 +98,7 @@ class HTTPTransport:
             u = urlsplit(url)
             if (
                 u.scheme != "https"
-                or u.hostname not in PRODUCTION_HOSTS
+                or u.hostname not in self.allowed_hosts
                 or u.port not in (None, 443)
                 or u.username is not None
                 or u.password is not None
@@ -164,7 +165,7 @@ class HTTPTransport:
     ) -> Response:
         if (
             type(offset) is not int
-            or not 0 <= offset <= 2_199_023_255_552
+            or not 0 <= offset
             or (offset and validator is None)
             or (
                 validator is not None

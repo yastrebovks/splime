@@ -21,8 +21,13 @@ class RemoteAgentModel:
     def load(self,*args,**kwargs):return None
     def chat(self,value,**kwargs):
         key=new_id();cancel=Event();record={'cancel':cancel,'connection':None}
-        with self.lock:self.generations[key]={'id':key,'state':'queued','text':'','reasoning':'','tool_calls':[],'request_end_confirmed':False,'input_tokens':0,'output_tokens':0,'usage_confirmed':False,'backend':'Remote','profile_id':self.context['model'],'error':None}
-        record['thread']=Thread(target=self._run,args=(key,deepcopy(value),record),daemon=True,name='agent-remote-stream');self.jobs[key]=record;record['thread'].start()
+        with self.lock:self.generations[key]={'id':key,'state':'queued','text':'','reasoning':'','tool_calls':[],'request_end_confirmed':False,'input_tokens':0,'output_tokens':0,'usage_confirmed':False,'native_dispatch_started':False,'backend':'Remote','profile_id':self.context['model'],'error':None}
+        if kwargs.get('on_accepted'):kwargs['on_accepted'](self.generation(key))
+        record['thread']=Thread(target=self._run,args=(key,deepcopy(value),record),daemon=True,name='agent-remote-stream');self.jobs[key]=record
+        try:record['thread'].start()
+        except RuntimeError as exc:
+            self._set(key,state='failed',request_end_confirmed=True,error_code='request_thread_unavailable',error='The remote model request could not start.')
+            raise PythonFailure('request_thread_unavailable',503,'The remote model request could not start.') from exc
         return self.generation(key)
     def generation(self,key):
         with self.lock:return deepcopy(self.generations[key])
@@ -39,8 +44,9 @@ class RemoteAgentModel:
         try:
             provider=self.chats._provider(self.context['provider_id']);conn,path=self.chats._connection(provider,seconds=5);job['connection']=conn
             if job['cancel'].is_set():return
-            body={'model':self.context['model'],'messages':value['messages'],'max_tokens':value['max_tokens'],'stream':True,**sampling(self.context['settings'],remote=True)}
+            body={'model':self.context['model'],'messages':value['messages'],'max_tokens':value['max_tokens'],'stream':True,'stream_options':{'include_usage':True},**sampling(self.context['settings'],remote=True)}
             if value['tools']:body.update(tools=value['tools'],tool_choice='auto',parallel_tool_calls=False)
+            self._set(key,native_dispatch_started=True)
             conn.request('POST',path+'/chat/completions',json.dumps(body),{'Content-Type':'application/json','Authorization':'Bearer '+self.chats.service.mcp.secrets.get(provider['secret_ref'])})
             response=conn.getresponse()
             if response.status!=200 or not response.getheader('Content-Type','').startswith('text/event-stream'):raise ModelError('remote_chat_refused')
@@ -54,6 +60,9 @@ class RemoteAgentModel:
                 if raw==b'[DONE]':complete=finish in {'stop','tool_calls','length'};break
                 part=loads(raw,max_bytes=65536)
                 if not isinstance(part,dict) or not isinstance(part.get('choices',[]),list) or len(part.get('choices',[]))>1:raise ModelError('remote_protocol_invalid')
+                usage=part.get('usage')
+                if isinstance(usage,dict) and all(type(usage.get(k)) is int and usage[k]>=0 for k in ('prompt_tokens','completion_tokens')):
+                    self._set(key,input_tokens=usage['prompt_tokens'],output_tokens=usage['completion_tokens'],usage_confirmed=True)
                 for choice in part.get('choices',[]):
                     if not isinstance(choice,dict):raise ModelError('remote_protocol_invalid')
                     delta=choice.get('delta') or {}

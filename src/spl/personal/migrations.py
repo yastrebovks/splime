@@ -1,6 +1,6 @@
 """Immutable empty0→v1 migration and explicit v1→v2; independent of daemon."""
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 30
 
 # Additive per-generation slots. Legacy serial projection and old operation
 # payloads remain intact; one global generation counter prevents cross-model ABA.
@@ -437,3 +437,34 @@ UPGRADE_26_TO_27 = [
     "CREATE TABLE chat_providers(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
     "CREATE TABLE chats(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body) AND length(CAST(body AS BLOB))<=5242880))",
 ]
+
+# Personal's schema is independent of the server's schema 54. The owner
+# approved this forward-only 27→28 migration for Task Models on 2026-12-03.
+UPGRADE_27_TO_28 = [
+    "CREATE TABLE runtime_placements(id TEXT PRIMARY KEY, engine TEXT NOT NULL, scope TEXT NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE INDEX runtime_placements_scope ON runtime_placements(engine,scope)",
+    "CREATE TABLE media_objects(sha256 TEXT PRIMARY KEY, bytes INTEGER NOT NULL CHECK(bytes>=0), media_type TEXT NOT NULL, duration_s REAL, pages INTEGER, width INTEGER, height INTEGER, created_at REAL NOT NULL, last_used_at REAL NOT NULL, retention TEXT NOT NULL)",
+    "CREATE TABLE media_refs(ref TEXT PRIMARY KEY, sha256 TEXT NOT NULL REFERENCES media_objects(sha256), scope_kind TEXT NOT NULL, scope_id TEXT NOT NULL, created_at REAL NOT NULL, pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN(0,1)))",
+    "CREATE INDEX media_refs_scope ON media_refs(scope_kind,scope_id)",
+    "CREATE TABLE media_uploads(id TEXT PRIMARY KEY, operation_id TEXT UNIQUE NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE TABLE task_model_runs(id TEXT PRIMARY KEY, operation_id TEXT UNIQUE NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE TABLE task_model_settings(key TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "CREATE TABLE model_blob_refs(sha256 TEXT NOT NULL, profile_id TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY(sha256,profile_id,role))",
+]
+
+# Parsing and execution budgets belong to saved workload/approved profiles.
+# Keep settled history readable rather than imposing a second fixed SQL cap.
+# JSON validity and primary keys remain enforced; no authority or state changes.
+UPGRADE_28_TO_29 = [
+    "CREATE TABLE agent_runs29(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "INSERT INTO agent_runs29 SELECT id,body FROM agent_runs",
+    "DROP TABLE agent_runs",
+    "ALTER TABLE agent_runs29 RENAME TO agent_runs",
+    "CREATE TABLE chats29(id TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body)))",
+    "INSERT INTO chats29 SELECT id,body FROM chats",
+    "DROP TABLE chats",
+    "ALTER TABLE chats29 RENAME TO chats",
+]
+
+# Optional content-free analytics is independent of dispatch outboxes.
+from .telemetry_schema import STATEMENTS as UPGRADE_29_TO_30

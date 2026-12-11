@@ -3,6 +3,47 @@ import pytest
 from .test_local_python import python_service as python_service
 from .test_agents import publish,approve
 from spl.personal.local_python.service import PythonFailure
+from .test_task_media import uploaded,wav
+
+
+@pytest.mark.parametrize('raw',[None,b'%PDF-1.7\n1 0 obj << /Type /Pages /Count 3 >> endobj\n'])
+def test_agent_chat_receives_audio_or_pdf_before_first_inference(python_service,monkeypatch,raw):
+    s=python_service.service;a=approve(s,publish(s))
+    monkeypatch.setattr(s.local_ai,'model',lambda _: {'state':'ready'})
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b','agent_id':a['id']})
+    obj=uploaded(s.media,wav() if raw is None else raw,scope=('owner',s.store.owner_id));observed=[]
+    def launch(entity):
+        run=s.agents._read(entity);ref=run['media'][0]
+        assert ref in run['messages'][-1]['content']
+        assert run['media_metadata'][0]['media_type']==obj['media_type']
+        assert run['media_metadata'][0]['bytes']==obj['bytes']
+        assert set(run['media_metadata'][0])=={'media_ref','media_type','bytes','duration_s','pages','width','height'}
+        with s.agents.transaction() as conn:assert s.media._resolve(conn,ref,('agent',entity))['sha256']==obj['sha256']
+        assert run['pinned']['id']==a['id'] and run['pinned']['definition']['tools']==[]
+        observed.append(entity)
+    monkeypatch.setattr(s.agents,'_launch',launch)
+    c=s.chats.send(c['id'],{'text':'Use an approved tool for this file.','attachments':[obj['media_ref']]})
+    assert observed==[c['active']]
+    s.agents._update(c['active'],state='cancelled',end_confirmed=True)
+
+
+def test_agent_attachment_from_another_scope_never_creates_a_turn(python_service,monkeypatch):
+    s=python_service.service;a=approve(s,publish(s));monkeypatch.setattr(s.local_ai,'model',lambda _: {'state':'ready'})
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b','agent_id':a['id']})
+    obj=uploaded(s.media,scope=('mcp','another-connection'))
+    monkeypatch.setattr(s.agents,'_launch',lambda _:pytest.fail('Unapproved media reached inference'))
+    with pytest.raises(PythonFailure) as caught:s.chats.send(c['id'],{'text':'Process this file','attachments':[obj['media_ref']]})
+    assert caught.value.code=='media_scope_denied' and s.chats.get(c['id'])['messages']==[]
+
+
+def test_remote_agent_attachments_require_permission_before_any_grant(python_service,monkeypatch):
+    s=python_service.service;a=approve(s,publish(s));monkeypatch.setattr(s.local_ai,'model',lambda _: {'state':'ready'})
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b','agent_id':a['id']})
+    c.update(backend='remote',allow_remote_tools=False)
+    monkeypatch.setattr(s.chats,'get',lambda _:c)
+    monkeypatch.setattr(s.media,'bind',lambda *a,**kw:pytest.fail('Bound media before remote permission'))
+    with pytest.raises(PythonFailure) as caught:s.chats.send(c['id'],{'text':'Process file','attachments':['media:'+'a'*64]})
+    assert caught.value.code=='remote_tools_not_allowed' and c['messages']==[]
 
 def test_chat_pins_an_approved_agent_and_reserves_one_turn(python_service,monkeypatch):
     s=python_service.service;a=approve(s,publish(s))

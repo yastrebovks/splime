@@ -24,10 +24,15 @@ def test_launcher_starts_once_and_quits_only_after_owned_end(tmp_path,monkeypatc
     try:
         first=handoff(home);a=running(home)
         second=handoff(home);b=running(home)
-        assert first!=second and '#signin=' in first
+        from urllib.parse import urlsplit,unquote
+        assert first!=second and urlsplit(first).scheme=='file' and not urlsplit(first).query and not urlsplit(first).fragment
+        page=Path(unquote(urlsplit(first).path));assert page.stat().st_mode&0o077==0
+        text=page.read_text();assert 'method="post"' in text and '/bootstrap/launcher' in text
         assert a['generation']==b['generation'] and a['origin']==b['origin']
         # Detached logs never contain the bootstrap code.
-        assert first.split('=')[-1] not in (home/'personal.log').read_text()
+        import re
+        ticket=re.search(r'name="ticket" value="([^"]+)"',text)[1]
+        assert ticket not in (home/'personal.log').read_text()
         quit_personal(home)
         assert running(home) is None
     finally:

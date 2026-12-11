@@ -9,7 +9,7 @@ from tools.deploy_console_release import unpack
 
 
 def archive(tmp_path, extra=None, corrupt=False):
-    files={'build.json':json.dumps({'version':'0.6.0','evidence_state':'built'}).encode(),
+    files={'build.json':json.dumps({'version':'0.6.0','release_id':'splime-0.6.0','source':{'ref':'v0.6.0'},'evidence_state':'built'}).encode(),
            'app.js':b'console.log("release")'}
     manifest={'schema_version':3,'release_id':'splime-0.6.0',
         'assets':{'./'+name:hashlib.sha256(data).hexdigest() for name,data in files.items()}}

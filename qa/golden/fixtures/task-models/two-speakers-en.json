@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "quality_metric": false,
+  "turns": [
+    {
+      "start": 0.0,
+      "end": 4.6925,
+      "speaker": "S1",
+      "voice_id": 0
+    },
+    {
+      "start": 5.1925,
+      "end": 8.8825625,
+      "speaker": "S2",
+      "voice_id": 11
+    },
+    {
+      "start": 9.3825625,
+      "end": 14.0750625,
+      "speaker": "S1",
+      "voice_id": 0
+    },
+    {
+      "start": 14.5750625,
+      "end": 18.265125,
+      "speaker": "S2",
+      "voice_id": 11
+    }
+  ],
+  "duration_s": 18.765125
+}

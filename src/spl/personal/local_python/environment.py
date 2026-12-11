@@ -8,6 +8,7 @@ import sys
 from threading import RLock
 
 from spl.runtime_environment import default_venv_command_builder, venv_python_path
+from spl.runtime_environment import provided_framework_dependencies, validate_provided_dependencies
 
 
 class EnvironmentError(RuntimeError):
@@ -98,6 +99,14 @@ class Environment:
         base = self.status()
         if base['state'] != 'ready':
             raise EnvironmentError('Python is not ready. Open Setup and choose Set up Python.')
+        if provided_framework_dependencies(solution['dependencies']):
+            if solution.get('code_placement') or solution.get('dependency_lock'):
+                raise EnvironmentError('This Function has a reviewed artifact placement. It cannot use the provided SDK interpreter without verifying that exact artifact lock. Preserve this version and create a separately reviewed ordinary owner version to use the installed SDK.')
+            try:
+                validate_provided_dependencies(solution['dependencies'])
+            except ValueError as exc:
+                raise EnvironmentError(str(exc)) from exc
+            return sys.executable, [], None
         if not solution['dependencies']:
             return base['python'], [], None
         path = self.root / 'environments' / solution['id']
@@ -113,4 +122,10 @@ class Environment:
         commands = [
             {'phase': 'preparing_environment', 'command': builder.create_command(spec)},
             {'phase': 'installing_dependencies', 'command': builder.install_command(spec, solution['dependencies'])}]
+        if solution.get('code_placement'):
+            from ..sandbox_dependencies import transfer
+            lock=solution.get('dependency_lock')
+            if not lock:raise EnvironmentError('Review the exact host dependency lock before running this code.')
+            wheels=transfer(lock,Path(solution['code_placement']['wheel_directory']))
+            commands[1]['command']=[str(python),'-I','-m','pip','install','--no-index','--no-deps','--disable-pip-version-check',*[str(wheels/w['filename']) for w in lock['packages']]]
         return str(python), commands, str(ready)

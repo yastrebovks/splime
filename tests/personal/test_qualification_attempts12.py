@@ -82,7 +82,9 @@ def setup(tmp_path,monkeypatch):
     s.store.set_execution_gates(enabled=True,paused=False)
     policy=s.host.policy();limits=dict(policy['limits'],processes=32);s.host.mutate('policy',dict(schema_version=1,operation_id=new_id(),expected_revision=policy['revision'],limits=limits))
     doc,suite,req,p=prepare(s);t=ControlledDocker();t.profile=p;a=DockerSandboxAdapter(p,t);runtime=ControlledQualificationRuntime(a,s.store.installation_id,s.store.owner_id)
-    runtime.bind_infrastructure(s.host)
+    from .fixtures.qualification_clock import controlled_infrastructure_clock
+    with controlled_infrastructure_clock(s.host,monkeypatch):
+        runtime.bind_infrastructure(s.host)
     s.qualification_attempts.runtime=runtime
     yield s,t,doc,suite,req,p,runtime
     s.close()
@@ -386,7 +388,7 @@ def test_restart_unknown_same_instance_no_GO(setup,qualification_clock):
     finally:again.close()
 
 
-def test_authenticated_controlled_API_full_readback(setup):
+def test_authenticated_controlled_API_full_readback(setup,qualification_clock):
     import asyncio
     s,t,doc,suite,req,*_=setup;auth=LocalAuth(s.store.installation_id,new_id(),'http://127.0.0.1:18770');app=create_local_app(s,auth)
     async def check():
@@ -408,3 +410,121 @@ def test_authenticated_controlled_API_full_readback(setup):
             r=await client.get(url+'/'+b['id'],headers=headers);assert r.status_code in (400,404)
         finally:s.store.owner_id=original
     asyncio.run(check())
+
+
+def test_owned_reconcile_deadline_survives_forward_wall_shift(setup,qualification_clock,monkeypatch):
+    from types import SimpleNamespace
+    import spl.personal.qualification_attempts12 as qm
+    s,t,*_=setup;entity,_=create(setup);q=s.qualification_attempts
+    command(s,entity,'advance')
+    before=copy.deepcopy(head(s,entity));stop,guard=q._guards[entity]
+    assert before['state']=='active' and q.get(entity)['attempt']['limits']['max_active_ms']==5000
+    assert stop.wait_entered.wait(3) and stop.wait_deadline==before['active_deadline_mono']
+    monkeypatch.setattr(qm,'time',SimpleNamespace(time=lambda:qualification_clock.time()+3600,monotonic=qualification_clock.monotonic))
+    command(s,entity,'reconcile')
+    assert head(s,entity)==before and guard.is_alive()
+    t.status='exited';command(s,entity,'reconcile')
+    assert head(s,entity)['state']=='ended' and head(s,entity)['verdict']=='PASS_CONTROLLED'
+    command(s,entity,'finalize')
+    assert head(s,entity)['state']=='completed' and t.launches==1 and t.deletes==1
+    assert head(s,entity)['active_deadline_mono']==before['active_deadline_mono']
+
+
+@pytest.mark.parametrize('end',['exited','running'])
+def test_owned_monotonic_expiry_survives_backward_wall_shift(setup,qualification_clock,monkeypatch,end):
+    from threading import Event
+    from types import SimpleNamespace
+    import spl.personal.qualification_attempts12 as qm
+    s,t,*_=setup;entity,_=create(setup);q=s.qualification_attempts
+    command(s,entity,'advance');before=copy.deepcopy(head(s,entity))
+    stop,guard=q._guards[entity]
+    assert stop.wait_entered.wait(3) and stop.wait_deadline==before['active_deadline_mono']
+    stop_ack=Event();original=t.request
+    def wire(method,path,body,limit):
+        result=original(method,path,body,limit)
+        if path.endswith('/stop?t=1'):stop_ack.set()
+        return result
+    monkeypatch.setattr(t,'request',wire)
+    monkeypatch.setattr(qm,'time',SimpleNamespace(time=lambda:qualification_clock.time()-3600,monotonic=qualification_clock.monotonic))
+    t.fault='surviving_descendant' if end=='running' else None
+    qualification_clock.advance_ms(5001)
+    assert stop_ack.wait(3);guard.join(3)
+    assert not guard.is_alive() and q._guards[entity][1] is guard
+    assert head(s,entity)['first_error']['code']=='deadline_exceeded'
+    assert head(s,entity)['active_deadline_mono']==before['active_deadline_mono']
+    with q.lock:
+        command(s,entity,'reconcile')
+    assert head(s,entity)['state']==('cancelled' if end=='exited' else 'unknown_end')
+    assert (s.host.linked(entity)['state']=='released')==(end=='exited')
+    assert sum(path.endswith('/stop?t=1') for _,path,_ in t.calls)==1
+    assert sum(path.endswith('/start') for _,path,_ in t.calls)==1
+
+
+def test_reconstructed_controller_preserves_wall_deadline_fallback(setup,qualification_clock,monkeypatch):
+    from types import SimpleNamespace
+    import spl.personal.qualification_attempts12 as qm
+    s,t,*_=setup;entity,_=create(setup);owner=s.qualification_attempts
+    command(s,entity,'advance');before=copy.deepcopy(head(s,entity))
+    recovered=qm.QualificationAttempts(s,test_runtime=owner.runtime)
+    try:
+        assert not recovered._guards
+        monkeypatch.setattr(qm,'time',SimpleNamespace(time=lambda:qualification_clock.time()+3600,monotonic=qualification_clock.monotonic))
+        t.status='exited'
+        recovered.reconcile(entity,dict(operation_id=new_id(),expected_revision=head(s,entity)['revision']))
+        h=head(s,entity)
+        assert h['state']=='ended' and h['first_error']['code']=='deadline_exceeded'
+        assert h['active_deadline_mono']==before['active_deadline_mono']
+        recovered.finalize(entity,dict(operation_id=new_id(),expected_revision=h['revision']))
+        assert head(s,entity)['state']=='failed' and head(s,entity)['end'] and head(s,entity)['removed']
+        assert t.launches==1 and t.deletes==1
+    finally:recovered.close()
+
+
+def test_stopped_owned_guard_keeps_monotonic_deadline_after_wall_rollback(setup,qualification_clock,monkeypatch):
+    from types import SimpleNamespace
+    import spl.personal.qualification_attempts12 as qm
+    s,t,*_=setup;entity,_=create(setup);q=s.qualification_attempts
+    command(s,entity,'advance');before=copy.deepcopy(head(s,entity))
+    stop,guard=q._guards[entity]
+    assert stop.wait_entered.wait(3)
+    # The controller still owns this clock origin after its guard is stopped.
+    stop.set();guard.join(3);assert not guard.is_alive()
+    monkeypatch.setattr(qm,'time',SimpleNamespace(time=lambda:qualification_clock.time()-3600,monotonic=qualification_clock.monotonic))
+    qualification_clock.advance_ms(5001);t.status='exited'
+    command(s,entity,'reconcile');h=head(s,entity)
+    assert h['state']=='ended' and h['first_error']['code']=='deadline_exceeded'
+    assert h['active_deadline_mono']==before['active_deadline_mono']
+    command(s,entity,'finalize')
+    assert head(s,entity)['state']=='failed' and head(s,entity)['end'] and head(s,entity)['removed']
+    assert t.launches==1 and t.deletes==1
+
+
+def test_controlled_infrastructure_clock_is_coherent_finite_and_scoped(setup,monkeypatch):
+    from .fixtures.qualification_clock import controlled_infrastructure_clock
+    from spl.daemon import host_resources,admission11
+    s,t,*_=setup;host=s.host
+    before=(host_resources.time,admission11.time,host.sample,time.time,time.monotonic,time.sleep)
+    demand=host_resources.tool_demand()
+    with pytest.raises(RuntimeError,match='controlled setup failure'):
+        with controlled_infrastructure_clock(host,monkeypatch) as clock:
+            row=host.request('controlled-setup-clock',new_id(),demand,consumer=dict(kind='controlled_clock_test',role='tool'),wait_seconds=1)
+            meta=json.loads(row['admission11'])
+            assert row['state']=='reserved' and row['wait_deadline']==meta['deadline']==clock.time()+1
+            assert meta['created_at']==meta['admitted_at']==host.sample(host.root)['sampled_at']==clock.time()
+            assert host.release(row['key'])
+            sampler=host.sample
+            def expires_before_decision(path):
+                sample=sampler(path);clock.advance_ms(1001);return sample
+            with monkeypatch.context() as scoped:
+                scoped.setattr(host,'sample',expires_before_decision)
+                row=host.request('controlled-setup-clock',new_id(),demand,consumer=dict(kind='controlled_clock_test',role='tool'),wait_seconds=1)
+            meta=json.loads(row['admission11']);receipt=row['admission_refusal']
+            assert row['state']=='expired' and row['reason']=='resource_wait_expired'
+            assert meta['deadline']-meta['created_at']==1 and meta['ended_at']==meta['deadline'] and meta['admitted_at'] is None
+            assert row['no_start_proven']==1 and row['uncertainty'] is None
+            assert 1<=receipt['readings']['assessed_at']-receipt['readings']['sampled_at']<5
+            assert host_resources.time.monotonic is before[4] and host_resources.time.sleep is before[5]
+            assert (time.time,time.monotonic,time.sleep)==before[3:]
+            raise RuntimeError('controlled setup failure')
+    assert (host_resources.time,admission11.time,host.sample,time.time,time.monotonic,time.sleep)==before
+    assert not t.calls

@@ -23,6 +23,15 @@ def closed(body: Any, keys: set[str]) -> dict[str, Any]:
     return body
 
 
+def _reconcile_generation_history(owner, telemetry):
+    from .telemetry_generation import reconcile
+
+    # Terminal live caches hold lifecycle metadata only. Read each saved
+    # durable record before replay, releasing its payload before the next read.
+    for entity in owner.generations:
+        reconcile(owner.generation(entity), telemetry)
+
+
 class LocalService:
     def __init__(
         self,
@@ -73,6 +82,11 @@ class LocalService:
             self.registry = registry
             store = DispatchStore(home, *ids, core_version_exists=self.registry.exists, reserve_bytes=reserve_bytes)
             self.store = store
+            from .telemetry import Telemetry
+            self.telemetry=Telemetry(store)
+            store.telemetry_committed=self.telemetry.committed
+            from .runtime_session import RuntimeSession
+            self.runtime_session=RuntimeSession(home)
             # Read-only historical receipt verification survives controller close;
             # this binding does not open a new Host epoch or grant effect rights.
             store.accounting_host97 = self.host
@@ -142,14 +156,14 @@ class LocalService:
             if self.mcp.list():
                 self.mcp.activate_control()
             from .local_python.service import LocalPython
-            self.local_python = LocalPython(self)
+            with self.telemetry.creation_origin("restore"):
+                self.local_python = LocalPython(self)
             from .registry_mcp_service import RegistryMCP
             self.registry_mcp = RegistryMCP(self)
             from .native_inference import NativeInference
             self.native_models = NativeInference(self)
             from .local_ai import LocalAI
             self.local_ai = LocalAI(self)
-            self.local_python.model_calls.recover()
             from .agents import Agents
             self.agents = Agents(self)
             from .model_api import ModelAPI
@@ -158,6 +172,40 @@ class LocalService:
             self.experience=Experience(self)
             from .chat import Conversations
             self.chats=Conversations(self)
+            from .runtime_placements import Placements
+            self.placements=Placements(self)
+            from .code_placements import CodePlacements
+            self.code_placements=CodePlacements(self)
+            from .model_blobs import ModelBlobs
+            self.blobs=ModelBlobs(self)
+            from .task_setup import TaskSetup
+            self.task_setup=TaskSetup(self)
+            from .media import MediaStore
+            self.media=MediaStore(self.store)
+            from .task_models import TaskModels
+            self.task_models=TaskModels(self)
+            from .recipes import Recipes
+            self.recipes=Recipes(self)
+            self.local_python.model_calls.recover()
+            from .task_catalog import PersonalSearch
+            self.search=PersonalSearch(self)
+            self.runtime_session.recovered(self)
+            self.media.start_retention(self)
+            from .native_schedules import NativeSchedules
+            self.native_schedules=NativeSchedules(self)
+            from .studio_presets import StudioPresets
+            self.studio=StudioPresets(self)
+            from .hub_recipes import HubRecipes
+            self.hub_recipes=HubRecipes(self)
+            from .telemetry_generation import reconcile
+            for owner in (self.local_ai,self.native_models):
+                _reconcile_generation_history(owner,self.telemetry)
+                for model in getattr(owner,'models',{}).values():reconcile(model,self.telemetry)
+                if getattr(owner,'data',None):reconcile(owner.data,self.telemetry)
+            for job in getattr(getattr(self.local_ai.owner,'imports',None),'jobs',{}).values():reconcile(job,self.telemetry)
+            for job in getattr(getattr(self.local_ai.owner,'qualifications',None),'jobs',{}).values():reconcile(job,self.telemetry)
+            if self.task_setup.current:reconcile(self.task_setup.current,self.telemetry)
+            self.scheduler.wake()
         except BaseException as primary:
             try:self.close()
             except BaseException as exc:
@@ -184,7 +232,7 @@ class LocalService:
                 for event in list(inference.cancels.values()):event.set()
             # Independent shutdown callbacks all get a chance. Opaque blocked
             # callbacks retain their Thread handles and every dependency below.
-            names=('chats','model_api','agents','registry_mcp','local_ai','native_models','local_python','mcp','qualification_attempts','scheduler','engine','context','inference')
+            names=('telemetry','chats','search','model_api','agents','registry_mcp','task_models','task_setup','local_ai','native_models','local_python','media','mcp','qualification_attempts','scheduler','engine','context','inference')
             errors=self._closers86.close([(n,getattr(self,n,None))for n in names])
             if not errors:
                 errors=self._closers86.close([('models',getattr(self,'models',None))])
@@ -199,6 +247,8 @@ class LocalService:
             if self._controller11>=0:
                 os.close(self._controller11);self._controller11=-1
             self._closed=True
+            session=getattr(self,'runtime_session',None)
+            if session:session.close()
 
     def preparation_session73(self, task_id, grant_id, plan, expected_digest, *, operation='readback'):
         """Exact canonical Task preparation only; never qualifies a backend."""

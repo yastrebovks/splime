@@ -36,9 +36,9 @@ CAPABILITIES = {
 }
 
 
-def output_schema(schema: Any) -> dict[str, Any]:
+def output_schema(schema: Any, *, max_bytes=8192, max_depth=8) -> dict[str, Any]:
     """A bounded data-only schema; no network refs, regex or executable validators."""
-    if not isinstance(schema, dict) or len(canonical(schema)) > 8192:
+    if not isinstance(schema, dict) or len(canonical(schema)) > max_bytes:
         raise ModelError("output_schema_unsupported")
     allowed = {
         "type",
@@ -57,16 +57,16 @@ def output_schema(schema: Any) -> dict[str, Any]:
     }
 
     def walk(node: Any, depth: int = 0) -> None:
-        if not isinstance(node, dict) or depth > 8 or set(node) - allowed:
+        if not isinstance(node, dict) or depth > max_depth or set(node) - allowed:
             raise ModelError("output_schema_unsupported")
         if node.get("type") == "object":
             props = node.get("properties", {})
-            if not isinstance(props, dict) or len(props) > 32 or node.get("additionalProperties") is not False:
+            if not isinstance(props, dict) or node.get("additionalProperties") is not False:
                 raise ModelError("output_schema_unsupported")
             for child in props.values():
                 walk(child, depth + 1)
         elif node.get("type") == "array":
-            if type(node.get("maxItems")) is not int or not 0 <= node["maxItems"] <= 64:
+            if type(node.get("maxItems")) is not int or not 0 <= node["maxItems"] <= 9007199254740991:
                 raise ModelError("output_schema_unsupported")
             walk(node.get("items"), depth + 1)
         elif node.get("type") not in {"string", "integer", "number", "boolean", "null"}:
@@ -82,9 +82,9 @@ def output_schema(schema: Any) -> dict[str, Any]:
     return schema
 
 
-def validated_output(raw: str, schema: dict[str, Any]) -> dict[str, Any]:
+def validated_output(raw: str, schema: dict[str, Any], *, max_bytes=65536) -> dict[str, Any]:
     try:
-        value = loads(raw.encode(), max_bytes=65536)
+        value = loads(raw.encode(), max_bytes=max_bytes)
         if not isinstance(value, dict) or not Draft202012Validator(schema, registry=Registry()).is_valid(value):
             raise ValueError
         return value

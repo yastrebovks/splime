@@ -3,7 +3,7 @@
 from pathlib import Path
 import base64,hashlib,json,os
 from support import Personal,main,operation,wait,APIError
-from model_support import prepare
+from model_support import prepare,budget_cached_import
 from spl.personal.agents import TERMINAL
 
 def wait_run(app,entity,states):
@@ -50,6 +50,7 @@ def check():
         from spl.hardware import cache_directory
         legacy=next(m for m in app.request('/python/model/catalog') if 'Qwen2.5' in m['title'] and '0.5B' in m['title'] and 'Q4_K_M' in m['title'])
         original=cache_directory()/(legacy['sha256']+'.gguf')
+        storage_budget=budget_cached_import(app,original.stat().st_size,browser_upload=True)
         upload=app.request('/local-ai/imports/uploads',{'operation_id':operation(),'filename':'cached.gguf','bytes':original.stat().st_size})
         try:app.request('/local-ai/models/download',{'profile_id':'qwen3.5-4b','catalog_digest':app.request('/local-ai/catalog')['digest'],'consent':True})
         except APIError as exc:assert exc.value['error']['code']=='model_busy'
@@ -72,5 +73,5 @@ def check():
         app.request('/local-ai/imports/'+imported['id'],{'operation_id':operation(),'delete_managed_files':True,'consent':True},method='DELETE')
 
         out=Path(os.environ['SPL_GOLDEN_EVIDENCE']);out.mkdir(parents=True,exist_ok=True)
-        (out/'gp44-data.json').write_text(json.dumps({'alias':alias,'run':end,'deleted':deleted,'upload':{'bytes':offset,'architecture':review['metadata']['architecture']},'stdlib_no_pypi':True},indent=2))
+        (out/'gp44-data.json').write_text(json.dumps({'alias':alias,'run':end,'deleted':deleted,'upload':{'bytes':offset,'architecture':review['metadata']['architecture']},'stdlib_no_pypi':True,'storage_budget':storage_budget},indent=2))
 if __name__=='__main__':main(44,check)

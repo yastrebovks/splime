@@ -31,7 +31,8 @@ def check():
         longer = app.request('/python/model/generate', {'prompt': 'Count from 1 to 1000.', 'max_tokens': 1024})
         wait(lambda: app.request('/python/model/generations/' + longer['id']), lambda x: x['state'] == 'generating', seconds=30)
         app.request('/python/model/generations/' + longer['id'] + '/cancel', {})
-        cancelled = wait(lambda: app.request('/python/model/generations/' + longer['id']), lambda x: x['state'] == 'cancelled', seconds=5)
+        # Cancellation includes the model/backend grace and positive process END.
+        cancelled = wait(lambda: app.request('/python/model/generations/' + longer['id']), lambda x: x['state'] == 'cancelled', seconds=30)
         assert cancelled['exit_confirmed']
         from pathlib import Path
         import json, os

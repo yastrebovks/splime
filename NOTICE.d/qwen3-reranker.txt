@@ -1,0 +1,2 @@
+Qwen3-Reranker-0.6B by Qwen; official GGUF conversion by ggml-org. Apache-2.0, see image-models-Apache-2.0.txt. Pinned model card: https://huggingface.co/ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/blob/a02f48bb4f057028298c21fa033da2b30d7742d5/README.md
+Verified data metadata: rank pooling, rerank template and two-class classifier. Artifact identity and source revision are in local-ai-catalog.json.

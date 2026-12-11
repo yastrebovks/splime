@@ -30,7 +30,7 @@ class Sandbox:
         return {'revision':0,'profile':policy.defaults(self.limits()),'notice':policy.NOTICE}
     def _protect_control_mounts(self,profile,endpoint=None):
         from spl.hardware import cache_directory
-        protected=[self.python.store.home,self.service.host.root,Path.home()/'.docker',cache_directory()]
+        protected=[Path('/tmp').resolve()/('splime-native-'+str(os.getuid())),self.python.store.home,self.service.host.root,Path.home()/'.docker',cache_directory()]
         if endpoint:protected.append(Path(endpoint))
         for mount in profile['mounts']:
             source=Path(mount['source'])

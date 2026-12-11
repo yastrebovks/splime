@@ -1,4 +1,6 @@
 name: Public current-process contract
+env:
+  SPL_PERSONAL_COLLECTOR_ORIGIN: "off"
 on:
   pull_request:
     paths:

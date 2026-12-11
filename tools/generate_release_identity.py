@@ -210,7 +210,7 @@ def console_build_identity(
         "schema_version": 1,
         "component": "console",
         "release_id": contract["release_id"],
-        "version": contract["version"],
+        "version": component["version"],
         "evidence_state": "built",
         "source": {
             "repository": component["repository"],
@@ -314,6 +314,14 @@ def generate(
             server_release_identity(contract)
         ),
     }
+    if "personal_usage" in contract.get("contracts", {}):
+        usage = contract["contracts"]["personal_usage"]
+        exact_json_outputs[workspace_root / "spl" / "src" / "spl" / "personal" / "release-config.json"] = {
+            "schema_version": 1,
+            "release_id": contract["release_id"],
+            "version": contract["version"],
+            "usage": {"default_enabled": True, "collector_origin": usage["collector_origin"]},
+        }
     if "official_registry" in contract and "public_runtime_policy" in contract:
         exact_json_outputs[workspace_root / "spl" / "src" / "spl" / "official-registry.json"] = {
             "schema_version": 1,
@@ -369,6 +377,7 @@ def generate(
     try:
         for path in stale:
             temporary = path.with_name(f".{path.name}.release-identity.tmp")
+            temporary.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_text(rendered_outputs[path], encoding="utf-8")
             if path.exists():
                 temporary.chmod(path.stat().st_mode & 0o777)
@@ -393,6 +402,14 @@ def _render_text_versions(
 ) -> dict[Path, str]:
     version = contract["version"]
     release_id = contract["release_id"]
+    # A Console post release keeps the reviewed base compatibility declaration.
+    # A new base release still resets all components to that new base version.
+    console_version = version
+    console_package = workspace_root / "spl-frontend" / "package.json"
+    if console_package.is_file():
+        candidate = json.loads(console_package.read_text()).get("version", "")
+        if re.fullmatch(re.escape(version) + r"\.post[1-9]\d*", candidate):
+            console_version = candidate
     replacements = {
         workspace_root / "spl" / "pyproject.toml": [
             (r'(?m)^version = "[^"]+"$', f'version = "{version}"'),
@@ -409,7 +426,7 @@ def _render_text_versions(
         workspace_root / "spl-frontend" / "package.json": [
             (
                 r'(?m)^  "version": "[^"]+",',
-                f'  "version": "{version}",',
+                f'  "version": "{console_version}",',
             ),
         ],
         workspace_root / "spl-frontend" / "config.js": [
@@ -419,7 +436,7 @@ def _render_text_versions(
             ),
             (
                 r'(?m)^export const APP_VERSION = "[^"]+";$',
-                f'export const APP_VERSION = "{version}";',
+                f'export const APP_VERSION = "{console_version}";',
             ),
             (
                 r'(?m)^export const APP_RELEASE_ID = "[^"]+";$',
@@ -449,6 +466,11 @@ def _render_text_versions(
         ],
     }
     rendered_outputs: dict[Path, str] = {}
+    personal = workspace_root / "spl" / "src" / "spl" / "personal"
+    for relative, field in (("mcp14-component.json", "sdk_version"), ("console/manifest.json", "version")):
+        path = personal / relative
+        if path.is_file():
+            replacements[path] = [(rf'(?m)^  "{field}": "[^"]+"', f'  "{field}": "{version}"')]
     replacements[workspace_root / "spl-server" / "pyproject.toml"].append(
         (r'"splime==[^"]+"', f'"splime=={version}"'),
     )

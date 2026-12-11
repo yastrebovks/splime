@@ -1,0 +1,219 @@
+{
+  "manifest": {
+    "budgets": {
+      "depth": 0,
+      "fanout": 0,
+      "seconds": 60,
+      "steps": 8,
+      "tokens": 1024,
+      "tool_calls": 3
+    },
+    "bundle": {
+      "bytes": 0,
+      "members": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "dependencies": [
+      {
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "payload": {
+              "type": "object"
+            },
+            "stage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "payload",
+            "stage"
+          ],
+          "type": "object"
+        },
+        "kind": "function",
+        "manifest_hash": "c0ec29237e26a5055b4f65dd14fcfbf4e0e7735e3d2fe475a9ca28e7338eb184",
+        "output_schema": {
+          "type": "object"
+        },
+        "ref": "ledger",
+        "registry_origin": "http://127.0.0.1:63954",
+        "release_id": "c0ec29237e26a5055b4f65dd14fcfbf4e0e7735e3d2fe475a9ca28e7338eb184",
+        "source_digest": "48f5c4e4e09d6e09ded9081b8d7f4ce1e1b8eeb208d8eae13943cce7d6a9342e"
+      }
+    ],
+    "identity": {
+      "library": "audits",
+      "name": "invoice-pipeline",
+      "owner": "@independent-curator",
+      "release_id": "dc7a9038-cec3-42c8-a29a-58973b102d9a",
+      "version": 1,
+      "version_id": "4d040f94-5711-4b41-bb9e-9865c8a6b552"
+    },
+    "licenses": {
+      "code": "Apache-2.0",
+      "models": [],
+      "recipe": "Apache-2.0"
+    },
+    "minimum_consumer_version": "0.6.3",
+    "models": [],
+    "permissions": [
+      {
+        "description": "Execute only the separately reviewed immutable stdlib ledger Function on explicit input.",
+        "id": "review-ledger-function",
+        "kind": "tool",
+        "required": true
+      }
+    ],
+    "provenance": {
+      "publisher": "independent audit",
+      "source_release": null,
+      "source_revision": "independent-20261210",
+      "traffic_class": "curator_fixture"
+    },
+    "quality_evidence": [],
+    "recipe": {
+      "agents": [],
+      "concurrency": 1,
+      "edges": [
+        {
+          "from": "validate",
+          "to": "calculate"
+        },
+        {
+          "from": "calculate",
+          "to": "report"
+        }
+      ],
+      "entrypoint": "report",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "type": "object"
+      },
+      "kind": "workflow",
+      "on_error": "stop",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "outputs": {
+        "report": {
+          "step": {
+            "id": "report",
+            "output": "result"
+          }
+        }
+      },
+      "steps": [
+        {
+          "bindings": {
+            "payload": {
+              "field": "payload"
+            },
+            "stage": {
+              "value": "validate"
+            }
+          },
+          "id": "validate",
+          "kind": "function",
+          "ref": "ledger"
+        },
+        {
+          "bindings": {
+            "payload": {
+              "step": {
+                "id": "validate",
+                "output": "result"
+              }
+            },
+            "stage": {
+              "value": "calculate"
+            }
+          },
+          "id": "calculate",
+          "kind": "function",
+          "ref": "ledger"
+        },
+        {
+          "bindings": {
+            "payload": {
+              "step": {
+                "id": "calculate",
+                "output": "result"
+              }
+            },
+            "stage": {
+              "value": "report"
+            }
+          },
+          "id": "report",
+          "kind": "function",
+          "ref": "ledger"
+        }
+      ]
+    },
+    "required_capabilities": [
+      "spl.personal.recipe_import.v1"
+    ],
+    "requirements": [
+      {
+        "capabilities": [],
+        "memory_model": {
+          "kv_bytes_per_token": 0,
+          "reserve_bytes": 0,
+          "source": "synthetic stdlib fixture; no model weights",
+          "uncertainty_bytes": 0,
+          "weights_bytes": 0,
+          "workspace_bytes": 1048576
+        },
+        "ref": "stdlib",
+        "supported_targets": []
+      }
+    ],
+    "runtimes": [],
+    "schema": "spl.public_workflow_recipe_manifest.v1",
+    "settings": [
+      {
+        "context_tokens": 1024,
+        "kv_type": "f16",
+        "max_output_tokens": 128,
+        "offload": "cpu",
+        "ref": "stdlib",
+        "sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95
+        },
+        "slots": 1,
+        "thinking": "off"
+      }
+    ],
+    "summary": "Independent no-model signed workflow over user-supplied synthetic invoice data.",
+    "title": "Invoices \u2192 validation \u2192 totals \u2192 reproducible report",
+    "variants": [
+      {
+        "id": "stdlib",
+        "model_refs": [],
+        "requirements_ref": "stdlib",
+        "settings_ref": "stdlib",
+        "title": "Python standard library; no model"
+      }
+    ]
+  },
+  "source": "def ledger_pipeline(payload: dict, stage: str) -> dict:\n    from decimal import Decimal\n    if stage == \"validate\":\n        rows = payload[\"invoices\"]\n        if not rows or len({r[\"id\"] for r in rows}) != len(rows):\n            raise ValueError(\"Invoice IDs must be unique and rows nonempty\")\n        clean = [{\"id\": r[\"id\"], \"amount\": str(Decimal(str(r[\"amount\"])).quantize(Decimal(\"0.01\")))} for r in rows]\n        return {\"invoices\": clean, \"currency\": payload[\"currency\"]}\n    if stage == \"calculate\":\n        return {\"count\": len(payload[\"invoices\"]), \"total\": str(sum((Decimal(r[\"amount\"]) for r in payload[\"invoices\"]), Decimal(\"0.00\"))), \"currency\": payload[\"currency\"]}\n    if stage == \"report\":\n        return {\"summary\": str(payload[\"count\"]) + \" invoices reconciled: \" + payload[\"total\"] + \" \" + payload[\"currency\"], \"facts\": payload}\n    raise ValueError(\"Unknown reviewed pipeline stage\")\n"
+}

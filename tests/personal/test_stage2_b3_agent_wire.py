@@ -26,7 +26,7 @@ def native(monkeypatch,s,answers):
         g={'id':new_id(),'state':'succeeded','request_end_confirmed':True,'text':'','reasoning':'',
            'tool_calls':[],'error':None,'input_tokens':3,'output_tokens':7,'usage_confirmed':True,**answer}
         generations[g['id']]=g;return deepcopy(g)
-    ai=SimpleNamespace(request_lock=RLock(),loaded={'context_tokens':4096},load=lambda *a,**k:None,
+    ai=SimpleNamespace(request_lock=RLock(),loaded={'context_tokens':4096},load=lambda *a,**k:None,_queue_reason=s.local_ai._queue_reason,
         _json=lambda method,path,value:{'prompt':'bounded'} if path=='/apply-template' else {'tokens':[1,2,3]},
         count_prompt=lambda _:7,chat=chat,generation=lambda entity:deepcopy(generations[entity]))
     monkeypatch.setattr(s.local_ai,'runtime_for',lambda _:ai)

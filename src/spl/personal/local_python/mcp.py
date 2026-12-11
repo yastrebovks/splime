@@ -42,23 +42,17 @@ class ClientError(RuntimeError):
 
 class PersonalClient:
     def __init__(self, home):
-        result = subprocess.run([sys.executable, '-m', 'spl.personal.launcher', '--home', str(home), 'code'],
-                                capture_output=True, text=True, timeout=8)
-        if result.returncode:
-            raise ClientError('Start Personal for this home before connecting the MCP client.')
-        origins = re.findall(r'http://127\.0\.0\.1:[0-9]{4,5}', result.stdout)
-        codes = re.findall(r'\b[0-9]{8}\b', result.stdout)
-        if not origins or not codes:
-            raise ClientError('Personal did not return a local sign-in code. Start Personal and reconnect.')
-        self.origin = origins[0]
+        from ..desktop_control import rpc
+        try:grant=rpc(home,'open')
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+            raise ClientError('Start Personal for this home with the current launcher, then reconnect.') from exc
+        if not isinstance(grant.get('ticket'),str):raise ClientError('Restart this Personal home with the current version to connect automatically.')
+        self.origin = grant['origin']
         self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}),
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.headers = {'Origin': self.origin, 'Content-Type': 'application/json'}
-        with self.client.open(self.origin, timeout=5) as response:
-            installation, generation = response.headers['X-SPL-Installation'], response.headers['X-SPL-Generation']
-        self.session = self.call('/bootstrap/exchange', {'code': codes[-1],
-            'installation_id': installation, 'generation': generation})
-        self.headers.update({'X-CSRF-Token': self.session['csrf'], 'X-SPL-Generation': generation})
+        self.headers = {'Origin': self.origin, 'Content-Type': 'application/json', 'X-Splime-Source':'sdk'}
+        self.session = self.call('/bootstrap/launcher', {k:grant[k] for k in ('ticket','installation_id','generation')})
+        self.headers.update({'X-CSRF-Token': self.session['csrf'], 'X-SPL-Generation': grant['generation']})
 
     def call(self, path, body=None, *, method=None):
         request = urllib.request.Request(self.origin + '/personal/v1' + path,
@@ -71,6 +65,19 @@ class PersonalClient:
             raise ClientError(error.get('message', 'Personal refused the request.')) from None
         except (urllib.error.URLError, TimeoutError) as exc:
             raise ClientError('Personal is unavailable. Start it and reconnect the MCP client; the request was not replayed.') from exc
+
+    def put_bytes(self, path, raw, sha256):
+        headers={**self.headers,'Content-Type':'application/octet-stream','X-Content-SHA256':sha256}
+        request=urllib.request.Request(self.origin+'/personal/v1'+path,data=raw,headers=headers,method='PUT')
+        try:
+            with self.client.open(request,timeout=60) as response:return json.load(response)['data']
+        except urllib.error.HTTPError as exc:
+            raise ClientError(json.load(exc).get('error',{}).get('message','Personal refused the media chunk.')) from None
+
+    def download_bytes(self, path, target):
+        request=urllib.request.Request(self.origin+'/personal/v1'+path,headers=self.headers)
+        with self.client.open(request,timeout=60) as response:
+            while chunk:=response.read(1<<20):target.write(chunk)
 
 
 def serve(client, incoming, outgoing):

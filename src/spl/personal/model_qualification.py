@@ -33,7 +33,7 @@ class Qualifications:
         from .database import safe_directory
         self.shared=owner.cache/'qualifications';os.close(safe_directory(self.shared))
         self.owner=owner;self.jobs={};self.active={};self.cancels={};self.threads={};self.closing=False
-        self.shared_stamp=None;self.shared_records=[]
+        self.shared_stamp=None;self.shared_indexes={}
         for path in owner.root.glob('qualification-*.json'):
             value=json.loads(path.read_text());self.jobs[value['id']]=value
             if value['state'] not in TERMINAL:
@@ -47,32 +47,69 @@ class Qualifications:
     def _update(self,entity,**changes):
         with self.owner.lock:
             record=self.jobs[entity];record.update(changes);record['revision']+=1
+            from .telemetry_generation import preparation_marker,reconcile
+            telemetry=getattr(getattr(self.owner,'service',None),'telemetry',None)
+            changed=preparation_marker(record,'qualification') if telemetry else False
             write_json(self.owner.root/('qualification-'+entity+'.json'),record)
             if record.get('state')=='succeeded' and record.get('end_confirmed') and record.get('identity_digest'):
                 # Share observations, never another home's jobs or execution rights.
                 temporary=self.shared/(record['identity_digest']+'-'+new_id()+'.json')
                 write_json(temporary,record);os.replace(temporary,self.shared/(record['identity_digest']+'.json'))
-            return deepcopy(record)
+            search=getattr(getattr(self.owner,'service',None),'search',None)
+            if search:search.invalidate()
+            saved=deepcopy(record)
+        if changed:reconcile(saved,telemetry)
+        return saved
     def get(self,entity):
         validate('personal_id',entity);self.reconcile()
         with self.owner.lock:
             if entity not in self.jobs:raise PythonFailure('missing_entity',404,'Qualification not found.')
             return deepcopy(self.jobs[entity])
+    def operation(self,entity):
+        validate('personal_id',entity)
+        with self.owner.lock:
+            found=next((q for q in self.jobs.values() if q['operation_id']==entity),None)
+            if found is None:raise PythonFailure('missing_entity',404,'No accepted measurement was found for this operation. No new measurement was started.')
+            return deepcopy(found)
     def blocked(self,profile,token=None):
         self.reconcile()
         with self.owner.lock:return profile in self.active and self.active[profile]!=token
-    def identity(self,profile,host=None,limits=None):
+    def identity(self,profile,host=None,limits=None,task=None,configuration=None):
         root=self.owner;model=root.profile(profile)
-        limits=limits or root.service.host.policy()['limits'];host=host or root.hardware_view()
+        installed=getattr(root,'models',{}).get(profile,{})
+        limits=dict(limits or root.service.host.policy()['limits']);host=host or root.hardware_view()
+        if configuration:
+            from .chat_settings import checked_configuration
+            facts=root.service.chats._profile(profile)
+            configuration=checked_configuration(configuration,{**facts,'context_tokens':facts.get('context_tokens') or configuration.get('context_tokens',512)})
+            limits.update(model_context_tokens=configuration['context_tokens'],gpu_use={'cpu':'off','gpu':'on','auto':limits.get('gpu_use','auto')}[configuration['run_on']],gpu_layers=configuration['gpu_layers'])
         cuda=getattr(root,'official_cuda',None);backend='CPU' if limits.get('gpu_use')=='off' or cuda and cuda.selection['backend']=='CPU' else root.snapshot['runtime'].get('backend','Metal')
         data={'model':{'kind':model['kind'],'files':[f['sha256'] for f in model['files']],
                        'template_override':model.get('template_sha256'),'projector':model.get('projector_sha256')},
               'runtime':{'release':root.snapshot['runtime']['release'],'archive_sha256':root.snapshot['runtime']['sha256'],'backend':backend,'cuda_version':root.snapshot['runtime'].get('cuda_version')},
               'configuration':{k:limits.get(k,-1 if k=='gpu_device' else None) for k in POLICY_KEYS},
               'hardware':stable_hardware(host)}
+        task=task or (next(iter(model.get('tasks',{})),None) if model.get('kind')=='task' else None)
+        if task:
+            from .task_qualification import fixture_identity,driver_identity
+            data['model']['fixture_identity']=fixture_identity()
+            data['model']['task']=task
+            data['model']['task_configuration']=deepcopy(model.get('tasks',{}).get(task,{}))
+            data['model']['component_sha256']=[c['sha256'] for c in model.get('components',[])]
+            data['model']['task_driver_identity']=driver_identity()
+        if installed.get('task_components',{}).get('projector'):
+            data['model']['projector']=next((c['sha256'] for c in model.get('components',[]) if c['role']=='projector'),model.get('projector_sha256'))
+        if model.get('kind')=='task':
+            data['model']['files']=[c['sha256'] for c in model['components']]
+            data['runtime']={'release':model['engine']['min_release'],'archive_sha256':installed.get('runtime_sha256'),'backend':installed.get('placement','host')+'-'+installed.get('runtime_backend','CPU').lower(),'accelerator_preference':installed.get('runtime_accelerator','auto'),'media_lock':installed.get('media_worker',{}).get('lock_digest')}
+        if installed.get('placement')=='docker':
+            from .sandbox_profile import BASE_IMAGE
+            facts=root.service.placements.docker()
+            data['runtime']={'release':model['engine']['min_release'],'archive_sha256':installed.get('runtime_sha256'),'backend':'docker-'+installed.get('runtime_backend','CPU').lower(),'base_image':BASE_IMAGE,'media_lock':installed.get('media_worker',{}).get('lock_digest'),'docker_version':facts.get('version'),'memory_measurement':'Container cgroup memory usage'}
         return digest(data),data
-    def summary(self,profile,host=None,limits=None):
-        self.reconcile();current,identity=self.identity(profile,host,limits)
+    def summary(self,profile,host=None,limits=None,task=None,configuration=None):
+        model=self.owner.profile(profile);task=task or (next(iter(model.get('tasks',{})),None) if model.get('kind')=='task' else None)
+        self.reconcile();current,identity=self.identity(profile,host,limits,task,configuration)
         path=self.shared/(current+'.json');shared=None
         if path.is_file() and not path.is_symlink():
             candidate=json.loads(path.read_text())
@@ -81,41 +118,67 @@ class Qualifications:
         if shared is None:
             # Earlier records also keyed pool/admission ceilings. Reuse only
             # their exact measured hardware/runtime/model configuration.
-            stamp=self.shared.stat().st_mtime_ns
-            if stamp!=self.shared_stamp:
-                records=[]
-                for old in self.shared.glob('*.json'):
-                    if not old.is_symlink() and old.is_file():records.append(json.loads(old.read_text()))
-                self.shared_records=records;self.shared_stamp=stamp
-            candidates=[q for q in self.shared_records if q.get('state')=='succeeded' and q.get('end_confirmed')
-                and q.get('status') in {'Runs well','Runs slowly'} and q.get('hardware_fingerprint')==digest(identity['hardware'])
-                and all(q.get('runtime',{}).get(k)==v for k,v in identity['runtime'].items())
-                and all(q.get('model_identity',{}).get(k)==v for k,v in identity['model'].items())
-                and all(q.get('configuration',{}).get(k)==v for k,v in identity['configuration'].items())]
-            if candidates:shared={**deepcopy(max(candidates,key=lambda q:q['created_at'])),'identity_digest':current,'shared_on_computer':True,'stale':False}
+            candidate=self._shared_candidate(identity,task)
+            if candidate:shared={**candidate,'identity_digest':current,'shared_on_computer':True,'stale':False}
         with self.owner.lock:
-            values=sorted((q for q in self.jobs.values() if q['profile_id']==profile and q.get('status') and q['state']!='cancelled'),key=lambda q:q['created_at'],reverse=True)
+            values=sorted((q for q in self.jobs.values() if q['profile_id']==profile and q.get('task')==task and q.get('status') and q['state']!='cancelled'),key=lambda q:q['created_at'],reverse=True)
             value=deepcopy(values[0]) if values else None
         if shared and (value is None or value.get('identity_digest')!=current or value['created_at']<shared['created_at']):return shared
         if value is None:return None
         value['stale']=bool(value.get('identity_digest')) and value['identity_digest']!=current
         if value['stale']:value['stale_reason']='Model, runtime, resources or this computer changed. Qualify again for current measurements.'
         return value
+    def _shared_candidate(self,identity,task):
+        # Keep filenames and identity digests, not every home's full historical
+        # checks/metrics. Read only the winning record when a caller needs it.
+        keys=tuple(tuple(sorted(identity[k])) for k in ('runtime','model','configuration'))
+        shape=(task,keys)
+        def key(record):
+            return digest([record.get('hardware_fingerprint'),
+                *[{k:record.get(field,{}).get(k) for k in names} for field,names in zip(('runtime','model_identity','configuration'),keys)]])
+        wanted=key({'hardware_fingerprint':digest(identity['hardware']),'runtime':identity['runtime'],
+                    'model_identity':identity['model'],'configuration':identity['configuration']})
+        with self.owner.lock:
+            stamp=self.shared.stat().st_mtime_ns
+            if stamp!=self.shared_stamp:self.shared_indexes={};self.shared_stamp=stamp
+            if shape not in self.shared_indexes:
+                index={}
+                for path in self.shared.glob('*.json'):
+                    if path.is_symlink() or not path.is_file():continue
+                    record=json.loads(path.read_text())
+                    if record.get('task')!=task or record.get('state')!='succeeded' or not record.get('end_confirmed') or record.get('status') not in {'Runs well','Runs slowly'}:continue
+                    identity_key=key(record);previous=index.get(identity_key)
+                    if previous is None or record['created_at']>previous[0]:index[identity_key]=(record['created_at'],path.name)
+                self.shared_indexes[shape]=index
+            selected=self.shared_indexes[shape].get(wanted)
+            if selected is None:return None
+            path=self.shared/selected[1]
+            if path.is_symlink() or not path.is_file():return None
+            record=json.loads(path.read_text())
+            if key(record)!=wanted or record.get('task')!=task or record.get('state')!='succeeded' or not record.get('end_confirmed') or record.get('status') not in {'Runs well','Runs slowly'}:return None
+            return record
     def pending(self,profile):
         with self.owner.lock:
             value=next((q for q in self.jobs.values() if q['profile_id']==profile and (q['state'] not in TERMINAL or not q['end_confirmed'] and q.get('lease_acquired'))),None)
             return deepcopy(value) if value else None
     def start(self,profile,value):
         root=self.owner;root.service.local_python._mutation()
-        if not isinstance(value,dict) or set(value)!={'operation_id'}:raise PythonFailure('invalid_schema',400,'Provide one operation_id.')
+        if not isinstance(value,dict) or not {'operation_id'}<=set(value) or set(value)-{'operation_id','task','configuration'}:raise PythonFailure('invalid_schema',400,'Provide one operation_id.')
         operation_id(value['operation_id']);model=root.profile(profile)
-        if model['kind']!='chat':raise PythonFailure('qualification_kind',422,'Chat qualification requires a chat model, not embeddings.')
+        if value.get('configuration'):
+            from .chat_settings import checked_configuration
+            facts=root.service.chats._profile(profile)
+            value={**value,'configuration':checked_configuration(value['configuration'],{**facts,'context_tokens':facts.get('context_tokens') or value['configuration'].get('context_tokens',512)})}
+        from .task_qualification import SUPPORTED
+        task=value.get('task') or next((t for t in model.get('tasks',{}) if t in SUPPORTED),None) if model['kind']=='task' or value.get('task') else None
+        if task and (task not in SUPPORTED or task not in model['tasks']):raise PythonFailure('qualification_kind',422,'Choose a supported task for this profile.')
+        if not task and model['kind']!='chat':raise PythonFailure('qualification_kind',422,'Choose a task model or a chat model for qualification.')
         self.reconcile()
         with root.lock:
             if self.closing:raise PythonFailure('qualification_unavailable',409,'Personal is closing.')
             prior=next((q for q in self.jobs.values() if q['operation_id']==value['operation_id']),None)
             if prior:
-                if prior['profile_id']!=profile:raise PythonFailure('idempotency_conflict',409,'This operation ID belongs to another model.')
+                if prior['profile_id']!=profile or prior.get('requested_configuration')!=value.get('configuration'):raise PythonFailure('idempotency_conflict',409,'This operation ID belongs to another model.')
                 return deepcopy(prior)
             if root.model(profile)['state']!='ready':raise PythonFailure('model_not_ready',409,'Verify and set up this model first. Qualification never downloads models.')
             if self.pending(profile) or profile in self.active:raise PythonFailure('qualification_busy',409,'This model already has a qualification or unconfirmed END. Review its existing attempt.')
@@ -127,6 +190,8 @@ class Qualifications:
                 'created_at':now,'revision':0,'queue_reason':'Waiting for '+waiting_for+'. Starts automatically.',
                 'end_confirmed':False,'lease_acquired':False,'phase':'queued','status':None,'reason':None,'checks':{},'metrics':{},
                 'active_generation_id':None,'generation_ids':[],'process_identity':None}
+            if task:self.jobs[entity]['task']=task
+            if value.get('configuration'):self.jobs[entity]['requested_configuration']=deepcopy(value['configuration'])
             self.cancels[entity]=Event();self._update(entity)
             thread=Thread(target=self._run,args=(entity,),daemon=True,name='qualify-'+entity)
             self.threads[entity]=thread;thread.start()
@@ -136,6 +201,7 @@ class Qualifications:
         with self.owner.lock:
             if job['end_confirmed'] and job['state'] in TERMINAL:return job
             if entity in self.cancels:self.cancels[entity].set()
+            if job.get('active_task_id'):self.owner.service.task_models.cancel(job['active_task_id'])
             if job.get('active_generation_id'):self.owner.cancel(job['active_generation_id'])
             return self._update(entity,state='cancelling',queue_reason=None)
     def _take(self,entity,ai):
@@ -164,7 +230,7 @@ class Qualifications:
         def accepted(record):
             ids=[*self.jobs[entity]['generation_ids'],record['id']]
             self._update(entity,active_generation_id=record['id'],generation_ids=ids)
-        generation=ai.chat(payload,qualification=entity,request_label='Model qualification',on_accepted=accepted,
+        generation=ai.chat(payload,qualification=entity,request_label='Model qualification',on_accepted=accepted,**({'configuration':self.jobs[entity]['requested_configuration']} if self.jobs[entity].get('requested_configuration') else {}),
                            guard=lambda:self._guard(entity,deadline))
         while True:
             generation=ai.generation(generation['id'])
@@ -180,6 +246,9 @@ class Qualifications:
         if self._stop(entity,deadline):raise ModelError('qualification_cancelled_or_timed_out')
         if self.active.get(self.jobs[entity]['profile_id'])!=entity:raise ModelError('qualification_lease_lost')
     def _run(self,entity):
+        if self.jobs[entity].get('task'):
+            from .task_qualification import run
+            return run(self,entity)
         root=self.owner;job=self.jobs[entity];profile=job['profile_id'];ai=None
         acquired=False;ended=True;failure=None;observations=[];deadline=time.monotonic()+600
         try:
@@ -192,8 +261,8 @@ class Qualifications:
                 if not ai._unload()['exit_confirmed']:raise ModelError('qualification_initial_unload_unknown')
             # Never use the old model's END as proof for a subsequent new load.
             self._update(entity,phase='load',process_identity=None)
-            key,identity=self.identity(profile)
-            ai.load({'profile_id':profile},qualification=entity,aborted=lambda:self._stop(entity,deadline),queue_seconds=180)
+            key,identity=self.identity(profile,configuration=job.get('requested_configuration'))
+            ai.load({'profile_id':profile,**({'configuration':job['requested_configuration']} if job.get('requested_configuration') else {})},qualification=entity,aborted=lambda:self._stop(entity,deadline),queue_seconds=180)
             loaded=deepcopy(ai.loaded);props=ai._json('GET','/props');build=props.get('build_info')
             if not isinstance(build,(str,dict)) or not build:raise ModelError('qualification_runtime_build_unknown')
             self._update(entity,state='checking',identity_digest=key,hardware_fingerprint=digest(identity['hardware']),
@@ -265,7 +334,14 @@ class Qualifications:
         with self.owner.lock:
             for profile,entity in list(self.active.items()):
                 if entity in self.threads and self.threads[entity].is_alive():continue
-                runtime=self.owner.runtime_for(profile);job=self.jobs[entity]
+                job=self.jobs[entity]
+                if job.get('task'):
+                    child=job.get('active_task_id')
+                    tasks=getattr(self.owner.service,'task_models',None)
+                    if tasks and child and tasks.status(child).get('end_confirmed'):
+                        self.active.pop(profile,None);self._update(entity,state='interrupted',end_confirmed=True,status='Failed qualification',reason='The previous task ended. Qualification is not replayed.')
+                    continue
+                runtime=self.owner.runtime_for(profile)
                 def belongs(record):
                     return (record.get('qualification_id')==entity or
                             job.get('phase')=='initial_unload' and bool(job.get('process_identity'))
@@ -286,6 +362,8 @@ class Qualifications:
         self.closing=True
         for entity in list(self.threads):
             self.cancels[entity].set()
+            task=self.jobs[entity].get('active_task_id')
+            if task:self.owner.service.task_models.cancel(task)
             generation=self.jobs[entity].get('active_generation_id')
             if generation:self.owner.cancel(generation)
         for thread in list(self.threads.values()):thread.join(12)

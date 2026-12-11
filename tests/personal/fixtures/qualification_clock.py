@@ -5,6 +5,7 @@ those owned timer targets follow manual time; readiness and joins stay bounded
 by the real clock. This facade never modifies a stdlib module globally.
 """
 from contextvars import ContextVar
+from contextlib import contextmanager
 from types import SimpleNamespace
 import threading
 import time
@@ -88,3 +89,27 @@ class _ClockEvent:
                     return False
                 self._clock._condition.wait()
             return True
+
+
+@contextmanager
+def controlled_infrastructure_clock(host, monkeypatch):
+    """Logical time for synthetic bring-up only; real lock bounds stay intact.
+
+    Infrastructure setup has no timer assertion or physical backend. Restore
+    both module facades and the synthetic sampler before any test body executes.
+    The later opt-in QualificationClock uses its own fresh attempt-time origin.
+    """
+    from spl.daemon import host_resources, admission11
+    clock = QualificationClock()
+    sampler = host.sample
+    def sample(path):
+        value = sampler(path)
+        assert value['hardware_id'] == 'e' * 64
+        assert value['readings']['physical_memory']['source'] == 'review40 synthetic'
+        return {**value, 'sampled_at': clock.time()}
+    facade = SimpleNamespace(time=clock.time, monotonic=time.monotonic, sleep=time.sleep)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(host_resources, 'time', facade)
+        scoped.setattr(admission11, 'time', facade)
+        scoped.setattr(host, 'sample', sample)
+        yield clock

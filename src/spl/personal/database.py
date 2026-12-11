@@ -33,7 +33,10 @@ def encode(value: Any) -> str:
 
 
 def decode(value: str) -> Any:
-    return loads(value.encode("utf-8"))
+    # Request/parser budgets apply before writes. Stored history must remain
+    # readable after a profile change; it is not another incoming request.
+    raw=value.encode("utf-8")
+    return loads(raw,max_bytes=len(raw))
 
 
 def safe_directory(path: Path) -> int:
@@ -171,8 +174,13 @@ class Database:
                     # The home guard excludes every supported active transaction.
                     os.close(fd)
                     fd = -1
+                    # Cached SQLite statements retain copies of their last bound
+                    # JSON/source values after commit. Finalize each completed
+                    # statement instead of keeping a second idle history payload
+                    # in this long-lived connection. Active cursors are unaffected.
                     self._conn = sqlite3.connect(
-                        self.db_path, timeout=busy_timeout_ms / 1000, isolation_level=None, check_same_thread=False
+                        self.db_path, timeout=busy_timeout_ms / 1000, isolation_level=None,
+                        check_same_thread=False, cached_statements=0
                     )
                     self._closed = False
                     self._conn.row_factory = sqlite3.Row
@@ -197,6 +205,7 @@ class Database:
                     self._conn.execute("PRAGMA synchronous=FULL")
                     with self.transaction():
                         version = self._compatible(self._conn)
+                        self.opened_schema_version=version
                         if version == 0:
                             for statement in STATEMENTS:
                                 self._conn.execute(statement)
@@ -383,6 +392,30 @@ class Database:
                                 self._hit('chat_migration_statement')
                             self._hit('chat_migration_before_version')
                             self._conn.execute('PRAGMA user_version=27')
+                            version=27
+                        if version == 27:
+                            from .migrations import UPGRADE_27_TO_28
+                            for statement in UPGRADE_27_TO_28:
+                                self._conn.execute(statement)
+                                self._hit('task_models_migration_statement')
+                            self._hit('task_models_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=28')
+                            version=28
+                        if version == 28:
+                            from .migrations import UPGRADE_28_TO_29
+                            for statement in UPGRADE_28_TO_29:
+                                self._conn.execute(statement)
+                                self._hit('workload_migration_statement')
+                            self._hit('workload_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=29')
+                            version=29
+                        if version == 29:
+                            from .migrations import UPGRADE_29_TO_30
+                            for statement in UPGRADE_29_TO_30:
+                                self._conn.execute(statement)
+                                self._hit('telemetry_migration_statement')
+                            self._hit('telemetry_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=30')
                     self._assert_database(before)
                 finally:
                     if fd >= 0:
@@ -687,6 +720,7 @@ class Database:
             if version >= 7 and 'model_transfer_attempt_grants' not in tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 11 and not {'scheduler10_owner','schedule10_templates','schedule10_outbox','commands10','inbox10','input10','settings10'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 30 and not {'telemetry_state','telemetry_outbox','telemetry_capture','telemetry_gaps'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 17 and 'task_archive_events' not in tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 25 and not {'agent_versions','agent_runs','agent_operations'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 16 and not {'solution12_lifecycle','solution12_sources'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
@@ -750,6 +784,8 @@ class Database:
                     self._conn.execute("BEGIN IMMEDIATE")
                     try:
                         yield self._conn
+                        capture=getattr(self,"telemetry_capture",None)
+                        if capture is not None:capture(self._conn)
                         self._hit("before_commit")
                         self._conn.execute("COMMIT")
                     finally:
@@ -758,6 +794,8 @@ class Database:
                     self._hit("after_commit")
             except (sqlite3.Error, OSError) as exc:
                 raise self._storage_error(exc) from None
+        committed=getattr(self,"telemetry_committed",None)
+        if committed is not None:committed()
 
     def close(self) -> None:
         if not self._closed:

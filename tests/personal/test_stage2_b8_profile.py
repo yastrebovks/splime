@@ -59,7 +59,8 @@ def test_shared_admission_counts_legacy_tool_memory_before_dispatch(python_servi
     p=python_service;wanted=tool_demand();amount=memory(wanted)
     monkeypatch.setattr(p.service.host,'resources',lambda:{'policy':{'revision':1,'limits':{'memory_cap_bytes':amount-1,'cpu_millicores':100000,'processes':100,'disk_reserve_bytes':0}},'usage':{'committed_memory_bytes':0,'cpu_millicores':0,'processes':0},'inventory':{'readings':{'available_memory':{'value':100<<30},'disk_free':{'value':100<<30}}}})
     with pytest.raises(PythonFailure) as error:check(p.service,wanted)
-    assert error.value.code=='resource_wait' and error.value.queue_resource=='memory'
+    assert error.value.code=='model_exceeds_memory_limit'
+    assert 'Personal memory limit' in error.value.public_message
 
 def test_configured_container_plus_proxy_reservation_is_kept_when_actual_usage_is_small(python_service):
     from spl.personal.sandbox_profile import demand

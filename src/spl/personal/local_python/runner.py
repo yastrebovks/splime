@@ -83,6 +83,7 @@ def main():
     if 'model_client' in job:
         sdk=runpy.run_path(job['model_client'])
         facade=types.ModuleType('splime_task')
+        facade.ModelGenerationError=sdk['ModelGenerationError']
         facade.client=types.SimpleNamespace(models=sdk['ModelClient'](transport=sdk['TaskTransport'](job.get('model_context'))))
         sys.modules['splime_task']=facade
     source_path = Path(job['source_path'])
@@ -118,6 +119,11 @@ def main():
     # The interpreter calls this only for an actual uncaught worker exception.
     # No internal stack is printed and no error is converted to success.
     sys.excepthook = exception
+    # This check precedes user-module creation and source execution. The parent
+    # also checks admission, but installed packages can change while queued.
+    if job.get('provided_framework'):
+        from spl.runtime_environment import validate_provided_dependencies
+        validate_provided_dependencies(job['dependencies'])
     module = types.ModuleType('__splime_user__')
     module.__file__ = str(source_path)
     sys.modules[module.__name__] = module

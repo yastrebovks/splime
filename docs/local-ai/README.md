@@ -24,3 +24,6 @@ Based on accepted R1 + R1.1. Stage 0 architecture/consolidation accepted 2026-11
 Memory presets use the machine and selected model/context/slot requirements, not the largest catalog entry. Trusted local Python and admission/accounted native inference are mandatory stage 3–4 prerequisites; strict host is not required or claimed.
 
 The concise Russian stage 0 report is at `qa/local-ai/REPORT.md` in the workspace; the R1.1 verification report is `qa/R1.1.md`. Current public release versions and published manifests remain unchanged. Local source suffixes must be replaced only during preparation of a real release.
+
+[Personal browser support and cross-engine release checks](BROWSER_SUPPORT.md)
+apply the same Chrome/Edge, Firefox/ESR and Safari macOS/iOS policy as Console.

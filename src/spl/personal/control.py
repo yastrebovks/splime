@@ -1,6 +1,7 @@
 """Closed opt-in loopback HTTP surface, with narrow explicit dispatch commands."""
 
 from __future__ import annotations
+from .workload_limits import current as workload_limits
 
 from importlib.resources import files
 from importlib.metadata import version as distribution_version
@@ -14,6 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from quart import Quart, Response, g, jsonify, request
+from quart.wrappers import Request as QuartRequest
 from werkzeug.exceptions import HTTPException
 
 from spl.fleet import FleetError, manifest as fleet_manifest, negotiate as fleet_negotiate
@@ -28,6 +30,8 @@ from .model_catalog import ModelError
 from .sandbox_adapter12 import BackendError
 from spl.daemon.resource_boundary import BoundaryError, api_output
 from .validation import canonical
+
+CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 
 COOKIE = "spl_personal_session"
 STATUS = {
@@ -66,12 +70,24 @@ STATUS = {
 
 
 def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
+    cookie_name = COOKIE + "_" + hashlib.sha256(auth.installation.encode()).hexdigest()[:32]
     app = Quart(__name__, static_folder=None)
-    app.config.update(MAX_CONTENT_LENGTH=BODY_BYTES, MAX_FORM_MEMORY_SIZE=BODY_BYTES)
+    app.config.update(MAX_CONTENT_LENGTH=67_108_864, MAX_FORM_MEMORY_SIZE=67_108_864)
     public = files("spl.personal").joinpath("console")
     manifest = json.loads(public.joinpath("manifest.json").read_text())
     host = urlsplit(auth.origin).netloc
     prefix = "/personal/v1"
+    session_checks = 0
+    class PersonalRequest(QuartRequest):
+        def __init__(self,method,scheme,path,*args,**kwargs):
+            if method=='PUT' and re.fullmatch(re.escape(prefix)+r'/media/uploads/[a-f0-9-]+/chunks',path):
+                from .media import CHUNK_BYTES
+                kwargs['max_content_length']=CHUNK_BYTES
+            elif method=='POST' and path in {'/v1/audio/transcriptions','/v1/audio/speech','/v1/images/generations','/v1/images/edits','/v1/rerank'}:
+                kwargs['max_content_length']=25<<20
+            elif method=='POST' and path=='/mcp':kwargs['max_content_length']=14<<20
+            super().__init__(method,scheme,path,*args,**kwargs)
+    app.request_class=PersonalRequest
 
     def no_query():
         if request.args: raise PersonalError(ErrorCode.INVALID_SCHEMA)
@@ -93,12 +109,13 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             "generation": auth.generation,
             "session_nonce": g.local_session.nonce,
             "csrf": g.local_session.csrf,
+            "telemetry": service.telemetry.session_notice() if hasattr(service,"telemetry") else None,
             "idle_seconds": None,
             "absolute_seconds": None,
         }
 
     def set_cookie(response: Response, token: str) -> Response:
-        response.set_cookie(COOKIE, token, httponly=True, samesite="Strict", secure=False, path=prefix)
+        response.set_cookie(cookie_name, token, httponly=True, samesite="Strict", secure=False, path=prefix)
         return response
 
     async def body(keys: set[str] | None) -> dict[str, Any]:
@@ -107,7 +124,8 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         raw = await request.get_data()
         if not isinstance(raw, bytes):
             raise PersonalError(ErrorCode.INVALID_JSON)
-        value=loads(raw)
+        from .workload_limits import current
+        value=loads(raw,max_bytes=current(service)['request_bytes'])
         if keys is None:
             if not isinstance(value,dict):raise PersonalError(ErrorCode.INVALID_SCHEMA)
             return value
@@ -122,17 +140,25 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         for name in ("Host", "Origin", "X-CSRF-Token", "X-SPL-Generation", "X-SPL-Fleet-Generation"):
             if len(request.headers.getlist(name)) > 1:
                 raise LocalFailure("origin_denied", 403)
-        if len(request.cookies.getlist(COOKIE)) > 1:
+        if len(request.cookies.getlist(cookie_name)) > 1:
             raise LocalFailure("session_expired", 401)
         if request.headers.get("Host") != host or forwarded:
             raise LocalFailure("origin_denied", 403)
-        if origin is not None and origin != auth.origin:
+        # A file opened by the owner launcher submits a one-use 256-bit grant.
+        # Only this credential exchange accepts an opaque file origin; it never
+        # authorizes a private API request or supplies anonymous credentials.
+        launcher_form=(request.path==prefix+'/bootstrap/launcher' and request.method=='POST'
+                       and origin=='null' and request.mimetype=='application/x-www-form-urlencoded'
+                       and request.headers.get('Sec-Fetch-Mode')=='navigate')
+        if origin is not None and origin != auth.origin and not launcher_form:
             raise LocalFailure("origin_denied", 403)
-        if request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+        if request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"} and not launcher_form:
             raise LocalFailure("origin_denied", 403)
         # MCP bearer credentials are separate from browser cookies/CSRF. Host,
         # forwarding and any supplied Origin were already checked above.
         if request.path.startswith('/v1/'):
+            if request.path in {'/v1/audio/transcriptions','/v1/audio/speech','/v1/images/generations','/v1/images/edits','/v1/rerank'}:
+                request.max_content_length=25<<20;request.max_form_memory_size=25<<20;request.max_form_parts=32
             from .model_api import ModelAPIError
             if getattr(service,'model_api',None) is None:
                 raise ModelAPIError('model_api_unavailable',503,'The local model API is unavailable in this controller. Use the current Personal service.')
@@ -144,14 +170,19 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             if len(request.headers.getlist('Authorization')) != 1:
                 raise LocalFailure('mcp_auth_required', 401)
             g.registry_mcp_connection = service.registry_mcp.authenticate(request.headers.get('Authorization'))
+            request.max_content_length=14<<20;request.max_form_memory_size=14<<20
+            return
+        if request.path.startswith('/mcp-media/'):
+            from .task_mcp_media import authorize
+            g.mcp_media_scope=authorize(service.registry_mcp,request.path[len('/mcp-media/'):],request.args)
             return
         mutation = request.method not in {"GET", "HEAD"}
-        if mutation and origin != auth.origin:
+        if mutation and origin != auth.origin and not launcher_form:
             raise LocalFailure("origin_denied", 403)
         if request.path.startswith(prefix):
-            if request.path == prefix + "/bootstrap/exchange" and request.method == "POST":
+            if request.path in {prefix+'/bootstrap/exchange',prefix+'/bootstrap/launcher'} and request.method == "POST":
                 return
-            token = request.cookies.get(COOKIE)
+            token = request.cookies.get(cookie_name)
             g.local_session = (
                 auth.logout_session(token)
                 if request.path == prefix + "/session" and request.method == "DELETE"
@@ -175,7 +206,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
                 "X-Content-Type-Options": "nosniff",
                 "X-Frame-Options": "DENY",
                 "Cross-Origin-Resource-Policy": "same-origin",
-                "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+                "Content-Security-Policy": CONTENT_SECURITY_POLICY,
                 "X-SPL-Installation": auth.installation,
                 "X-SPL-Generation": auth.generation,
             }
@@ -189,6 +220,8 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             code, status = exc.code, exc.status
         elif isinstance(exc, LocalFailure):
             code, status = exc.code, exc.status
+            if code == 'home_revision_conflict' and type(getattr(exc, 'current_revision', None)) is int:
+                revision = exc.current_revision
         elif isinstance(exc, BoundaryError):
             code, status = exc.code, exc.status
         elif isinstance(exc, PersonalError):
@@ -207,10 +240,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             code = "input_too_large" if status == 413 else "missing_entity" if status == 404 else "invalid_schema"
         else:
             # No arbitrary exception string, paths, SQL, request data or traceback.
-            code, status = "storage_io", 503
+            # A programming failure is not evidence of retryable storage I/O.
+            code, status = "internal_error", 500
         if request.path.startswith('/v1/'):
             kind='authentication_error' if status==401 else 'permission_error' if status==403 else 'rate_limit_error' if status==429 else 'server_error' if status>=500 else 'invalid_request_error'
-            return jsonify({'error':{'message':getattr(exc,'public_message',code),'type':kind,'code':code,'param':None}}),status
+            return jsonify({'error':{'message':getattr(exc,'public_message',code),'type':kind,'code':code,'param':None,**getattr(exc,'response_details',{})}}),status
         out = {
             "schema_version": 1,
             "code": code,
@@ -220,6 +254,22 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         }
         if isinstance(exc,BackendError):
             out.update(outcome='unknown' if exc.unknown else 'unavailable',primary_code=exc.code,cleanup_errors=list(exc.cleanup_errors))
+        if code=='model_storage_limit':
+            storage=getattr(exc,'details',{}).get('storage')
+            numbers={'used_bytes','quota_bytes','existing_staging_bytes','staging_bytes','managed_copy_bytes','free_disk_bytes','reserve_bytes','deduplicated_bytes'}
+            flags={'quota_exceeded','disk_exceeded'}
+            if isinstance(storage,dict) and all(type(storage.get(k)) is int and storage[k]>=0 for k in numbers) and all(type(storage.get(k)) is bool for k in flags):
+                out['details']={'storage':{k:storage[k] for k in numbers|flags}}
+        if code=='model_exceeds_memory_limit' and hasattr(exc,'details'):out['details']=exc.details
+        if code in {'task_unsupported_input','task_pages_exceeded','task_limit_exceeded'}:
+            details=getattr(exc,'details',None);field=details.get('field') if isinstance(details,dict) else None
+            if field in {'input.audio','input.document','input.images','input.image','options.pages'}:out['details']={'field':field}
+        if code.startswith('preset_'):
+            details=getattr(exc,'details',None);field=details.get('field') if isinstance(details,dict) else None
+            if isinstance(field,str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+))*',field):out['details']={'field':field}
+        if code.startswith('home_'):
+            details=getattr(exc,'details',None);field=details.get('field') if isinstance(details,dict) else None
+            if isinstance(field,str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+))*',field):out['details']={'field':field}
         if isinstance(exc,BoundaryError) and exc.rejection is not None:
             out["rejection"] = api_output("DefinitiveRejection",exc.rejection)
         if hasattr(exc, "resource_refusal"):
@@ -232,6 +282,17 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.get("/local.html")
     async def index() -> Response:
         return await asset("local.html")
+
+    @app.get("/appearance.js")
+    async def appearance() -> Response:
+        no_query()
+        # A blocking, same-origin head script restores the home preference
+        # before paint without changing any integrity-checked asset bytes.
+        # This public identity/preference was previously embedded in root HTML.
+        theme=service.experience.preferences().get('theme','dark')
+        script=('(()=>{document.documentElement.dataset.installation='+json.dumps(auth.installation)+
+                ';document.documentElement.dataset.theme='+json.dumps('light' if theme=='light' else 'dark')+';})();\n')
+        return Response(script,content_type='text/javascript; charset=utf-8')
 
     @app.get("/assets/<path:name>")
     async def asset(name: str) -> Response:
@@ -259,6 +320,24 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         token, session = auth.exchange(value["code"], value["installation_id"], value["generation"])
         g.local_session = session
         return set_cookie(jsonify(envelope(session_view())), token)
+
+    @app.post(prefix+'/bootstrap/launcher')
+    async def launcher_exchange():
+        no_query();request.max_content_length=4096
+        fields={'ticket','installation_id','generation'}
+        if request.mimetype=='application/json':value=await body(fields);navigate=False
+        elif request.mimetype=='application/x-www-form-urlencoded':
+            form=await request.form
+            if set(form)!=fields or any(len(form.getlist(k))!=1 for k in form):raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            value=dict(form);navigate=True
+        else:raise PersonalError(ErrorCode.UNSUPPORTED_FORMAT)
+        token,session=auth.exchange_ticket(value['ticket'],value['installation_id'],value['generation'])
+        g.local_session=session
+        # A redirect retains cross-site Fetch Metadata from the file POST.
+        # Start a same-origin document first, then replace its URL without a
+        # credential. All subsequent requests keep the normal origin boundary.
+        response=Response('<!doctype html><meta charset="utf-8"><title>Opening Personal</title><p>Opening Personal…</p><script src="/assets/local/launcher-complete.js"></script>',content_type='text/html; charset=utf-8') if navigate else jsonify(envelope(session_view()))
+        return set_cookie(response,token)
 
     @app.get(prefix+'/desktop')
     async def desktop_status():
@@ -318,6 +397,9 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.get(prefix+'/chats/<entity>/export')
     async def chat_export(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.export,entity)))
+    @app.post(prefix+'/chats/<entity>/attachment-task')
+    async def chat_attachment_task(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.attachment_task,entity,await body(None))))
     @app.post(prefix+'/chats/<entity>/send')
     async def chat_send(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.send,entity,await body(None))))
@@ -329,19 +411,41 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.post(prefix+'/chats/<entity>/decision')
     async def chat_decision(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.decision,entity,await body(None))))
+    @app.post(prefix+'/chats/<entity>/answer')
+    async def chat_answer(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.answer,entity,await body(None))))
     @app.get(prefix+'/experience/starters')
     async def experience_starters():
         from .experience import starter_models
         return jsonify(envelope(starter_models((await asyncio.to_thread(service.local_ai.catalog))['profiles'])))
+    @app.get(prefix+'/experience/starter-status')
+    async def experience_starter_status():
+        from .experience import starter_status
+        return jsonify(envelope(starter_status((await asyncio.to_thread(service.local_ai.catalog))['profiles'])))
     @app.get(prefix+'/experience/preferences')
     async def experience_preferences():
         return jsonify(envelope(service.experience.preferences()))
+    @app.get(prefix+'/experience/home')
+    async def experience_home():
+        no_query()
+        return jsonify(envelope(await asyncio.to_thread(service.experience.home)))
+    @app.post(prefix+'/experience/home')
+    async def experience_home_save():
+        no_query()
+        return jsonify(envelope(await asyncio.to_thread(service.experience.home,await body(None))))
     @app.post(prefix+'/experience/preferences')
     async def experience_preferences_save():
         return jsonify(envelope(service.experience.preferences(await body(None))))
     @app.get(prefix+'/experience/setup')
     async def experience_setup():
         return jsonify(envelope(service.experience.setup()))
+    @app.get(prefix+'/experience/recovery')
+    async def experience_recovery():
+        return jsonify(envelope(service.runtime_session.notice))
+    @app.post(prefix+'/experience/recovery/dismiss')
+    async def experience_recovery_dismiss():
+        await body(set());service.runtime_session.dismiss()
+        return jsonify(envelope({'dismissed':True}))
     @app.post(prefix+'/experience/setup')
     async def experience_setup_save():
         return jsonify(envelope(service.experience.setup(await body(None))))
@@ -356,23 +460,27 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.get(prefix + "/session")
     async def session() -> Response:
+        nonlocal session_checks
+        session_checks += 1
         return jsonify(envelope(session_view()))
 
     @app.delete(prefix + "/session")
     async def logout() -> Response:
         if await request.get_data():
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
-        service.boundary.revoke(resource_actor()["actor_id"])
-        auth.logout(request.cookies.get(COOKIE, ""))
+        # A separate home may share a host whose strict-resource authority
+        # belongs to another installation. This session cannot own its grants.
+        if service.boundary.bound:service.boundary.revoke(resource_actor()["actor_id"])
+        auth.logout(request.cookies.get(cookie_name, ""))
         response = jsonify(envelope({"logged_out": True}))
-        response.delete_cookie(COOKIE, path=prefix, httponly=True, samesite="Strict")
+        response.delete_cookie(cookie_name, path=prefix, httponly=True, samesite="Strict")
         return response
 
     @app.post(prefix + "/session/rotate")
     async def rotate() -> Response:
         if await request.get_data():
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
-        token, session = auth.rotate(request.cookies.get(COOKIE, ""))
+        token, session = auth.rotate(request.cookies.get(cookie_name, ""))
         g.local_session = session
         return set_cookie(jsonify(envelope(session_view())), token)
 
@@ -380,6 +488,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         legacy = service.capabilities()
         ready = service.local_python.environment.status()['state'] == 'ready'
         model_ready = service.native_models.view()['state'] == 'ready' or any(service.local_ai.model(entity)['state']=='ready' for entity in service.local_ai.models)
+        chat_ready=any('chat' in service.local_ai.profile(entity)['tasks'] and service.local_ai.model(entity)['state']=='ready' for entity in service.local_ai.models)
         allowed = not service.restore_pending15 and not getattr(service, '_closing', False)
         native_setup = any(model['downloadable'] for model in service.native_models.catalog())
         def feature(available, reason, notice):
@@ -389,7 +498,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         sandbox=getattr(service.local_python,'sandbox',None)
         docker=sandbox.status() if sandbox else {'available':False,'ready':False,'reason':'Docker source execution is unavailable in this controller.'}
         execution = feature(ready, 'python_setup_required', 'Runs on this computer with your user permissions. Not a sandbox.')
-        return {**legacy, 'execution': execution, 'agents': {'implemented':True}, 'registry_functions': {'implemented': True, 'versioned': True, 'mcp_transports': ['stdio','streamable-http']},
+        return {**legacy, 'execution': execution,
+                'agents':feature(chat_ready,'model_setup_required','Agents use a Ready chat model and only their approved Function versions; each Function keeps its reviewed execution mode.'),
+                'registry_functions':{**feature(True,'personal_unavailable','Versioned Functions can be reviewed and approved. Running checks the selected Python or Docker runtime.'),'versioned': True, 'mcp_transports': ['stdio','streamable-http']},
+                'admission11':feature(True,'personal_unavailable','Local models, Functions and Agents share resource admission and accounting. This does not claim OS hard limits.'),
+                'scheduler':{**legacy['scheduler'],'available':bool(service.engine is not None and allowed),'reason':'once_daily_skip300_no_overlap' if service.engine is not None else 'advanced_vm_schedule_setup_required','trust_mode':'advanced_vm'},
                 'trusted_local_python': execution, 'docker_sandbox':{'implemented':sandbox is not None,'available':docker['ready'] and allowed,'reason':docker['reason'],'trust_mode':'docker_sandbox','notice':'Container limits enforced by Docker'},
                 'inference': feature(model_ready, 'model_setup_required', 'Resource checks and usage tracking. Not OS-enforced limits.'),
                 'model_preparation': feature(native_setup, 'model_setup_unavailable', 'Resource checks and usage tracking. Not OS-enforced limits.'),
@@ -604,6 +717,16 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         if not re.fullmatch(r"[0-9]{1,12}",value):raise BoundaryError("invalid_schema",400)
         return jsonify(hr_envelope("BoundaryEvents",service.boundary.events(int(value))))
 
+    @app.get(prefix + '/workload-profiles')
+    async def workload_profiles():
+        from .workload_limits import profiles
+        return jsonify(envelope(profiles(service)))
+
+    @app.put(prefix + '/workload-profiles')
+    async def workload_profile_save():
+        from .workload_limits import profiles
+        return jsonify(envelope(profiles(service,await body(None))))
+
     @app.get(prefix + "/resources")
     async def resources() -> Response:
         service.host.reconcile()
@@ -615,11 +738,14 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         value['resource_presets'] = presets(value['inventory'], selected=service.local_ai.selected_demands())
         value['performance_cores'] = performance_cores()
         value['shared_gpu_memory'] = sys.platform == 'darwin'
+        from .workload_limits import profiles
+        value['workload_profiles']=profiles(service)
         from spl.hardware import hardware
         value['gpu_devices'] = service.local_ai.hardware_view()['gpus']
         value['dedicated_gpu_memory_limit_supported'] = any(g.get('available') and not g.get('unified_memory') for g in value['gpu_devices'])
         value['model_pool'] = service.local_ai.runtime()
         value['model_storage_bytes'] = service.models.files.storage_bytes() + service.local_ai.storage_bytes()
+        value['media_storage'] = service.media.usage()
         python_usage = service.local_python.usage()
         model_usage = service.native_models.reservation()
         current_model_usage = service.local_ai.reservation()
@@ -778,7 +904,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def runtime_events(operation_id: str) -> Response:
         # Same session/Origin/generation checks as all Local API requests.
         service.inference.operation(operation_id)
-        stream_token = request.cookies.get(COOKIE)
+        stream_token = request.cookies.get(cookie_name)
         async def stream():
             seq = 0
             sent_bytes = 0
@@ -1014,6 +1140,18 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def drafts() -> Response:
         return jsonify(envelope(service.drafts()))
 
+    @app.get(prefix + '/native-schedules')
+    async def native_schedules_list():
+        return jsonify(envelope(await asyncio.to_thread(service.native_schedules.list)))
+
+    @app.post(prefix + '/native-schedules')
+    async def native_schedule_save():
+        return jsonify(envelope(await asyncio.to_thread(service.native_schedules.save,await body(None))))
+
+    @app.post(prefix + '/native-schedules/<sid>/change')
+    async def native_schedule_change(sid):
+        return jsonify(envelope(await asyncio.to_thread(service.native_schedules.change,sid,await body(None))))
+
     @app.get(prefix + '/schedule-settings')
     async def schedule_settings10() -> Response:
         return jsonify(envelope(service.scheduler.settings()))
@@ -1244,7 +1382,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     async def criteria_body(keys):
         if request.mimetype != 'application/json': raise PersonalError(ErrorCode.UNSUPPORTED_FORMAT)
-        return closed(loads(await request.get_data(), max_bytes=69632), keys)
+        return closed(loads(await request.get_data(), max_bytes=workload_limits(service)['request_bytes']), keys)
 
     @app.post(prefix + '/solution-suites')
     async def save_solution_suite() -> Response:
@@ -1389,7 +1527,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.post(prefix + '/solution-sources/inspect')
     async def solution_source_inspect():
         from .source_signature import inspect_source
-        return jsonify(envelope(inspect_source(await criteria_body({'text', 'entrypoint'}))))
+        value=await criteria_body({'text','entrypoint'});limits=workload_limits(service)
+        if isinstance(value.get('text'),str) and len(value['text'].encode())>limits['source_bytes']:
+            from .local_python.service import PythonFailure
+            raise PythonFailure('input_too_large',413,f"The source has {len(value['text'].encode())} UTF-8 bytes; the active workload profile allows {limits['source_bytes']}. Increase Source bytes in Resources, save the profile, then retry inspection. Your code has not run.")
+        return jsonify(envelope(inspect_source(value,limits=limits)))
 
     @app.post(prefix + '/solution-sources')
     async def solution_source():
@@ -1427,7 +1569,10 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
                     raise LocalFailure('mcp_session_missing', 404)
                 service.registry_mcp.sessions.pop(session_id)
             return Response(status=200)
-        message = await body(None)
+        if request.mimetype!='application/json':raise PersonalError(ErrorCode.UNSUPPORTED_FORMAT)
+        raw=await request.get_data();message=loads(raw,max_bytes=14<<20)
+        if len(raw)>BODY_BYTES and not (type(message) is dict and message.get('method')=='tools/call' and isinstance(message.get('params'),dict) and message['params'].get('name')=='splime_media_put'):
+            raise PersonalError(ErrorCode.INPUT_TOO_LARGE)
         identity, result = await asyncio.to_thread(service.registry_mcp.protocol,
             g.registry_mcp_connection['id'], session_id, message, distribution_version('splime'))
         response = jsonify(result) if result is not None else Response(status=202)
@@ -1467,7 +1612,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     # Canonical Function identities; R1 /python aliases retain pinned IDs.
     @app.get(prefix + '/agents')
     async def agents_list():
-        return jsonify(envelope(service.agents.list()))
+        return jsonify(envelope(service.agents.list(all_versions=request.args.get('versions')=='all')))
 
     @app.post(prefix + '/agents')
     async def agents_create():
@@ -1479,7 +1624,9 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.post(prefix + '/agents/runs')
     async def agent_run():
-        return jsonify(envelope(await asyncio.to_thread(service.agents.start, await body(None))))
+        # Descriptive provenance only; the owner/session/CSRF authority is unchanged.
+        caller={'kind':'sdk','owner_id':service.store.owner_id} if request.headers.get('X-Splime-Source')=='sdk' else None
+        return jsonify(envelope(await asyncio.to_thread(service.agents.start, await body(None),caller=caller)))
 
     @app.get(prefix + '/agents/runs/<entity>')
     async def agent_status(entity):
@@ -1489,6 +1636,10 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def agent_cancel(entity):
         await body(set())
         return jsonify(envelope(service.agents.cancel(entity)))
+
+    @app.post(prefix + '/agents/runs/<entity>/continue')
+    async def agent_continue(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.agents.continue_run,entity,await body(None))))
 
     @app.post(prefix + '/agents/runs/<entity>/decision')
     async def agent_decision(entity):
@@ -1514,10 +1665,22 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def agent_revoke(entity):
         return jsonify(envelope(await asyncio.to_thread(service.agents.approval,entity,await body(None),approve=False)))
 
+    @app.get(prefix + '/local-ai/imports/contracts')
+    async def import_task_contracts():
+        from .task_import_bundle import contracts
+        return jsonify(envelope(await asyncio.to_thread(contracts,service.local_ai.imports)))
+
+    @app.get(prefix + '/native-task-history')
+    async def native_task_history():
+        from .native_history import page
+        if any(len(request.args.getlist(k))!=1 for k in request.args):raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        return jsonify(envelope(await asyncio.to_thread(page,service,dict(request.args))))
+
     @app.get(prefix + '/function-tasks')
     async def unified_function_tasks():
         from .function_tasks import list_tasks
-        return jsonify(envelope(await asyncio.to_thread(list_tasks, service)))
+        if request.args.getlist('view') not in ([],['summary']):raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        return jsonify(envelope(await asyncio.to_thread(list_tasks, service, summary=request.args.get('view')=='summary')))
 
     @app.get(prefix + '/function-tasks/<entity>')
     async def unified_function_task(entity):
@@ -1542,6 +1705,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.get(prefix + '/functions')
     async def functions():
+        if request.args.get('versions')=='all':return jsonify(envelope(service.local_python.functions.list(all_versions=True)))
         versions = service.local_python.list('solutions')
         heads = {}
         for saved in versions:
@@ -1557,6 +1721,15 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         if set(request.args) - {'version'} or request.args.get('version', 'pinned') not in {'pinned', 'latest'}:
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
         return jsonify(envelope(service.local_python.functions.get(entity, latest=request.args.get('version') == 'latest')))
+
+    @app.get(prefix + '/functions/<entity>/run-plan')
+    @app.post(prefix + '/functions/<entity>/run-plan')
+    async def function_run_plan(entity):
+        saved=service.local_python.functions.get(entity)
+        if not saved.get('model_access'):raise PythonFailure('model_access_invalid',422,'This Function has no model stages.')
+        args=(await body({'arguments'}))['arguments'] if request.method=='POST' else None
+        plan=await asyncio.to_thread(service.local_python.model_calls.plan,saved,args)
+        return jsonify(envelope({k:v for k,v in plan.items() if k!='access'}))
 
     @app.get(prefix + '/functions/<entity>/versions')
     async def function_versions(entity):
@@ -1612,9 +1785,13 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.get(prefix+'/diagnostics/overhead')
     async def personal_overhead():
-        import psutil
+        import psutil,threading
+        from .idle_memory import stats
         p=psutil.Process();cpu=p.cpu_times()
         return jsonify(envelope({'rss_bytes':p.memory_info().rss,'cpu_seconds':cpu.user+cpu.system,'threads':p.num_threads(),
+            'request_worker_threads':sum(t.name.startswith(('asyncio_','personal-request_')) for t in threading.enumerate()),
+            'session_checks':session_checks,'idle_cleanup':dict(stats),
+            'memory_protection':service.runtime_session.memory_diagnostics(service),
             'children':[{'pid':c.pid,'name':c.name()} for c in p.children(recursive=True)],
             'maintenance_polls':{'models':sum(r.maintenance_polls for r in service.local_ai._members()),'agents':service.agents.maintenance_polls}}))
 
@@ -1700,12 +1877,17 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.get(prefix + '/local-ai/catalog')
     async def local_ai_catalog():
-        return jsonify(envelope(await asyncio.to_thread(service.local_ai.catalog)))
+        return jsonify(envelope(await asyncio.to_thread(service.search.catalog,dict(request.args))))
 
     @app.post(prefix + '/local-ai/selection')
     async def local_ai_selection():
         value = await body({'profile_id'})
         return jsonify(envelope(service.local_ai.select(value['profile_id'])))
+
+    @app.post(prefix+'/local-ai/models/<entity>/trial')
+    async def imported_model_trial(entity):
+        from .import_trials import configure
+        return jsonify(envelope(await asyncio.to_thread(configure,service,entity,await body(None))))
 
     @app.post(prefix+'/local-ai/models/<entity>/settings/preview')
     async def local_ai_settings_preview(entity):
@@ -1716,11 +1898,15 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.post(prefix + '/local-ai/models/<entity>/qualify')
     async def qualify_model(entity):
-        return jsonify(envelope(service.local_ai.qualifications.start(entity,await body({'operation_id'}))))
+        return jsonify(envelope(service.local_ai.qualifications.start(entity,await body(None))))
 
     @app.get(prefix + '/local-ai/qualifications/<entity>')
     async def model_qualification(entity):
         return jsonify(envelope(await asyncio.to_thread(service.local_ai.qualifications.get,entity)))
+
+    @app.get(prefix+'/local-ai/qualification-operations/<entity>')
+    async def model_qualification_operation(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.qualifications.operation,entity)))
 
     @app.post(prefix + '/local-ai/qualifications/<entity>/cancel')
     async def cancel_qualification(entity):
@@ -1750,8 +1936,27 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.post(prefix + '/local-ai/runtime/unload')
     async def local_ai_unload():
-        await body(set())
-        return jsonify(envelope(await asyncio.to_thread(service.local_ai.unload)))
+        value=await body(None)
+        if not isinstance(value,dict) or set(value)-{'profile_id'} or 'profile_id' in value and not isinstance(value['profile_id'],str):
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        result=await asyncio.to_thread(service.local_ai.unload,value.get('profile_id'))
+        if not any(r.loaded for r in service.local_ai._members()):
+            from .request_executor import release_finished_burst
+            release_finished_burst()
+        return jsonify(envelope(result))
+
+    @app.post(prefix+'/local-ai/runtime/force-stop')
+    async def local_ai_force_stop():
+        value=await body(None)
+        if not isinstance(value,dict) or set(value)-{'profile_id'}:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.force_stop,value.get('profile_id'))))
+
+    @app.post(prefix+'/local-ai/memory-risk')
+    async def local_ai_memory_risk():
+        value=await body({'profile_id','settings','confirmations'})
+        info=await asyncio.to_thread(service.chats.model_settings,value['profile_id'],value['settings'])
+        from .memory_admission import accept_risk
+        return jsonify(envelope(accept_risk(service,info['plan']['memory_demand'],value['confirmations'])))
 
     @app.post(prefix + '/local-ai/generate')
     async def local_ai_generate():
@@ -1847,6 +2052,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def python_task(entity):
         return jsonify(envelope(service.local_python.task(entity)))
 
+    @app.post(prefix + '/python/tasks/<entity>/reuse-inputs')
+    async def python_reuse_inputs(entity):
+        await body(set())
+        return jsonify(envelope(await asyncio.to_thread(service.local_python.reuse_inputs, entity)))
+
     @app.post(prefix + '/python/tasks/<entity>/cancel')
     async def python_cancel(entity):
         await body(set())
@@ -1855,8 +2065,23 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     if getattr(getattr(service,'local_python',None),'sandbox',None) is not None:
         from .sandbox_http import register as register_sandbox
         register_sandbox(app,service,body,envelope,prefix)
+    if hasattr(service,'telemetry'):
+        from .telemetry_control import register_telemetry_routes
+        register_telemetry_routes(app,service,envelope=envelope,body=body)
+    if hasattr(service,'hub_recipes'):
+        from .hub_recipes import register_hub_recipe_routes
+        register_hub_recipe_routes(app,service,envelope=envelope,read_body=lambda:body(None))
+
     app.extensions["personal_service"] = service
     app.extensions["personal_auth"] = auth
+    if getattr(service,'media',None) is not None:
+        from .task_http import register as register_tasks
+        register_tasks(app,service,body,envelope,prefix)
+        from .studio_http import register as register_studio
+        register_studio(app,service,body,envelope,prefix)
+        if getattr(service,'registry_mcp',None) is not None:
+            from .task_mcp_media import register as register_mcp_media
+            register_mcp_media(app,service.registry_mcp,auth.origin)
     from .model_api_http import register as register_model_api
     if getattr(service,'model_api',None) is not None:register_model_api(app,service,auth,envelope)
     return app

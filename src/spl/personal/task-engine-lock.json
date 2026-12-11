@@ -1,0 +1,1754 @@
+{
+  "whisper.cpp": {
+    "version": "v1.9.6",
+    "source": {
+      "source_tag": "v1.9.6",
+      "source_commit": "96ec4d9823e9d0211944172da35f9f29134af990",
+      "source_tree": "bf31a3c3535eea85fef3bb7e5b4fee55132dc1c3",
+      "identity_url": "https://api.github.com/repos/ggml-org/whisper.cpp/commits/v1.9.6",
+      "url": "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz",
+      "bytes": 10064959,
+      "sha256": "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445",
+      "sha256_source": "computed_on_first_download",
+      "checked_at": "2026-12-03T10:47:38.321400+00:00"
+    },
+    "artifacts": {
+      "Linux-aarch64": {
+        "name": "whisper-bin-ubuntu-arm64.tar.gz",
+        "bytes": 4623550,
+        "sha256": "da2e86ac058e1db0281167355428665b82c0d92e4506d186a3894bec55ceefef",
+        "sources": [
+          "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-arm64.tar.gz"
+        ],
+        "format": "tar.gz"
+      },
+      "Linux-x86_64": {
+        "name": "whisper-bin-ubuntu-x64.tar.gz",
+        "bytes": 10413708,
+        "sha256": "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd",
+        "sources": [
+          "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz"
+        ],
+        "format": "tar.gz"
+      }
+    }
+  },
+  "sherpa-onnx": {
+    "version": "v2.0.3",
+    "artifacts": {
+      "Darwin-arm64": {
+        "name": "sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts.tar.bz2",
+        "bytes": 20241643,
+        "sha256": "611aee84500fbc8a1295c05c15afeefa74380602ddc1a212e8a703cfe76981fd",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts.tar.bz2"
+        ],
+        "format": "tar.bz2"
+      },
+      "Linux-x86_64": {
+        "name": "sherpa-onnx-v2.0.3-linux-x64-shared-no-tts.tar.bz2",
+        "bytes": 27264882,
+        "sha256": "c16987540bc90cd10bab271023b2dcfb0864892b5af74cb1c9a9c7f1c4efe3af",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-x64-shared-no-tts.tar.bz2"
+        ],
+        "format": "tar.bz2"
+      },
+      "Linux-aarch64": {
+        "name": "sherpa-onnx-v2.0.3-linux-aarch64-shared-cpu.tar.bz2",
+        "bytes": 29516176,
+        "sha256": "c42748225180235bdd4ba10f8c4575b54beb8d5b26a5303bb3051026a0fe4e53",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-aarch64-shared-cpu.tar.bz2"
+        ],
+        "format": "tar.bz2"
+      }
+    },
+    "tts_artifacts": {
+      "Darwin-arm64": {
+        "name": "sherpa-onnx-v2.0.3-osx-arm64-shared.tar.bz2",
+        "bytes": 21914267,
+        "sha256": "14afb4ed15dc4f376c69be5a795039824e47f5ffcfc2488556f796ecaf420d07",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared.tar.bz2"
+        ],
+        "format": "tar.bz2",
+        "sha256_source": "github_release_digest"
+      },
+      "Linux-aarch64": {
+        "name": "sherpa-onnx-v2.0.3-linux-aarch64-shared-cpu.tar.bz2",
+        "bytes": 29516176,
+        "sha256": "c42748225180235bdd4ba10f8c4575b54beb8d5b26a5303bb3051026a0fe4e53",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-aarch64-shared-cpu.tar.bz2"
+        ],
+        "format": "tar.bz2",
+        "sha256_source": "github_release_digest"
+      },
+      "Linux-x86_64": {
+        "name": "sherpa-onnx-v2.0.3-linux-x64-shared.tar.bz2",
+        "bytes": 29936514,
+        "sha256": "615b1bf0140bf09051c15fde6579e48543696352ebd477217d2e69b49d9aec13",
+        "sources": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-x64-shared.tar.bz2"
+        ],
+        "format": "tar.bz2",
+        "sha256_source": "github_release_digest"
+      }
+    }
+  },
+  "dependencies": {
+    "Linux-aarch64": {
+      "name": "libgomp1_14.2.0-19_arm64.deb",
+      "format": "deb",
+      "bytes": 123520,
+      "sha256": "43e84cb7971d8a4d8870cab6204e998ea4f23ee1339bb0ff556dd881bac82d25",
+      "sources": [
+        "https://deb.debian.org/debian/pool/main/g/gcc-14/libgomp1_14.2.0-19_arm64.deb"
+      ],
+      "sha256_source": "signed_debian_packages",
+      "inrelease_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+      "packages_sha256": "5b9a010e6730e4019e90fcb81c92ad59f061955890d691b7d111637d3f8d3dab",
+      "checked_at": "2026-12-03T11:53:50.527820+00:00",
+      "copyright": "NOTICE.d/libgomp1-copyright.txt"
+    },
+    "Linux-x86_64": {
+      "name": "libgomp1_14.2.0-19_amd64.deb",
+      "format": "deb",
+      "bytes": 137148,
+      "sha256": "72b7a1a33c48f3195efeb044111b34ae684b1e640bb6495c832443b798601cd5",
+      "sources": [
+        "https://deb.debian.org/debian/pool/main/g/gcc-14/libgomp1_14.2.0-19_amd64.deb"
+      ],
+      "sha256_source": "publisher_package_page",
+      "metadata_url": "https://packages.debian.org/trixie/amd64/libgomp1/download",
+      "signed_index_sha256": "be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412",
+      "signed_index_bytes": 9679304,
+      "checked_at": "2026-12-03",
+      "copyright": "NOTICE.d/libgomp1-copyright.txt",
+      "acceptance": "NOT_RUN: metadata only; no amd64 binary downloaded in the Mac round; signed Packages chain and BASE_IMAGE linker check belong to owner Linux acceptance."
+    }
+  },
+  "stable-diffusion.cpp": {
+    "version": "master-1194-15f75a5",
+    "source_commit": "15f75a5bdfa214315d5bdc31d267f20f07cdb964",
+    "source_tree": "2bca1aa201be051d9871666776e8ddc4d364c7c0",
+    "artifacts": {
+      "Darwin-arm64": {
+        "bytes": 47946982,
+        "sha256": "d5981623ae65502af14fa250874f76d607ec33c79b9aaad9401227d5266e6214",
+        "format": "zip",
+        "sources": [
+          "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1194-15f75a5/sd-master-15f75a5-bin-Darwin-macOS-26.7.2-arm64.zip"
+        ],
+        "minimum_macos": "26.0"
+      },
+      "Linux-x86_64": {
+        "bytes": 37628240,
+        "sha256": "0058e086e76e9a8515027c477c512899fdc19e48c5dae4b5e2f4cb21d45b3014",
+        "format": "zip",
+        "sources": [
+          "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1194-15f75a5/sd-master-15f75a5-bin-Linux-Ubuntu-26.04-x86_64.zip"
+        ]
+      }
+    }
+  },
+  "tesseract": {
+    "version": "5.5.0-debian-13",
+    "license": "Apache-2.0; linked libraries retain their separate Debian copyright notices",
+    "artifacts": {
+      "Linux-aarch64": {
+        "packages": [
+          {
+            "name": "tesseract-ocr",
+            "version": "5.5.0-1+b1",
+            "bytes": 389140,
+            "sha256": "753ec292c80b65c218c59c15d9a23cf8dd1304fde285e0208aafff741a2ec287",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract/tesseract-ocr_5.5.0-1+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libarchive13t64",
+            "version": "3.7.4-4+deb13u1",
+            "bytes": 324064,
+            "sha256": "9dc7897bc1c83b03a69c581018010fbd9723ce199b99433639343d8b3a5bcf81",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxml2",
+            "version": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+            "bytes": 631428,
+            "sha256": "a66b9c960acef8ed9653223cbd00b155a92ebb758ea13a788c41609246c23bc7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libcairo2",
+            "version": "1.18.4-1+b1",
+            "bytes": 483084,
+            "sha256": "de0e190f4566b51942387fb84fe85f064d23da896b8e2080930d53879a11630d",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cairo/libcairo2_1.18.4-1+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libfontconfig1",
+            "version": "2.15.0-2.3",
+            "bytes": 387092,
+            "sha256": "872781cf62926b68c34a4302a3caae334ff8d4d83a2b2477f8fb454460aadc99",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/libfontconfig1_2.15.0-2.3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libexpat1",
+            "version": "2.9.0-1~deb13u1",
+            "bytes": 113920,
+            "sha256": "d9e1c50fcdad079fe16d77f1578adcc763be1bf7f2da7fa8adca7010b0c84c83",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libfreetype6",
+            "version": "2.13.3+dfsg-1+deb13u2",
+            "bytes": 422360,
+            "sha256": "e743a5b04183fcc2fc8347abadcecb30c82528012bd446f8168195bd1552721a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libbrotli1",
+            "version": "1.1.0-2+deb13u1",
+            "bytes": 293896,
+            "sha256": "a8caceeddd3a407888234ef488e0a773299e05fac703c8695166a0a9bc86587f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/b/brotli/libbrotli1_1.1.0-2+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libpng16-16t64",
+            "version": "1.6.48-1+deb13u6",
+            "bytes": 275220,
+            "sha256": "57177299a638e30032a7191cc32a1b25fe4de7565164d770685d6d7f56771317",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libp/libpng1.6/libpng16-16t64_1.6.48-1+deb13u6_arm64.deb"
+            ]
+          },
+          {
+            "name": "fontconfig-config",
+            "version": "2.15.0-2.3",
+            "bytes": 318304,
+            "sha256": "10f643f467b51cf25fc18d1945bc61246dd8d8d1fe6bc712a2b1712c74ebc4d6",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig-config_2.15.0-2.3_arm64.deb"
+            ]
+          },
+          {
+            "name": "fonts-dejavu-core",
+            "version": "2.37-8",
+            "bytes": 840460,
+            "sha256": "86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb"
+            ]
+          },
+          {
+            "name": "fonts-dejavu-mono",
+            "version": "2.37-8",
+            "bytes": 488808,
+            "sha256": "3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb"
+            ]
+          },
+          {
+            "name": "libpixman-1-0",
+            "version": "0.44.0-3",
+            "bytes": 168440,
+            "sha256": "b502cd8b1ece222f42b44c42c33a300d84152c20089660167b9422ad2ebb6132",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pixman/libpixman-1-0_0.44.0-3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libx11-6",
+            "version": "2:1.8.12-1",
+            "bytes": 794952,
+            "sha256": "646f2d3f2165c8eebceb7f4aaca31e97a818bb11a045964833a9f764b738bac2",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libx11/libx11-6_1.8.12-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxcb1",
+            "version": "1.17.0-2+b1",
+            "bytes": 143168,
+            "sha256": "d0178198e80ed4cacdececabe2c112ec88c7a9258cc11a55b8e267ab14a90d82",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb1_1.17.0-2+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxau6",
+            "version": "1:1.0.11-1",
+            "bytes": 20576,
+            "sha256": "ac1061728670f4626adaa1288953a0e6fb801c9cae72ee1c3231e63e2609d23a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxau/libxau6_1.0.11-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxdmcp6",
+            "version": "1:1.1.5-1",
+            "bytes": 27752,
+            "sha256": "e10bbb0802181992ecf091e9425171850eee16068729c109214ba4924f81fb52",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp6_1.1.5-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libx11-data",
+            "version": "2:1.8.12-1",
+            "bytes": 343072,
+            "sha256": "c54f87069888f80ba4da586da6147d74c7598ccdd8b90906dbc4271fa414c738",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libx11/libx11-data_1.8.12-1_all.deb"
+            ]
+          },
+          {
+            "name": "libxcb-render0",
+            "version": "1.17.0-2+b1",
+            "bytes": 114896,
+            "sha256": "7d6faf0afad0b27a047bbf320bf80999e94b7e6a0f73e42069e8b08958910466",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-render0_1.17.0-2+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxcb-shm0",
+            "version": "1.17.0-2+b1",
+            "bytes": 105480,
+            "sha256": "e9e871dc5d2f9265eb5d3028f0d0545cb6f8b748a68997b4c43f5a9416c7ead7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-shm0_1.17.0-2+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxext6",
+            "version": "2:1.3.4-1+b3",
+            "bytes": 49244,
+            "sha256": "27cf208c6d2924b22ed3b9ceff304b992e1f07ef7b0ef00239585595581dac99",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxext/libxext6_1.3.4-1+b3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libxrender1",
+            "version": "1:0.9.12-1",
+            "bytes": 27024,
+            "sha256": "28396c96e460288d5851913121b053609f7ff34f996d78d7a38c1d2b6ab9f006",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender1_0.9.12-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libcurl4t64",
+            "version": "8.14.1-2+deb13u7",
+            "bytes": 361184,
+            "sha256": "264718feb6d2466fff82da4dd783a1f221ae73031fbda7a9e398cc5861fd2303",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/curl/libcurl4t64_8.14.1-2+deb13u7_arm64.deb"
+            ]
+          },
+          {
+            "name": "libgssapi-krb5-2",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 127624,
+            "sha256": "70803e8f5b9dd0a7167671bdd0b3cd05642384c1fc49e8270d340d85bf6c7d4c",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libgssapi-krb5-2_1.21.3-5+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libkrb5-3",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 308256,
+            "sha256": "1f5c46480abf894f662d894696c8a6c6510c2b20616cd453e88b27b11d3be25d",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5-3_1.21.3-5+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libkrb5support0",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 32508,
+            "sha256": "6381bcb54e58854f9ebac2dfa580c3d6112d01b4ca3f725e7263b9374f79608e",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5support0_1.21.3-5+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libcom-err2",
+            "version": "1.47.2-3+b12",
+            "bytes": 24932,
+            "sha256": "1acba7e14a17a3f4b8008454e1a75840a5cdff4259d3c1d369092d82089ea0d8",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_arm64.deb"
+            ]
+          },
+          {
+            "name": "libk5crypto3",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 81416,
+            "sha256": "2453e8d4fa3b91b868d5bc10e84a15ad9c7bc4e4cb49379cb1f560bdce50db4a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libk5crypto3_1.21.3-5+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libkeyutils1",
+            "version": "1.6.3-6",
+            "bytes": 9716,
+            "sha256": "5e680f317a6613161986417fb3ed63007c9228343f5ac2348551b103cc7fd7b4",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/keyutils/libkeyutils1_1.6.3-6_arm64.deb"
+            ]
+          },
+          {
+            "name": "libidn2-0",
+            "version": "2.3.8-2",
+            "bytes": 107232,
+            "sha256": "d2e5cef812f15db1eeb35f0a193158ee102a9e94284036c0e293521f2761d2d7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libi/libidn2/libidn2-0_2.3.8-2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libunistring5",
+            "version": "1.3-2",
+            "bytes": 452856,
+            "sha256": "4847467a0e47039837895e88f5a99a4a86a3d8266be40c3c896fc7c10d552dc7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libu/libunistring/libunistring5_1.3-2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libldap2",
+            "version": "2.6.10+dfsg-1",
+            "bytes": 179312,
+            "sha256": "38fae6af20d41e4b0a8ea1b96d0b81a7a5551a61595bc866c9af870eadfdf1bd",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/o/openldap/libldap2_2.6.10+dfsg-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libsasl2-2",
+            "version": "2.1.28+dfsg1-9",
+            "bytes": 55628,
+            "sha256": "6431628c62524c8397255c1c4a7c7ef63661b801f3be9a59ad41e7a2e46e6210",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-9_arm64.deb"
+            ]
+          },
+          {
+            "name": "libsasl2-modules-db",
+            "version": "2.1.28+dfsg1-9",
+            "bytes": 20144,
+            "sha256": "ed6eb05f8ded71ab16a0369845805b373fc8a71c0e7d33f73fa2fb11e83a1977",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb"
+            ]
+          },
+          {
+            "name": "libnghttp2-14",
+            "version": "1.64.0-1.1+deb13u2",
+            "bytes": 71608,
+            "sha256": "968f022ccb34f89c7ac4df0567b4d916f05f9235ad39fe2cf1ab6a12bacf5d80",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/n/nghttp2/libnghttp2-14_1.64.0-1.1+deb13u2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libnghttp3-9",
+            "version": "1.8.0-1",
+            "bytes": 63232,
+            "sha256": "26bfb8d1bead043f57d95663bab02f7611e7078fb7cf71383fa480c4b4c24d81",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/n/nghttp3/libnghttp3-9_1.8.0-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libpsl5t64",
+            "version": "0.21.2-1.1+b1",
+            "bytes": 57076,
+            "sha256": "7ea03d8a7d16edce7b1b1e94980c058c0f1fb3c595eb9154b0e8590d0e7f75af",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "librtmp1",
+            "version": "2.4+20151223.gitfa8646d.1-2+b5",
+            "bytes": 56840,
+            "sha256": "20d52d20c4834158e956ae8e1d42a61d22330062052116d5422daa2d3b1d433b",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/r/rtmpdump/librtmp1_2.4+20151223.gitfa8646d.1-2+b5_arm64.deb"
+            ]
+          },
+          {
+            "name": "libgnutls30t64",
+            "version": "3.8.9-3+deb13u4",
+            "bytes": 1378804,
+            "sha256": "337ef41ab360015d051d6a07f85f8aa6706b35712e3dea23157eba9c902196e2",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gnutls28/libgnutls30t64_3.8.9-3+deb13u4_arm64.deb"
+            ]
+          },
+          {
+            "name": "libp11-kit0",
+            "version": "0.25.5-3",
+            "bytes": 409108,
+            "sha256": "78bfc746e68a5217e845f488f69100ed89d10c8886fbd3ffce937acb6a7d88fb",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/p11-kit/libp11-kit0_0.25.5-3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libtasn1-6",
+            "version": "4.20.0-2+deb13u1",
+            "bytes": 47304,
+            "sha256": "e421da949cd26245f24c594265d6a01900b5e060e80793f68b977f7bfaa009ef",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libssh2-1t64",
+            "version": "1.11.1-1+deb13u2",
+            "bytes": 236268,
+            "sha256": "245565f4ce5493d67a3c54e26bc3d9cf28b1b70eeb912de7cda61af52268017d",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libs/libssh2/libssh2-1t64_1.11.1-1+deb13u2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libglib2.0-0t64",
+            "version": "2.84.4-3~deb13u5",
+            "bytes": 1428508,
+            "sha256": "d446f0ea85fb9dc411219ce861e59e5eabe1981c796918771a7d2aa97cc72481",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/glib2.0/libglib2.0-0t64_2.84.4-3~deb13u5_arm64.deb"
+            ]
+          },
+          {
+            "name": "libatomic1",
+            "version": "14.2.0-19",
+            "bytes": 10128,
+            "sha256": "7ccff90234484bf21ae5ecb79d25b6a84b2f4038f65dd139085b2e3a937cd8dc",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gcc-14/libatomic1_14.2.0-19_arm64.deb"
+            ]
+          },
+          {
+            "name": "libharfbuzz0b",
+            "version": "10.2.0-1+deb13u1",
+            "bytes": 441932,
+            "sha256": "3ff928f981b54b491ee12e4cf68558cc5d61c652bdab276cd4c4c3fbbcee16ca",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/h/harfbuzz/libharfbuzz0b_10.2.0-1+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libgraphite2-3",
+            "version": "1.3.14-2+deb13u1",
+            "bytes": 70348,
+            "sha256": "b0c3414b113de62be1dc28fa2c899ac0856256e2f094d92c36c3275a5053311a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/graphite2/libgraphite2-3_1.3.14-2+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libicu76",
+            "version": "76.1-4",
+            "bytes": 9523672,
+            "sha256": "62eb15577c881b7d02aa861e3eb860902335630cc8174daf525b48c2fa39298f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/i/icu/libicu76_76.1-4_arm64.deb"
+            ]
+          },
+          {
+            "name": "libleptonica6",
+            "version": "1.84.1-4",
+            "bytes": 994284,
+            "sha256": "df35ba9d219f717345cf33c8c7af31c7dc52e09b2195bb477ffb4b88dd4bc2c9",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/l/leptonlib/libleptonica6_1.84.1-4_arm64.deb"
+            ]
+          },
+          {
+            "name": "libgif7",
+            "version": "5.2.2-1+deb13u1",
+            "bytes": 44120,
+            "sha256": "658318d55d788a628836d35d994f60057d2655cb81b355648fbe2dc3003ddeb9",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/giflib/libgif7_5.2.2-1+deb13u1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libjpeg62-turbo",
+            "version": "1:2.1.5-4",
+            "bytes": 172784,
+            "sha256": "e4989073bb0bac8a6ec043c7adb80e1dfe601d8552233da48bb24ab45d1a1d4a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libj/libjpeg-turbo/libjpeg62-turbo_2.1.5-4_arm64.deb"
+            ]
+          },
+          {
+            "name": "libopenjp2-7",
+            "version": "2.5.3-2.1~deb13u2",
+            "bytes": 189464,
+            "sha256": "e27f4d03d4b5836473be3210b16567aa9435a337f8c4537868773a123f9c9e57",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/o/openjpeg2/libopenjp2-7_2.5.3-2.1~deb13u2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libtiff6",
+            "version": "4.7.0-3+deb13u3",
+            "bytes": 325232,
+            "sha256": "208e9fdc14ed88a30f31fdfb993d1e8ab19f9ab29f3cd8546ffb4ea3f74f5a3f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tiff/libtiff6_4.7.0-3+deb13u3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libdeflate0",
+            "version": "1.23-2",
+            "bytes": 42376,
+            "sha256": "ddd23094f9608f2ff9ea2256df2e917e315524371a6a82cb9daa921557c5a595",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libd/libdeflate/libdeflate0_1.23-2_arm64.deb"
+            ]
+          },
+          {
+            "name": "libjbig0",
+            "version": "2.1-6.1+b2",
+            "bytes": 30360,
+            "sha256": "dbecef09dbafd82ff6444aa1cb45053b6331985b20ab2590eff052d7d6b1bb18",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/j/jbigkit/libjbig0_2.1-6.1+b2_arm64.deb"
+            ]
+          },
+          {
+            "name": "liblerc4",
+            "version": "4.0.0+ds-5",
+            "bytes": 146184,
+            "sha256": "db015dc1888371e490594f8aaaaa55356313478d744fa69e242e034e4c2a0019",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/l/lerc/liblerc4_4.0.0+ds-5_arm64.deb"
+            ]
+          },
+          {
+            "name": "libwebp7",
+            "version": "1.5.0-0.1",
+            "bytes": 271148,
+            "sha256": "d5ebdb920770ee135c4e319babb2bcef61e9f37283a37a8cb4e673769dd0d676",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libwebp7_1.5.0-0.1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libsharpyuv0",
+            "version": "1.5.0-0.1",
+            "bytes": 114456,
+            "sha256": "5a37f40f806df4b67a2bdaa750add7a9ff29abd3119a8ceac773b886cbf3d9f9",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libsharpyuv0_1.5.0-0.1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libwebpmux3",
+            "version": "1.5.0-0.1",
+            "bytes": 124504,
+            "sha256": "84a98af076003c5a502afb95b2a1412e14dbe029e10272ddcdf2ac6f75d8c0d1",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libwebpmux3_1.5.0-0.1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libpango-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 212956,
+            "sha256": "5c5c6061afdff84a76418c9c2cf8bd4f3b6174aa7bf39ddf58bfa7702a59d3f2",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpango-1.0-0_1.56.3-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "fontconfig",
+            "version": "2.15.0-2.3",
+            "bytes": 463008,
+            "sha256": "f899e800435bc3bd3ecc6139bfcb2b45b3dbd2ffa59c4b9b3cc246e9661052af",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.15.0-2.3_arm64.deb"
+            ]
+          },
+          {
+            "name": "libfribidi0",
+            "version": "1.0.16-1",
+            "bytes": 26460,
+            "sha256": "5f5bfdf6ef126b0a38f8ebb8751cbbb845fe2cd4e1dd5258d241be243e09897f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fribidi/libfribidi0_1.0.16-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libthai0",
+            "version": "0.1.29-2+b1",
+            "bytes": 48440,
+            "sha256": "4ea5b9d09449023a30e4d5237b8a69e19d6b3e576e36570818c87a093e2b5eec",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libthai/libthai0_0.1.29-2+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libthai-data",
+            "version": "0.1.29-2",
+            "bytes": 167504,
+            "sha256": "fd38d40602834d510a29140bd27fd48485105e834f03dccab1c02e2edaa794dd",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libthai/libthai-data_0.1.29-2_all.deb"
+            ]
+          },
+          {
+            "name": "libdatrie1",
+            "version": "0.2.13-3+b1",
+            "bytes": 37596,
+            "sha256": "d513d0602836c4df782c15dc9472c17ab5a815343aabc9ebe7dc9604c0acfaa0",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libd/libdatrie/libdatrie1_0.2.13-3+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libpangocairo-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 33676,
+            "sha256": "1bb68c8dfa0f829cf9834a2dec4af49f82a8dd211e3a9c1fa0446b3f32fa6991",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpangocairo-1.0-0_1.56.3-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libpangoft2-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 52940,
+            "sha256": "f0e32d579c7b40dee0ed43355dd832857cf5d477cfb50b0bda56097eca8a81c0",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpangoft2-1.0-0_1.56.3-1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libtesseract5",
+            "version": "5.5.0-1+b1",
+            "bytes": 1237372,
+            "sha256": "07888977d64f8b31ca77f4ca4f380c3841068d219d4a6ef635c1e057dabf68c7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract/libtesseract5_5.5.0-1+b1_arm64.deb"
+            ]
+          },
+          {
+            "name": "libgomp1",
+            "version": "14.2.0-19",
+            "bytes": 123520,
+            "sha256": "43e84cb7971d8a4d8870cab6204e998ea4f23ee1339bb0ff556dd881bac82d25",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gcc-14/libgomp1_14.2.0-19_arm64.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-eng",
+            "version": "1:4.1.0-2",
+            "bytes": 1593640,
+            "sha256": "9242d054563262398f8cf41fbd96fcc72f9dde70db16de18539882a6cff74f9d",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-eng_4.1.0-2_all.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-osd",
+            "version": "1:4.1.0-2",
+            "bytes": 2992152,
+            "sha256": "72cc0ba5a04e4d38e5d7901ae2f0319f4941fddaa4a77d1a86110909c036bacb",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-osd_4.1.0-2_all.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-rus",
+            "version": "1:4.1.0-2",
+            "bytes": 1273728,
+            "sha256": "115f30363bacd85ba48f1e4d038f3d942e6d2afe271198ea3204bbf67ab2d3f1",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-rus_4.1.0-2_all.deb"
+            ]
+          }
+        ],
+        "packages_sha256": "5b9a010e6730e4019e90fcb81c92ad59f061955890d691b7d111637d3f8d3dab",
+        "inrelease_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+        "signature_fingerprints": [
+          "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+          "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+        ],
+        "metadata_url": "https://deb.debian.org/debian/dists/trixie/main/binary-arm64/Packages.xz",
+        "inrelease_url": "https://deb.debian.org/debian/dists/trixie/InRelease",
+        "sha256_source": "signed_debian_packages",
+        "base_image": "python@sha256:23b1477718ab33f0a4ce93553ba085a09ac7ea65171c7f4af028a9aca223ab5d"
+      },
+      "Linux-x86_64": {
+        "packages": [
+          {
+            "name": "tesseract-ocr",
+            "version": "5.5.0-1+b1",
+            "bytes": 438996,
+            "sha256": "9075f944564f5e567f77b218696530125cf2cf70ee64b497df3d5173bf422c7e",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract/tesseract-ocr_5.5.0-1+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libarchive13t64",
+            "version": "3.7.4-4+deb13u1",
+            "bytes": 350192,
+            "sha256": "12e06195a899e8db371803ed70111fc7302573d3ed84e967d3d48ef2d543ace8",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxml2",
+            "version": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+            "bytes": 699724,
+            "sha256": "e0c6b63ce4602a036a526f60fe5e6c1586710688058d98fc1001b9b3147b7efd",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libcairo2",
+            "version": "1.18.4-1+b1",
+            "bytes": 537556,
+            "sha256": "01390b049661e4cc8bd39cef78b41c2587d4035619d3b00d6c7846f43d80bbba",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cairo/libcairo2_1.18.4-1+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libfontconfig1",
+            "version": "2.15.0-2.3",
+            "bytes": 391576,
+            "sha256": "7ae91ec59857cc8e375eb2bdd371a4a69daea38f7787d06d474a847867d852b1",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/libfontconfig1_2.15.0-2.3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libexpat1",
+            "version": "2.9.0-1~deb13u1",
+            "bytes": 125744,
+            "sha256": "feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libfreetype6",
+            "version": "2.13.3+dfsg-1+deb13u2",
+            "bytes": 452256,
+            "sha256": "b57a449c874f2cc126a48149daa27b8d1a8935fbf1609ccfe28ca1610d00ee29",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libbrotli1",
+            "version": "1.1.0-2+deb13u1",
+            "bytes": 303640,
+            "sha256": "db46824c60fee46aff3cc0be3e5f736bc606cae669b1fb17516a41e8073251a9",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/b/brotli/libbrotli1_1.1.0-2+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libpng16-16t64",
+            "version": "1.6.48-1+deb13u6",
+            "bytes": 283368,
+            "sha256": "0f8034d1c2547760430c81e8d87e5d6acd533a3493c80cf76dbecd0343b6773c",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libp/libpng1.6/libpng16-16t64_1.6.48-1+deb13u6_amd64.deb"
+            ]
+          },
+          {
+            "name": "fontconfig-config",
+            "version": "2.15.0-2.3",
+            "bytes": 318308,
+            "sha256": "0475c00d02660c07a15085051818625331bb502e053242106aaaa1f2ddb41225",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig-config_2.15.0-2.3_amd64.deb"
+            ]
+          },
+          {
+            "name": "fonts-dejavu-core",
+            "version": "2.37-8",
+            "bytes": 840460,
+            "sha256": "86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb"
+            ]
+          },
+          {
+            "name": "fonts-dejavu-mono",
+            "version": "2.37-8",
+            "bytes": 488808,
+            "sha256": "3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb"
+            ]
+          },
+          {
+            "name": "libpixman-1-0",
+            "version": "0.44.0-3",
+            "bytes": 247888,
+            "sha256": "3862c87596f6b4b60fc916395fd69aa10af28a875a8e5c081a8cf30ddd120bd6",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pixman/libpixman-1-0_0.44.0-3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libx11-6",
+            "version": "2:1.8.12-1",
+            "bytes": 815292,
+            "sha256": "b5a3fd3bf8c8fd0364bfb9bea00dcba7fc301229bd02dded084632d31f5b0fb3",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libx11/libx11-6_1.8.12-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxcb1",
+            "version": "1.17.0-2+b1",
+            "bytes": 144340,
+            "sha256": "5c222a72d11b866447da31693254f738430726e3e065a384e82687b2fd2f978b",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb1_1.17.0-2+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxau6",
+            "version": "1:1.0.11-1",
+            "bytes": 20392,
+            "sha256": "689a9f0e0ba3e2c65431f864871e303ee904de69dd28abfc462663fae030227f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxau/libxau6_1.0.11-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxdmcp6",
+            "version": "1:1.1.5-1",
+            "bytes": 27756,
+            "sha256": "0740dc760916b2008b45417a42a8fd7dd5de370fb57d31373f15034cda8acf0b",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp6_1.1.5-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libx11-data",
+            "version": "2:1.8.12-1",
+            "bytes": 343072,
+            "sha256": "c54f87069888f80ba4da586da6147d74c7598ccdd8b90906dbc4271fa414c738",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libx11/libx11-data_1.8.12-1_all.deb"
+            ]
+          },
+          {
+            "name": "libxcb-render0",
+            "version": "1.17.0-2+b1",
+            "bytes": 115100,
+            "sha256": "7f6e36978e0f70a590fbad4042a692c70b50ca7cbcdc53fa7e9d9ab87933acc6",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-render0_1.17.0-2+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxcb-shm0",
+            "version": "1.17.0-2+b1",
+            "bytes": 105284,
+            "sha256": "d1777a813f484e89f3dcaadd1d5f2b1a13e9313b6bf70eded16d8ce743208fef",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-shm0_1.17.0-2+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxext6",
+            "version": "2:1.3.4-1+b3",
+            "bytes": 50448,
+            "sha256": "fc618ec40465e5ce48622606299cb47833efc3fb235ba15543b81f850722f443",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxext/libxext6_1.3.4-1+b3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libxrender1",
+            "version": "1:0.9.12-1",
+            "bytes": 27896,
+            "sha256": "9d042dfd5e613be1e02e6ddd0c5c4adef19c5eb08f6db838c2eba672c496dca4",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender1_0.9.12-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libcurl4t64",
+            "version": "8.14.1-2+deb13u7",
+            "bytes": 391640,
+            "sha256": "4f89bd3e7a33bbd8f7422817a8a8e2233c9e194fda9c331e33bf98705f525bfc",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/curl/libcurl4t64_8.14.1-2+deb13u7_amd64.deb"
+            ]
+          },
+          {
+            "name": "libgssapi-krb5-2",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 138356,
+            "sha256": "30847c1fde4240567d7ed3aeab4f655dd591203758b857e85e824045aae70299",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libkrb5-3",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 326056,
+            "sha256": "47d71d6a7f2e59b9bae5f89602397594805113b95889ad18fa703cd53abafc97",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5-3_1.21.3-5+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libkrb5support0",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 33124,
+            "sha256": "3a0acd8b37955c0e102c756b52c97df2a31f67b96453c35dab70df218d309117",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5support0_1.21.3-5+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libcom-err2",
+            "version": "1.47.2-3+b12",
+            "bytes": 25036,
+            "sha256": "bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_amd64.deb"
+            ]
+          },
+          {
+            "name": "libk5crypto3",
+            "version": "1.21.3-5+deb13u1",
+            "bytes": 81152,
+            "sha256": "7da07ee674b47f1f0be7cc89317c25310086a1f1761217d0f72e6ae2c5a69b84",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/krb5/libk5crypto3_1.21.3-5+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libkeyutils1",
+            "version": "1.6.3-6",
+            "bytes": 9456,
+            "sha256": "0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb"
+            ]
+          },
+          {
+            "name": "libidn2-0",
+            "version": "2.3.8-2",
+            "bytes": 109096,
+            "sha256": "90b039bcdc4578f8e1c4935adf8dbb525e36a164deefdbbb8c45bac347d48278",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libi/libidn2/libidn2-0_2.3.8-2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libunistring5",
+            "version": "1.3-2",
+            "bytes": 476768,
+            "sha256": "6dd3490bef06ea1096f32d10766b7e016cf579bfae8451d1b7df15ce05b8aa46",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libu/libunistring/libunistring5_1.3-2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libldap2",
+            "version": "2.6.10+dfsg-1",
+            "bytes": 193576,
+            "sha256": "60069e4a550ca890113fa89d3001417781b18e146ec5d637d31e368dec9909bd",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/o/openldap/libldap2_2.6.10+dfsg-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libsasl2-2",
+            "version": "2.1.28+dfsg1-9",
+            "bytes": 57512,
+            "sha256": "66e49d7ae026811b49a0050f18b0325960a2625ffd1ff60d91b7844a815fa9d2",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-9_amd64.deb"
+            ]
+          },
+          {
+            "name": "libsasl2-modules-db",
+            "version": "2.1.28+dfsg1-9",
+            "bytes": 19768,
+            "sha256": "a5c38659fbd62c33c6d9bfa2be43e75a572d1818531aad32dd74d0a58cc4bd19",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-9_amd64.deb"
+            ]
+          },
+          {
+            "name": "libnghttp2-14",
+            "version": "1.64.0-1.1+deb13u2",
+            "bytes": 75412,
+            "sha256": "a5c10b427f9dc625754a9f323b07f2a76932a10161888e6e040c8f9448c13f05",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/n/nghttp2/libnghttp2-14_1.64.0-1.1+deb13u2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libnghttp3-9",
+            "version": "1.8.0-1",
+            "bytes": 67656,
+            "sha256": "388e4c33b72829cbf0d098afdc8539fa5ba7458eddb077f5538fdb4d5538716b",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/n/nghttp3/libnghttp3-9_1.8.0-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libpsl5t64",
+            "version": "0.21.2-1.1+b1",
+            "bytes": 57188,
+            "sha256": "59d42bb1f9ebc0d1776fe616efb08a7a8568b05982e00f70b03c63863db768ab",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "librtmp1",
+            "version": "2.4+20151223.gitfa8646d.1-2+b5",
+            "bytes": 58840,
+            "sha256": "93baa2004cbe6c8721b9e81beed078612540aef120970b4751305c51c6697368",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/r/rtmpdump/librtmp1_2.4+20151223.gitfa8646d.1-2+b5_amd64.deb"
+            ]
+          },
+          {
+            "name": "libgnutls30t64",
+            "version": "3.8.9-3+deb13u4",
+            "bytes": 1469024,
+            "sha256": "18a8bdfd91c7e3bcb01719d55a2b56849c7160b34f1f52b1c4fdfdd41bf1352b",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gnutls28/libgnutls30t64_3.8.9-3+deb13u4_amd64.deb"
+            ]
+          },
+          {
+            "name": "libp11-kit0",
+            "version": "0.25.5-3",
+            "bytes": 425240,
+            "sha256": "784bf2063e166c8bc851a32623b74ebd85c499043a9d57c5bbd64fa63447f45a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/p11-kit/libp11-kit0_0.25.5-3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libtasn1-6",
+            "version": "4.20.0-2+deb13u1",
+            "bytes": 50112,
+            "sha256": "23fec6e06583ce2bad9b2c04c9b485e90440e259b1abf8677cd80d3ce60831ad",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libssh2-1t64",
+            "version": "1.11.1-1+deb13u2",
+            "bytes": 245240,
+            "sha256": "dbb1024c192d4d292b7cfa902b96076cfe81b56a5eed4fb28da36e8bf543e49a",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libs/libssh2/libssh2-1t64_1.11.1-1+deb13u2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libglib2.0-0t64",
+            "version": "2.84.4-3~deb13u5",
+            "bytes": 1521120,
+            "sha256": "e2baf92c57d1db1753e5781a61450d9a01e7833c7bd2dfe87776a6811c11ecc2",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/glib2.0/libglib2.0-0t64_2.84.4-3~deb13u5_amd64.deb"
+            ]
+          },
+          {
+            "name": "libatomic1",
+            "version": "14.2.0-19",
+            "bytes": 9308,
+            "sha256": "212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gcc-14/libatomic1_14.2.0-19_amd64.deb"
+            ]
+          },
+          {
+            "name": "libharfbuzz0b",
+            "version": "10.2.0-1+deb13u1",
+            "bytes": 478952,
+            "sha256": "932165b933e5eb633293afe984a983ebe89cb27c923ce7208626f1da6c0c7941",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/h/harfbuzz/libharfbuzz0b_10.2.0-1+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libgraphite2-3",
+            "version": "1.3.14-2+deb13u1",
+            "bytes": 75172,
+            "sha256": "1769ba3ed3c1fc75b7fbe02678e32aa24391205813eceef4e1e3500015d12ee3",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/graphite2/libgraphite2-3_1.3.14-2+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libicu76",
+            "version": "76.1-4",
+            "bytes": 9722072,
+            "sha256": "c1bf762996de9ecba9b9d871e4928a8090f023a3e9e7fa3240b3d90f892a01dc",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/i/icu/libicu76_76.1-4_amd64.deb"
+            ]
+          },
+          {
+            "name": "libleptonica6",
+            "version": "1.84.1-4",
+            "bytes": 1065804,
+            "sha256": "e1f5fbc6fb616f5912b3cd843031ffe8e3a4fc1d0aa021b5858922c5c3655ac9",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/l/leptonlib/libleptonica6_1.84.1-4_amd64.deb"
+            ]
+          },
+          {
+            "name": "libgif7",
+            "version": "5.2.2-1+deb13u1",
+            "bytes": 44052,
+            "sha256": "619328ccf9ad6c621298f9daf5e695ff50e993a6d45dd0d7f6217e1bd2d1c4ce",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/giflib/libgif7_5.2.2-1+deb13u1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libjpeg62-turbo",
+            "version": "1:2.1.5-4",
+            "bytes": 168152,
+            "sha256": "5504299ad0e3c0a9ca9f962a68a650a040db52f9f416a109e74df48d55601d3f",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libj/libjpeg-turbo/libjpeg62-turbo_2.1.5-4_amd64.deb"
+            ]
+          },
+          {
+            "name": "libopenjp2-7",
+            "version": "2.5.3-2.1~deb13u2",
+            "bytes": 204616,
+            "sha256": "7ddf6360e8845853ba3c9cfaefc2ad6b92b2627eb8564a257f5f2a4c857f8748",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/o/openjpeg2/libopenjp2-7_2.5.3-2.1~deb13u2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libtiff6",
+            "version": "4.7.0-3+deb13u3",
+            "bytes": 345492,
+            "sha256": "6bb2038f36817ae1ee6d33df03917b21835dcc2e0f3e3e80a71390e83c171173",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tiff/libtiff6_4.7.0-3+deb13u3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libdeflate0",
+            "version": "1.23-2",
+            "bytes": 47344,
+            "sha256": "5fe37fb79d53f5c91da6ba3ac4c1a8453e1f2b1ff0e0ea45189c5338bbfdbf82",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libd/libdeflate/libdeflate0_1.23-2_amd64.deb"
+            ]
+          },
+          {
+            "name": "libjbig0",
+            "version": "2.1-6.1+b2",
+            "bytes": 32116,
+            "sha256": "95cbc44561651e1b3385454df08e8f2efe84498f6963a85259be2cc2fe798709",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/j/jbigkit/libjbig0_2.1-6.1+b2_amd64.deb"
+            ]
+          },
+          {
+            "name": "liblerc4",
+            "version": "4.0.0+ds-5",
+            "bytes": 182976,
+            "sha256": "2e0c13c0ddbde12968c2c713c2e0474a5b78e90d5216031256a725e8c76aa31c",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/l/lerc/liblerc4_4.0.0+ds-5_amd64.deb"
+            ]
+          },
+          {
+            "name": "libwebp7",
+            "version": "1.5.0-0.1",
+            "bytes": 317856,
+            "sha256": "c749744b04abdd1426b0c7718e516362c03a557c5151662092d6d4f2cef6e7c1",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libwebp7_1.5.0-0.1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libsharpyuv0",
+            "version": "1.5.0-0.1",
+            "bytes": 115612,
+            "sha256": "51934833d909588f7761fd84362114e90d8d2d38af57edf5df5c4a705e037547",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libsharpyuv0_1.5.0-0.1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libwebpmux3",
+            "version": "1.5.0-0.1",
+            "bytes": 126140,
+            "sha256": "8bc86d509406ad496b6414c7068b3dadc0f8c502027973cbf1765c7bb54fabdf",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libw/libwebp/libwebpmux3_1.5.0-0.1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libpango-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 226324,
+            "sha256": "4fa38472696d2ddb10bfc9a4692a9446e8478fdb1f48c769a609fc9fec3adfc5",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpango-1.0-0_1.56.3-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "fontconfig",
+            "version": "2.15.0-2.3",
+            "bytes": 463312,
+            "sha256": "09794b188e042c90b4a89fcb5afeb276bc231b74ddf8a3efbbc7dfb6f0eac4cb",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.15.0-2.3_amd64.deb"
+            ]
+          },
+          {
+            "name": "libfribidi0",
+            "version": "1.0.16-1",
+            "bytes": 26484,
+            "sha256": "f8c35ec8606d0843bd3cf020c6cfa39ddfe717ec58ed826b5855ba9927eb0d55",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/f/fribidi/libfribidi0_1.0.16-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libthai0",
+            "version": "0.1.29-2+b1",
+            "bytes": 49420,
+            "sha256": "e6364c07aeeffe9a95f267061d9df168e48e9dc9126c3b40e19dc829f67702a7",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libthai/libthai0_0.1.29-2+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libthai-data",
+            "version": "0.1.29-2",
+            "bytes": 167504,
+            "sha256": "fd38d40602834d510a29140bd27fd48485105e834f03dccab1c02e2edaa794dd",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libt/libthai/libthai-data_0.1.29-2_all.deb"
+            ]
+          },
+          {
+            "name": "libdatrie1",
+            "version": "0.2.13-3+b1",
+            "bytes": 38132,
+            "sha256": "339eb88f23d72b8f0b7b1aebcefbab6de600d97b88bc6222dd8aad11d2ca9051",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/libd/libdatrie/libdatrie1_0.2.13-3+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libpangocairo-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 35748,
+            "sha256": "6994729c5b7a9649661ec078cf039991f22eff44600543aa917894f83c89cd05",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpangocairo-1.0-0_1.56.3-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libpangoft2-1.0-0",
+            "version": "1.56.3-1",
+            "bytes": 55568,
+            "sha256": "b506cf66f78ddf542ddb4bb4a68b3d748d41caa6e190e4480430a6630c1e5105",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/p/pango1.0/libpangoft2-1.0-0_1.56.3-1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libtesseract5",
+            "version": "5.5.0-1+b1",
+            "bytes": 1416872,
+            "sha256": "3261b2b3e1d6f5207512b93f531ef4b531f4160890b8e5cf4e65b989f6ba3ceb",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract/libtesseract5_5.5.0-1+b1_amd64.deb"
+            ]
+          },
+          {
+            "name": "libgomp1",
+            "version": "14.2.0-19",
+            "bytes": 137148,
+            "sha256": "72b7a1a33c48f3195efeb044111b34ae684b1e640bb6495c832443b798601cd5",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/g/gcc-14/libgomp1_14.2.0-19_amd64.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-eng",
+            "version": "1:4.1.0-2",
+            "bytes": 1593640,
+            "sha256": "9242d054563262398f8cf41fbd96fcc72f9dde70db16de18539882a6cff74f9d",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-eng_4.1.0-2_all.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-osd",
+            "version": "1:4.1.0-2",
+            "bytes": 2992152,
+            "sha256": "72cc0ba5a04e4d38e5d7901ae2f0319f4941fddaa4a77d1a86110909c036bacb",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-osd_4.1.0-2_all.deb"
+            ]
+          },
+          {
+            "name": "tesseract-ocr-rus",
+            "version": "1:4.1.0-2",
+            "bytes": 1273728,
+            "sha256": "115f30363bacd85ba48f1e4d038f3d942e6d2afe271198ea3204bbf67ab2d3f1",
+            "sha256_source": "signed_debian_packages",
+            "format": "deb",
+            "sources": [
+              "https://deb.debian.org/debian/pool/main/t/tesseract-lang/tesseract-ocr-rus_4.1.0-2_all.deb"
+            ]
+          }
+        ],
+        "packages_sha256": "be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412",
+        "inrelease_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+        "signature_fingerprints": [
+          "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+          "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+        ],
+        "metadata_url": "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/Packages.xz",
+        "inrelease_url": "https://deb.debian.org/debian/dists/trixie/InRelease",
+        "sha256_source": "signed_debian_packages",
+        "base_image": "python@sha256:23b1477718ab33f0a4ce93553ba085a09ac7ea65171c7f4af028a9aca223ab5d"
+      }
+    }
+  }
+}

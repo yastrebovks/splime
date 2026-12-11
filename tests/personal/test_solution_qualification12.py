@@ -159,10 +159,14 @@ async def test_auth_api_raw_parser_and_capabilities(local):
     s,auth,_,app=local;b=suite_command(s);client,h=await login(app,auth);url='/personal/v1/solution-suites'
     assert (await app.test_client().post(url,headers={'Host':h['Host'],'Origin':h['Origin']},json=b)).status_code==401
     assert (await client.post(url,headers={**h,'X-CSRF-Token':'bad'},json=b)).status_code==403
-    raw=json.dumps(b)
-    for broken in ['{"id":1,"id":2}',raw.replace('"unexpected": true','"unexpected": NaN'),'['*1100+'0'+']'*1100,raw+' '*70000]:
+    from spl.personal.workload_limits import current
+    raw=json.dumps(b);request_bytes=current(s)['request_bytes']
+    over_budget=raw+' '*(request_bytes+1-len(raw.encode('utf-8')))
+    assert len(over_budget.encode('utf-8'))==request_bytes+1
+    for broken in ['{"id":1,"id":2}',raw.replace('"unexpected": true','"unexpected": NaN'),'['*1100+'0'+']'*1100,over_budget]:
         before=counts(s);res=await client.post(url,headers={**h,'Content-Type':'application/json'},data=broken);assert res.status_code in (400,413) and counts(s)==before
-    res=await client.post(url,headers=h,json=b);assert res.status_code==200;one=(await res.get_json())['data']
+    # Valid JSON above the former 64 KiB ceiling fits the saved request profile.
+    res=await client.post(url,headers={**h,'Content-Type':'application/json'},data=raw+' '*70000);assert res.status_code==200;one=(await res.get_json())['data']
     r=qualification(s,one);res=await client.post('/personal/v1/solution-qualification-requests',headers=h,json=r);assert res.status_code==200
     before=counts(s)
     for p in [f"/solution-suites/{one['id']}/revisions/1",f"/solution-qualification-requests/{r['id']}",f"/solution-drafts/{b['solution_ref']['id']}/criteria"]:

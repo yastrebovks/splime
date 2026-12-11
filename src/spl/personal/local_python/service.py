@@ -1,4 +1,5 @@
 """Direct trusted-local tasks, sharing Personal's transactions and resource policy."""
+from ..workload_limits import current as workload_limits
 from copy import deepcopy
 from pathlib import Path
 import json
@@ -94,12 +95,11 @@ class LocalPython:
             raise PythonFailure('missing_entity', 404, 'The local Python item was not found.')
         return self._view(kind, decode(row[0]))
 
-    @staticmethod
-    def _view(kind, value):
+    def _view(self, kind, value):
         # Older R1 records already contain the authoritative source and schema.
         # Recover presentation order without changing their approval or digest.
         if kind == 'solutions' and 'input_order' not in value and isinstance(value.get('source'), str) and isinstance(value.get('entrypoint'), str):
-            inspection = inspect_source({'text': value['source'], 'entrypoint': value['entrypoint']})
+            inspection = inspect_source({'text': value['source'], 'entrypoint': value['entrypoint']},limits=workload_limits(self.service))
             selected = next((f for f in inspection['functions'] if f['name'] == value['entrypoint']), None)
             if selected:
                 value['input_order'] = selected['input_order']
@@ -130,7 +130,7 @@ class LocalPython:
         except EnvironmentError as exc:
             raise PythonFailure('python_unavailable', 422, str(exc)) from exc
 
-    def save(self, value, *, function_id=None, _reviewed_from=None, _dependency_review=None, _generated_by=None):
+    def save(self, value, *, function_id=None, _reviewed_from=None, _dependency_review=None, _generated_by=None, _host_decision=None):
         self._mutation()
         if set(value) - {'operation_id', 'source', 'filename', 'entrypoint', 'name', 'dependencies', 'provenance', 'side_effects', 'model_access', 'sandbox_profile'} or not {'operation_id', 'source', 'filename', 'entrypoint', 'name', 'dependencies', 'provenance'} <= set(value):
             raise PythonFailure('invalid_schema', 400, 'Provide Python source, a filename, and dependencies.')
@@ -142,7 +142,7 @@ class LocalPython:
         filename = value['filename']
         if not isinstance(filename, str) or Path(filename).name != filename or not filename.endswith('.py') or len(filename) > 128:
             raise PythonFailure('invalid_filename', 422, 'Choose a single .py filename without a directory.')
-        source = inspect_source({'text': value['source'], 'entrypoint': value['entrypoint']})
+        source = inspect_source({'text': value['source'], 'entrypoint': value['entrypoint']},limits=workload_limits(self.service))
         selected = next((f for f in source['functions'] if f['name'] == source['selected']), None)
         if selected is None or not selected['supported']:
             raise PythonFailure('invalid_python', 422, (selected or {}).get('diagnostic') or 'Choose a supported Python function with named parameters and JSON literal defaults.')
@@ -169,8 +169,10 @@ class LocalPython:
         dependencies=preview['install']
         extra={'dependency_preview':preview}
         if value['provenance']!='owner':
-            if value.get('model_access'):raise PythonFailure('sandbox_model_access_unavailable',422,'Generated/external Docker code cannot receive trusted owner model credentials.')
-            extra.update(self.sandbox.binding(value.get('sandbox_profile')))
+            if _host_decision is None:
+                if value.get('model_access'):raise PythonFailure('sandbox_model_access_unavailable',422,'Generated/external Docker code cannot receive trusted owner model credentials.')
+                extra.update(self.sandbox.binding(value.get('sandbox_profile')))
+            else:extra.update(code_placement=deepcopy(_host_decision),trust_mode='host_consented_code')
         elif 'sandbox_profile' in value:raise PythonFailure('sandbox_provenance_required',422,'Sandbox profiles apply to generated/external code. Owner code uses trusted local execution.')
         if _generated_by is not None:extra['generated_by']=deepcopy(_generated_by)
         if _reviewed_from is not None:extra['reviewed_from']=deepcopy(_reviewed_from)
@@ -187,7 +189,7 @@ class LocalPython:
                      'input_order': selected['input_order'],
                      'source_digest': digest({'source': value['source'], 'dependencies': dependencies,
                                               'entrypoint': selected['name'], **({'side_effects': value['side_effects']} if 'side_effects' in value else {}),
-                                              **({'model_access':value['model_access']} if 'model_access' in value else {}), **{k:v for k,v in extra.items() if k in {'sandbox_profile','sandbox_digest','dependency_lock','reviewed_from'}}}),
+                                              **({'model_access':value['model_access']} if 'model_access' in value else {}), **{k:v for k,v in extra.items() if k in {'code_placement','sandbox_profile','sandbox_digest','dependency_lock','reviewed_from'}}}),
                      'trust_mode': 'docker_sandbox' if extra.get('sandbox_profile') else 'trusted_local', 'created_at': time.time(), 'notice': 'Container limits enforced by Docker' if extra.get('sandbox_profile') else NOTICE, **extra}
             saved = self.functions.put(saved, c, function_id=function_id)
             self._record(c, request, saved['id'])
@@ -257,10 +259,26 @@ class LocalPython:
             return saved
 
     def usage(self):
-        active=[t for t in self.list('tasks') if t['state'] not in TERMINAL or t['state']=='unknown']
         from ..personal_admission import amounts
-        terms=[{k:max(amounts(t.get('admission',{}).get('demand') or tool_demand())[k],t.get(k,0)) for k in ('memory_bytes','cpu_millicores','processes')} for t in active]
-        return {k:sum(t[k] for t in terms) for k in ('memory_bytes','cpu_millicores','processes')}
+        keys=('memory_bytes','cpu_millicores','processes')
+        totals=dict.fromkeys(keys,0)
+        ended=tuple(sorted(TERMINAL-{'unknown'}))
+        # Resource accounting is independent of the paginated history view.
+        # Project only reservation fields: completed source/results can be large
+        # and must not be decoded merely to discover that their hold has ended.
+        # Unknown outcomes and any unconfirmed END retain their reservation.
+        with self.store.transaction() as c:
+            rows=c.execute("""SELECT json_extract(body,'$.admission.demand'),
+                json_extract(body,'$.memory_bytes'),json_extract(body,'$.cpu_millicores'),json_extract(body,'$.processes'),
+                json_type(body,'$.memory_bytes'),json_type(body,'$.cpu_millicores'),json_type(body,'$.processes')
+                FROM python_tasks WHERE coalesce(json_extract(body,'$.state'),'unknown') NOT IN ("""+','.join('?' for _ in ended)+""" )
+                OR json_type(body,'$.exit_confirmed') IS NOT 'true'""",ended)
+            for row in rows:
+                demand=amounts((decode(row[0]) if row[0] is not None else None) or tool_demand())
+                for index,key in enumerate(keys):
+                    observed=row[index+1] if row[index+4] is not None else 0
+                    totals[key]+=max(demand[key],observed)
+        return totals
 
     def _admission(self,saved=None):
         from ..personal_admission import check
@@ -274,10 +292,10 @@ class LocalPython:
 
     def run(self, value, *, source='Personal', scope=None, request_tag=None, agent_context=None, _sandbox_grant=None):
         self._mutation()
-        if set(value) != {'operation_id', 'solution_id', 'arguments', 'timeout_seconds'}:
+        if not {'operation_id', 'solution_id', 'arguments', 'timeout_seconds'}<=set(value) or set(value)-{'operation_id', 'solution_id', 'arguments', 'timeout_seconds','model_plan_digest'}:
             raise PythonFailure('invalid_schema', 400, 'Provide a solution, arguments, timeout, and operation ID.')
-        if type(value['timeout_seconds']) not in {int, float} or not 0 < value['timeout_seconds'] <= 3600:
-            raise PythonFailure('invalid_timeout', 422, 'Choose a timeout between 0 and 3600 seconds.')
+        if type(value['timeout_seconds']) not in {int, float} or not 0 < value['timeout_seconds'] <= workload_limits(self.service)['seconds']:
+            raise PythonFailure('invalid_timeout', 422, 'Choose a positive timeout within the selected workload profile. Review Resources → Workload profiles to increase it.')
         request = {**value, **({'agent_context':agent_context} if agent_context else {}), 'source': source, 'kind': 'run', **({'mcp_connection_id':scope} if scope else {}), **({'mcp_request_digest':request_tag} if request_tag else {})}
         with self.lock:
             with self.store.transaction() as c:
@@ -286,23 +304,24 @@ class LocalPython:
                     return self._get('tasks', prior, c)
                 saved = self._get('solutions', value['solution_id'], c)
             sandbox=saved.get('trust_mode')=='docker_sandbox'
+            host_consented=saved.get('code_placement',{}).get('placement')=='host'
             if _sandbox_grant is not None:
                 from ..sandbox import ProposalGrant
-                if not sandbox or not isinstance(_sandbox_grant,ProposalGrant):raise PythonFailure('approval_required',403,'This task has no exact sandbox proposal approval.')
+                from ..code_placements import HostProposalGrant
+                if not (sandbox and isinstance(_sandbox_grant,ProposalGrant) or host_consented and isinstance(_sandbox_grant,HostProposalGrant)):raise PythonFailure('approval_required',403,'This task has no exact proposal approval for its placement.')
                 _sandbox_grant.verify(saved)
-            if (saved['state'] != 'approved' and _sandbox_grant is None) or (saved['provenance'] != 'owner' and not sandbox):
+            if host_consented:self.service.code_placements.guard(saved)
+            if (saved['state'] != 'approved' and _sandbox_grant is None) or (saved['provenance'] != 'owner' and not sandbox and not host_consented):
                 raise PythonFailure('approval_required', 403, 'Review and approve this code before running it.')
-            arguments = deepcopy(value['arguments'])
-            if not isinstance(arguments, dict):
-                raise PythonFailure('invalid_arguments', 422, 'Provide named function arguments.')
-            for name, spec in saved['input_schema']['properties'].items():
-                if name not in arguments and 'default' in spec:
-                    arguments[name] = spec['default']
-                elif name not in arguments and name not in saved['input_schema']['required']:
-                    arguments[name] = None
-            errors = list(Draft202012Validator(saved['input_schema']).iter_errors(arguments))
-            if errors:
-                raise PythonFailure('invalid_arguments', 422, 'Inputs do not match the function signature: ' + errors[0].message[:300])
+            from ..function_inputs import arguments_for
+            arguments=arguments_for(saved['input_schema'],value['arguments'])
+            model_plan=None
+            if 'model_plan_digest' in value:
+                if agent_context or not saved.get('model_access') or not isinstance(value['model_plan_digest'],str):
+                    raise PythonFailure('invalid_schema',422,'Review the Function model plan before running.')
+                model_plan=self.model_calls.plan(saved,arguments)
+                if value['model_plan_digest']!=model_plan['digest']:
+                    raise PythonFailure('function_model_plan_changed',409,'The models, placements or configuration changed. Review the current Function model plan before running again. No alternative model was launched.')
             engine=None
             if sandbox:
                 from spl.core.node_runtime import DockerNodeRuntime
@@ -315,16 +334,23 @@ class LocalPython:
             entity = new_id()
             directory = self.root / entity
             directory.mkdir(mode=0o700)
+            if hasattr(self.service,'media'):
+                media_scope=('agent',agent_context['root_run_id']) if agent_context else ('mcp',scope) if scope else ('owner',self.store.owner_id)
+                arguments=self.service.media.bind(arguments,media_scope,('function',entity))
             source_path = directory / saved['filename']
             source_path.write_text(saved['source'])
-            model_context=None if sandbox else self.model_calls.prepare(saved,entity,directory)
-            job = {'model_context':model_context,'model_client':str(Path(__file__).parents[2]/'model_client.py'),
+            model_context=None if sandbox else self.model_calls.prepare(saved,entity,directory,bound_access=model_plan['access'] if model_plan else (agent_context or {}).get('task_model_access'))
+            from spl.runtime_environment import provided_framework_dependencies
+            job = {'provided_framework':bool(provided_framework_dependencies(saved['dependencies'])),
+                   'model_context':model_context,'model_client':str(Path(__file__).parents[2]/'model_client.py'),
                    'python': python, 'commands': commands, 'environment_ready': ready,
                    'dependencies': saved['dependencies'], 'runner': str(Path(__file__).with_name('runner.py')),
                    'worker_result': str(directory / 'result.json'), 'source_path': str(source_path),
                    'filename': saved['filename'], 'entrypoint': saved['entrypoint'],
-                   'arguments': arguments, 'timeout_seconds': value['timeout_seconds']}
+                   'arguments': arguments, 'timeout_seconds': value['timeout_seconds'],
+                   'memory_limit_bytes':sum(admission['demand'].get(k,0) for k in ('resident_bytes','scratch_bytes','loading_bytes','tool_bytes')) or admission['demand'].get('memory_bytes',512<<20)}
             if sandbox:job=self.sandbox.job(saved,arguments,directory,value['timeout_seconds'],engine)
+            else:job['server_environment']={**os.environ,'SPL_PERSONAL_TELEMETRY_POLICY':str(self.store.home/'telemetry-receipts-policy.json')}
             if agent_context:
                 parent=self.service.agents._read(agent_context['agent_run_id'])
                 job['model_queue_seconds']=parent.get('wait_timeouts',{}).get('queue_seconds',1800)
@@ -333,10 +359,10 @@ class LocalPython:
             task = {'id': entity, **(agent_context or {}), 'solution_id': saved['id'], 'name': saved['name'],
                     'function': saved['entrypoint'], 'function_ref': saved['function_ref'],
                     'engine': 'docker_sandbox' if sandbox else 'trusted_local_python', **({'mcp_connection_id':scope} if scope else {}), **({'mcp_request_digest':request_tag} if request_tag else {}), 'arguments': arguments, 'source': source,
-                    'approval_mode':'one_shot' if _sandbox_grant is not None else 'version','trust_mode': 'docker_sandbox' if sandbox else 'trusted_local', **({k:saved[k] for k in ('sandbox_digest','sandbox_weakenings','sandbox_warnings')} if sandbox else {}), 'state': 'queued', 'created_at': time.time(),
+                    'approval_mode':'one_shot' if _sandbox_grant is not None else 'version','trust_mode': 'docker_sandbox' if sandbox else 'host_consented_code' if host_consented else 'trusted_local', **({'code_placement':saved['code_placement']} if host_consented else {}), **({k:saved[k] for k in ('sandbox_digest','sandbox_weakenings','sandbox_warnings')} if sandbox else {}), 'state': 'queued', 'created_at': time.time(),
                     'result': None, 'error': None, 'stdout': '', 'stderr': '', 'events': [],
                     'exit_confirmed': False, 'memory_bytes': 0, 'logs_truncated': False,
-                    'model_usage':{'calls':0,'tokens':0},'model_calls':[],
+                    'model_token_limit':model_context['token_limit'] if model_context else 0,'model_usage':{'calls':0,'tokens':0},'model_calls':[],
                     'admission': admission, 'duration_seconds': 0, 'revision': 1}
             with self.store.transaction() as c:
                 self._put('tasks', task, c)
@@ -359,8 +385,10 @@ class LocalPython:
 
     def _attach_watcher(self,task,process,write_fd):
         entity=task['id']
-        try:identity={'pid':process.pid,'started_at':psutil.Process(process.pid).create_time()}
-        except psutil.NoSuchProcess:identity={'pid':process.pid,'started_at':None,'ended_at_launch':process.poll() is not None}
+        from .process_guard import process_metadata
+        try:identity=process_metadata(psutil.Process(process.pid))
+        except psutil.NoSuchProcess:identity={'pid':process.pid,'started_at':None,'kernel_started_at':None,'ended_at_launch':process.poll() is not None}
+        except psutil.AccessDenied:identity={'pid':process.pid,'started_at':None,'kernel_started_at':None}
         task['supervisor']=identity
         self._put('tasks', task)
         thread = Thread(target=self._watch, args=(entity, process, write_fd), daemon=True)
@@ -436,6 +464,10 @@ class LocalPython:
         try:
             while process.poll() is None:
                 with self.lock:
+                    task=self._get('tasks',entity)
+                    if task.get('code_placement'):
+                        try:self.service.code_placements.guard(self.functions.get(task['solution_id']))
+                        except PythonFailure:(self.root/entity/'cancel').touch()
                     self.model_calls.pump(entity)
                     self._snapshot(entity)
                 time.sleep(.05)
@@ -460,7 +492,21 @@ class LocalPython:
                     self.jobs.pop(entity, None)
 
     def task(self, entity):
-        return self._get('tasks', entity)
+        from ..token_limits import function_accounting
+        task=self._get('tasks', entity)
+        if task.get('model_calls') or task.get('model_token_limit'):task['token_accounting']=function_accounting(task)
+        return task
+
+    def reuse_inputs(self, entity):
+        """Explicit owner action: rebind only this completed native task's inputs."""
+        self._mutation()
+        with self.lock:
+            task = self.task(entity)
+            if task['state'] not in TERMINAL - {'unknown'} or not self.model_calls.end_confirmed(task):
+                raise PythonFailure('task_still_running', 409, 'Wait for this task and its model runtimes to finish before reusing its inputs.')
+            with self.service.media.lock, self.store.transaction() as connection:
+                arguments = self.service.media.bind(task['arguments'], ('function', entity), ('owner', self.store.owner_id), conn=connection)
+            return {'solution_id': task['solution_id'], 'arguments': arguments}
 
     def cancel(self, entity):
         self._mutation()
@@ -483,12 +529,10 @@ class LocalPython:
             alive = False
             if identity and not identity.get('ended_at_launch',False):
                 while True:
-                    try:
-                        process = psutil.Process(identity['pid'])
-                        alive = process.create_time() == identity['started_at'] and process.status() != psutil.STATUS_ZOMBIE
-                    except psutil.NoSuchProcess:
-                        alive = False
-                    if not alive or time.monotonic() >= deadline:
+                    from ..runtime_recovery import process_state
+                    state = process_state(identity)
+                    alive = state != 'absent'
+                    if state != 'alive' or time.monotonic() >= deadline:
                         break
                     time.sleep(.05)
             current = self._snapshot(task['id'], terminal=not alive)

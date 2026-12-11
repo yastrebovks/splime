@@ -41,14 +41,14 @@ def available_memory(memory, system, vm_stat=None):
     if system == 'Darwin':
         raw = vm_stat if vm_stat is not None else _read(['/usr/bin/vm_stat'])
         page = re.search(r'page size of (\d+) bytes', raw or '')
-        counts = {k: int(v) for k, v in re.findall(r'Pages (free|inactive|purgeable):\s+(\d+)', raw or '')}
+        counts = {k: int(v) for k, v in re.findall(r'Pages (free|inactive|purgeable|speculative):\s+(\d+)', raw or '')}
         if page and {'free', 'inactive', 'purgeable'} <= counts.keys():
             size = int(page[1])
             purgeable = counts['purgeable'] * size
             # Purgeable pages overlap active/inactive queues. Taking a maximum
             # is a conservative union bound, not an additive double count.
-            available = max(available, (counts['free'] + max(counts['inactive'], counts['purgeable'])) * size)
-            method = 'max(psutil.available, vm_stat.free + max(inactive, purgeable)); conservative reclaimable estimate'
+            available = max(available, (counts['free'] + counts.get('speculative',0) + max(counts['inactive'], counts['purgeable'])) * size)
+            method = 'max(psutil.available, vm_stat.free + speculative + max(inactive, purgeable)); conservative reclaimable estimate'
     return {'total_bytes':memory.total, 'available_bytes':min(memory.total, available),
             'purgeable_bytes':purgeable, 'availability_method':method}
 
@@ -65,7 +65,7 @@ def hardware(rescan=False):
         write_json(epoch_path,{'rescan':secrets.token_hex(16)})
         from spl.gpu_hardware import linux_gpus
         linux_gpus.cache_clear()
-        from spl.personal.native_inference import metal_available
+        from spl.personal.metal_probe import metal_available
         metal_available.cache_clear()
 
     memory = psutil.virtual_memory()
@@ -80,17 +80,18 @@ def hardware(rescan=False):
     chip = _read(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"]) if system == "Darwin" else platform.processor()
     gpu = []
     if system == "Darwin" and platform.machine() == "arm64":
-        from spl.personal.native_inference import metal_available
+        from spl.personal.metal_probe import metal_status
+        metal = metal_status()
         gpu.append(
             {
                 "vendor": "Apple",
                 "name": chip,
                 "backend": "Metal",
-                "available": metal_available(),
+                "available": metal['available'],
                 "unified_memory": True,
-                "id":"metal", "discrete":False, "state":"Ready" if metal_available() else "Unsupported",
+                "id":"metal", "discrete":False, "state":metal['state'],
                 "driver":{"installed":True,"loaded":True,"version":"macOS "+platform.mac_ver()[0]},
-                "reason":None if metal_available() else "Metal is not available.",
+                "reason":metal['reason'],
                 "install_steps":{"steps":["Metal is supplied by macOS. There is no separate driver or toolkit to install. Use macOS Software Update yourself if a system update is needed."],"commands":[],"links":[]},
             }
         )

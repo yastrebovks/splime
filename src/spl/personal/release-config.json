@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "release_id": "splime-0.7.0",
+  "version": "0.7.0",
+  "usage": {
+    "default_enabled": true,
+    "collector_origin": "https://splime.io"
+  }
+}

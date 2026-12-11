@@ -18,3 +18,18 @@ The schedule calendar resolver depends on tzdata2026.2 (IANA2026b),
 Python tzdata project. Package code is PSF-licensed; timezone data is
 Apache2.0-licensed. The offline bundle includes the distribution licenses
 and exact local RECORD-verified repack provenance.
+
+Task runtime dependency: Debian libgomp1 14.2.0-19
+Copyright and complete license terms: NOTICE.d/libgomp1-copyright.txt (the libgomp1 documentation link targets gcc-14-base 14.2.0-19). The runtime is extracted from the signed Debian package; it is not installed into the host.
+
+Locked media-worker wheels: PyAV (BSD-3-Clause and linked FFmpeg terms), Pillow (MIT-CMU), pypdfium2/PDFium (Apache-2.0/BSD and bundled third-party terms), NumPy (BSD-3-Clause and bundled third-party terms). Complete texts extracted from the pinned macOS wheels are in NOTICE.d/media-worker/. Linux wheels carry their own corresponding bundled license files. Wheels are installed only in the selected runtime worker, never as Personal core dependencies.
+
+Task data runtimes: Vosk TTS source g2p.py and synth.py are vendored from
+vosk-api/vosk-tts b492223c8747a24499e4c1ae905800e85ab887b4 under Apache-2.0.
+Only the local initializer is implemented by splime; automatic model download code is not vendored.
+The managed ONNX worker uses exact PyPI locks for ONNX Runtime (MIT), tokenizers and Hugging Face libraries (Apache-2.0), and dependencies with the licenses recorded in media-worker-lock.json. No model or runtime is imported by the idle controller.
+Kokoro and Vosk weights are downloaded on explicit setup. Apache-2.0 notices
+are retained in NOTICE.d; Vosk archive README supplies the weight license.
+BiRefNet Lite weights and conversion are identified in the catalog under MIT.
+
+Task image engines/models: stable-diffusion.cpp (MIT and bundled dependency notices in NOTICE.d/sd-*); FLUX.2 Klein, Z-Image Turbo and Qwen3 conversions (Apache-2.0, NOTICE.d/image-models*); Real-ESRGAN (BSD-3-Clause, NOTICE.d/realesrgan-BSD-3-Clause.txt). Exact pinned component and source identities are in local-ai-catalog.json and task-engine-lock.json. Model licenses do not guarantee rights in all generated outputs.

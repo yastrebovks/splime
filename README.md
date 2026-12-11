@@ -1,6 +1,11 @@
 # splime
 
-**Reuse Python functions across projects without rewriting or redeploying them.**
+**Run local AI workflows and reuse Python tools across projects.**
+
+splime Personal brings local models, chat, saved Agents and reusable Studio
+workflows into a browser on your computer. Connect approved Python Functions,
+schedule work, inspect execution and resource usage, and use the same tools from
+your own applications through the Python SDK, MCP and a scoped Model API.
 
 splime turns trusted Python functions into versioned, portable **nodes** that can be
 reused across projects and executed locally or remotely. You publish a function to a
@@ -13,8 +18,9 @@ redeploying.
 - **Private-team-first.** Your own libraries and workers, with explicit ownership and scoped access.
 - **Local or remote.** The same call runs on your machine during development, or on a private worker that has the data, the GPU, or the credentials.
 
-> splime is a private node registry and execution layer — not a workflow orchestrator, a
-> scheduler, or a public marketplace. It does not replace Airflow, Prefect, or Temporal.
+The SDK also provides versioned private libraries and remote workers. Public Hub
+offers exact signed Functions and portable Agent/Workflow recipes, with explicit
+local review and approval before execution.
 
 ---
 
@@ -26,12 +32,26 @@ redeploying.
 ## Install
 
 ```bash
-python3.13 -m pip install "splime==0.6.3"
+python3.13 -m pip install "splime==0.7.0"
 ```
 
 The distribution is named `splime`; the Python import package is `spl`.
 
-## Quickstart
+## Personal quickstart
+
+After installation, run:
+
+```bash
+splime-personal
+```
+
+Personal opens your browser and stores its data in `~/splime-personal` by default.
+Choose a compatible model and its runtime placement during setup. Model weights
+and optional task runtimes are installed only when you explicitly request them.
+See the [Personal guide](PERSONAL.md) for Studio, Agents, schedules, custom models,
+resource controls and application connections.
+
+## Python SDK quickstart
 
 **1. Start the local daemon** (it stores your objects and runs workers):
 
@@ -186,7 +206,7 @@ pytest
 
 ## Project status
 
-Release **0.6.2**. See [release notes](docs/releases/release-notes-0.6.2.md) for features, trust boundaries and known limitations.
+Release **0.7.0**. See [release notes](docs/releases/release-notes-0.7.0.md) for features, trust boundaries and known limitations.
 
 Alpha. The API may change between releases. Feedback and issues are welcome at
 the [issue tracker](https://github.com/yastrebovks/splime/issues).
@@ -201,3 +221,7 @@ the [issue tracker](https://github.com/yastrebovks/splime/issues).
 Licensed under the [Apache License 2.0](LICENSE).
 
 For trusted local Python functions, native models and approved stdio tools, see [Personal on this computer](PERSONAL.md).
+
+Personal and Console browser support: current and previous major Chrome/Edge,
+Firefox including current ESR, and Safari on macOS/iOS; Chromium on Linux is
+also supported. See [Personal browser policy](docs/local-ai/BROWSER_SUPPORT.md).

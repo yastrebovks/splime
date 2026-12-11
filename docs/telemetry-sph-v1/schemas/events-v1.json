@@ -1,0 +1,3036 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "spl.personal_telemetry.v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "personal_started"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "startup": {
+              "enum": [
+                "successful"
+              ]
+            }
+          },
+          "required": [
+            "startup"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "entity_created"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "agent",
+                "function",
+                "workflow",
+                "preset"
+              ]
+            },
+            "origin": {
+              "enum": [
+                "user",
+                "import",
+                "restore",
+                "clone",
+                "builtin",
+                "generated",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "origin"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "entity_revision_created"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "agent",
+                "function",
+                "workflow",
+                "preset"
+              ]
+            },
+            "origin": {
+              "enum": [
+                "user",
+                "import",
+                "restore",
+                "clone",
+                "builtin",
+                "generated",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "origin"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "request_transition"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "role": {
+              "enum": [
+                "root",
+                "attempt",
+                "child",
+                "generation"
+              ]
+            },
+            "root_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_confirmed": {
+              "enum": [
+                null,
+                true,
+                false
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "agent",
+                "function",
+                "workflow",
+                "task",
+                "model"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "role",
+            "kind"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "attempt_transition"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "role": {
+              "enum": [
+                "root",
+                "attempt",
+                "child",
+                "generation"
+              ]
+            },
+            "root_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_confirmed": {
+              "enum": [
+                null,
+                true,
+                false
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "role"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "generation_transition"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "role": {
+              "enum": [
+                "root",
+                "attempt",
+                "child",
+                "generation"
+              ]
+            },
+            "root_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_confirmed": {
+              "enum": [
+                null,
+                true,
+                false
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            },
+            "modality": {
+              "enum": [
+                "text",
+                "embedding",
+                "image",
+                "audio",
+                "ocr",
+                "rerank",
+                "unknown"
+              ]
+            },
+            "configuration": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "hardware_snapshot_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recipe_release_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recipe_variant": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recipe_configuration": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "requested_model": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "public",
+                    "private",
+                    "unknown"
+                  ]
+                },
+                "pseudonym": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "public_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$"
+                },
+                "revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$"
+                },
+                "quantization": {
+                  "enum": [
+                    null,
+                    "F32",
+                    "F16",
+                    "BF16",
+                    "Q2_K",
+                    "Q3_K",
+                    "Q4_0",
+                    "Q4_K_M",
+                    "Q4_K_S",
+                    "Q5_K_M",
+                    "Q5_0",
+                    "Q6_K",
+                    "Q8_0",
+                    "other"
+                  ]
+                },
+                "architecture": {
+                  "enum": [
+                    null,
+                    "llama",
+                    "qwen",
+                    "mistral",
+                    "gemma",
+                    "flux",
+                    "whisper",
+                    "other"
+                  ]
+                },
+                "runtime": {
+                  "enum": [
+                    null,
+                    "llama.cpp",
+                    "stable-diffusion.cpp",
+                    "whisper.cpp",
+                    "onnx",
+                    "other"
+                  ]
+                },
+                "runtime_build": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                },
+                "backend": {
+                  "enum": [
+                    null,
+                    "cpu",
+                    "metal",
+                    "cuda",
+                    "vulkan",
+                    "rocm",
+                    "onnx",
+                    "other"
+                  ]
+                },
+                "context_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "max_output_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "thinking": {
+                  "enum": [
+                    null,
+                    "on",
+                    "off"
+                  ]
+                },
+                "offload_layers": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "concurrency": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "placement": {
+                  "enum": [
+                    null,
+                    "host",
+                    "docker",
+                    "remote",
+                    "unknown"
+                  ]
+                },
+                "sampling": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "temperature": {
+                      "type": "number"
+                    },
+                    "top_p": {
+                      "type": "number"
+                    },
+                    "min_p": {
+                      "type": "number"
+                    },
+                    "repeat_penalty": {
+                      "type": "number"
+                    },
+                    "presence_penalty": {
+                      "type": "number"
+                    },
+                    "frequency_penalty": {
+                      "type": "number"
+                    },
+                    "top_k": {
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": []
+                },
+                "reason": {
+                  "enum": [
+                    null,
+                    "not_reported",
+                    "unsupported",
+                    "not_started",
+                    "unconfirmed_end",
+                    "estimated",
+                    "pre_instrumentation",
+                    "storage_gap",
+                    "expired",
+                    "overflow",
+                    "invalid",
+                    "other"
+                  ]
+                }
+              },
+              "required": [
+                "scope"
+              ]
+            },
+            "actual_model": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "public",
+                    "private",
+                    "unknown"
+                  ]
+                },
+                "pseudonym": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "public_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$"
+                },
+                "revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$"
+                },
+                "quantization": {
+                  "enum": [
+                    null,
+                    "F32",
+                    "F16",
+                    "BF16",
+                    "Q2_K",
+                    "Q3_K",
+                    "Q4_0",
+                    "Q4_K_M",
+                    "Q4_K_S",
+                    "Q5_K_M",
+                    "Q5_0",
+                    "Q6_K",
+                    "Q8_0",
+                    "other"
+                  ]
+                },
+                "architecture": {
+                  "enum": [
+                    null,
+                    "llama",
+                    "qwen",
+                    "mistral",
+                    "gemma",
+                    "flux",
+                    "whisper",
+                    "other"
+                  ]
+                },
+                "runtime": {
+                  "enum": [
+                    null,
+                    "llama.cpp",
+                    "stable-diffusion.cpp",
+                    "whisper.cpp",
+                    "onnx",
+                    "other"
+                  ]
+                },
+                "runtime_build": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                },
+                "backend": {
+                  "enum": [
+                    null,
+                    "cpu",
+                    "metal",
+                    "cuda",
+                    "vulkan",
+                    "rocm",
+                    "onnx",
+                    "other"
+                  ]
+                },
+                "context_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "max_output_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "thinking": {
+                  "enum": [
+                    null,
+                    "on",
+                    "off"
+                  ]
+                },
+                "offload_layers": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "concurrency": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "placement": {
+                  "enum": [
+                    null,
+                    "host",
+                    "docker",
+                    "remote",
+                    "unknown"
+                  ]
+                },
+                "sampling": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "temperature": {
+                      "type": "number"
+                    },
+                    "top_p": {
+                      "type": "number"
+                    },
+                    "min_p": {
+                      "type": "number"
+                    },
+                    "repeat_penalty": {
+                      "type": "number"
+                    },
+                    "presence_penalty": {
+                      "type": "number"
+                    },
+                    "frequency_penalty": {
+                      "type": "number"
+                    },
+                    "top_k": {
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": []
+                },
+                "reason": {
+                  "enum": [
+                    null,
+                    "not_reported",
+                    "unsupported",
+                    "not_started",
+                    "unconfirmed_end",
+                    "estimated",
+                    "pre_instrumentation",
+                    "storage_gap",
+                    "expired",
+                    "overflow",
+                    "invalid",
+                    "other"
+                  ]
+                }
+              },
+              "required": [
+                "scope"
+              ]
+            },
+            "usage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "input_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cached_input_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "output_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reasoning_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "total_tokens": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "images": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "audio_seconds": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pages": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "authority": {
+                  "enum": [
+                    "runtime",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "reason": {
+                  "enum": [
+                    null,
+                    "not_reported",
+                    "unsupported",
+                    "not_started",
+                    "unconfirmed_end",
+                    "estimated",
+                    "pre_instrumentation",
+                    "storage_gap",
+                    "expired",
+                    "overflow",
+                    "invalid",
+                    "other"
+                  ]
+                }
+              },
+              "required": [
+                "authority",
+                "reason"
+              ]
+            },
+            "timings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "queue_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "load_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ttft_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "prefill_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "decode_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "total_ms": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cold": {
+                  "enum": [
+                    null,
+                    true,
+                    false
+                  ]
+                },
+                "authority": {
+                  "enum": [
+                    "runtime",
+                    "monotonic",
+                    "estimated",
+                    "unknown"
+                  ]
+                },
+                "reason": {
+                  "enum": [
+                    null,
+                    "not_reported",
+                    "unsupported",
+                    "not_started",
+                    "unconfirmed_end",
+                    "estimated",
+                    "pre_instrumentation",
+                    "storage_gap",
+                    "expired",
+                    "overflow",
+                    "invalid",
+                    "other"
+                  ]
+                }
+              },
+              "required": [
+                "authority",
+                "reason"
+              ]
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "runtime",
+                    "process_tree",
+                    "host",
+                    "unknown"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "existing_admission_runtime",
+                    "unknown"
+                  ]
+                },
+                "measured_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "estimated_memory_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reserved_memory_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "budget_memory_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "observed_peak_memory_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "enum": [
+                    null,
+                    "not_reported",
+                    "unsupported",
+                    "not_started",
+                    "unconfirmed_end",
+                    "estimated",
+                    "pre_instrumentation",
+                    "storage_gap",
+                    "expired",
+                    "overflow",
+                    "invalid",
+                    "other"
+                  ]
+                }
+              },
+              "required": [
+                "scope",
+                "source",
+                "measured_at",
+                "reason"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "role",
+            "modality"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "function_call"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "role": {
+              "enum": [
+                "root",
+                "attempt",
+                "child",
+                "generation"
+              ]
+            },
+            "root_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_confirmed": {
+              "enum": [
+                null,
+                true,
+                false
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "role"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "schedule_occurrence"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "root_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "preparation_transition"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "import",
+                "download",
+                "runtime",
+                "qualification"
+              ]
+            },
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "status"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "admission_refused"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "enum": [
+                "root",
+                "attempt",
+                "child",
+                "generation"
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "role",
+            "code"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "recovery"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "restart",
+                "restore",
+                "clone",
+                "reconcile"
+              ]
+            },
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "status"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "hub_transition"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stage": {
+              "enum": [
+                "view",
+                "plan",
+                "install",
+                "qualification",
+                "first_run",
+                "repeat_run"
+              ]
+            },
+            "status": {
+              "enum": [
+                "planned",
+                "queued",
+                "started",
+                "running",
+                "waiting",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "expired",
+                "rejected",
+                "unknown",
+                "skipped",
+                "ready"
+              ]
+            },
+            "release_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "variant": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+            },
+            "configuration": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "code": {
+              "enum": [
+                "none",
+                "invalid_input",
+                "permission",
+                "admission",
+                "budget",
+                "context",
+                "output_limit",
+                "unavailable",
+                "runtime",
+                "cancelled",
+                "timeout",
+                "transport",
+                "storage",
+                "integrity",
+                "unsupported",
+                "other",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "stage",
+            "status"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "coverage_gap"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "enum": [
+                null,
+                "not_reported",
+                "unsupported",
+                "not_started",
+                "unconfirmed_end",
+                "estimated",
+                "pre_instrumentation",
+                "storage_gap",
+                "expired",
+                "overflow",
+                "invalid",
+                "other"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "reason",
+            "count"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "spl.personal_telemetry.v1"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "hardware_snapshot"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "producer_incarnation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "privacy_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "process_session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "app_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "build_version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.+\\-]{1,96}$"
+        },
+        "source": {
+          "enum": [
+            "personal",
+            "chat",
+            "studio",
+            "sdk",
+            "mcp",
+            "schedule",
+            "model_api",
+            "internal",
+            "demo",
+            "qualification",
+            "unknown"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "snapshot_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "measured_at": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40
+            },
+            "source": {
+              "enum": [
+                "existing_measurement",
+                "owner_fixture"
+              ]
+            },
+            "scope": {
+              "enum": [
+                "host",
+                "container",
+                "vm",
+                "unknown"
+              ]
+            },
+            "os": {
+              "enum": [
+                "macos",
+                "linux",
+                "windows",
+                "other",
+                "unknown"
+              ]
+            },
+            "arch": {
+              "enum": [
+                "arm64",
+                "x86_64",
+                "other",
+                "unknown"
+              ]
+            },
+            "cpu_cores": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ram_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unified_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_gpu_bytes": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "gpu_backend": {
+              "enum": [
+                "metal",
+                "cuda",
+                "vulkan",
+                "rocm",
+                "cpu",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "enum": [
+                null,
+                "not_reported",
+                "unsupported",
+                "not_started",
+                "unconfirmed_end",
+                "estimated",
+                "pre_instrumentation",
+                "storage_gap",
+                "expired",
+                "overflow",
+                "invalid",
+                "other"
+              ]
+            }
+          },
+          "required": [
+            "snapshot_id",
+            "measured_at",
+            "source",
+            "scope",
+            "os",
+            "arch",
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "schema_version",
+        "event_type",
+        "event_id",
+        "installation_id",
+        "producer_incarnation_id",
+        "sequence",
+        "privacy_epoch",
+        "process_session_id",
+        "occurred_at",
+        "app_version",
+        "build_version",
+        "source",
+        "subject_id",
+        "properties"
+      ]
+    }
+  ]
+}

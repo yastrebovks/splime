@@ -98,6 +98,40 @@ def test_exact_qualification_binding_replay(lifecycle):
     assert all(r['state']=='charged' for r in ledger(s,tid))
 
 
+def test_exact_qualification_cancel_after_controller_clock_drift(lifecycle, monkeypatch):
+    from spl.daemon import host_file_io
+    from spl.personal import os_session
+    s,w,b,req = lifecycle
+    actual_session = os_session.session_witness()
+    clock = {'boot': 'a' * 64}
+    monkeypatch.setattr(os_session, 'session_witness', lambda: {
+        **actual_session, 'legacy_boot_sha256': clock['boot']})
+    monkeypatch.setattr(host_file_io, 'boot_identity', lambda: clock['boot'])
+    key = new_id(); q = s.qualification_attempts
+    request = dict(operation_id=new_id(), id=new_id(), request_id=req['id'], task_key=key)
+    q.create(request)
+    g = grant(s,b,dict(operation_key=key,solution_ref=b['exports'][0]['solution_ref'],arguments={}))
+    g['source']['calls'][0].update(kind='test',caller_id=s.store.owner_id,arguments_digest=None)
+    scope.enrol(s.host,g)
+    command(s,request['id'],'advance')
+    h = head(s,request['id']); assert h['state'] == 'active', h
+    assert w.launches == 1
+    with s.host.transaction() as c:
+        saved = dict(c.execute('SELECT * FROM file_io WHERE key=?', (h['control_io_key'],)).fetchone())
+    assert json.loads(saved['controller'])['version'] == 2
+    clock['boot'] = 'b' * 64
+    command(s,request['id'],'cancel')
+    h = head(s,request['id'])
+    assert h['state'] == 'cancelled' and h['removed'] and h['end'], h
+    assert not h['cleanup_errors']
+    assert s.store.task(h['task_id'])['state'] == 'cancelled'
+    assert all(r['state'] == 'charged' for r in ledger(s,h['task_id']))
+    with s.host.transaction() as c:
+        ended = dict(c.execute('SELECT * FROM file_io WHERE key=?', (h['control_io_key'],)).fetchone())
+    assert ended['state'] == 'ended'
+    assert all(ended[k] == saved[k] for k in ('owner','controller','demand','epoch'))
+
+
 def test_mcp_worker_complete_canonical_caller(lifecycle):
     s,w,b,_=lifecycle;token,request,out,g=start(lifecycle);tid=out['task_id']
     s.engine._run_task11(tid);aid=attempt(s,tid)

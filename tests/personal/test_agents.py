@@ -58,10 +58,10 @@ def test_approval_binds_exact_definition_and_rejects_caller_fields(python_servic
 def test_budget_is_reserved_before_model_and_never_overdrawn(python_service):
     s=python_service.service;a=approve(s,publish(s))
     r=s.agents._new_run(s.agents._pin(a),'test',caller={'kind':'owner'})
-    s.agents._save(r);s.agents._reserve(r['id'],tokens=8192,steps=1)
+    s.agents._save(r);s.agents._reserve(r['id'],tokens=DEFAULTS['tokens'],steps=1)
     with pytest.raises(StopAgent) as exc:s.agents._reserve(r['id'],tokens=1)
     assert exc.value.state=='budget_tokens'
-    assert s.agents.status(r['id'])['usage']['tokens']==8192
+    assert s.agents.status(r['id'])['usage']['tokens']==DEFAULTS['tokens']
 
 
 def test_legacy_backend_cannot_read_or_cancel_agent_handle(python_service):
@@ -133,7 +133,7 @@ def test_cancelled_synchronous_delegate_cannot_resume_or_start_a_second_runner(p
 
 
 def test_unknown_delegate_retains_carved_subtree_budget_and_stops_parent(python_service):
-    s=python_service.service;a=approve(s,publish(s));p=s.agents._new_run(s.agents._pin(a),'parent',caller={'kind':'owner'})
+    s=python_service.service;a=approve(s,publish(s,budgets={**DEFAULTS,'tokens':8192}));p=s.agents._new_run(s.agents._pin(a),'parent',caller={'kind':'owner'})
     child=s.agents._new_run(s.agents._pin(a),'child',caller=p['caller'],parent=p)
     child.update(state='unknown',end_confirmed=False);child['usage']['tokens']=1000;child['allocation']['tokens']=2000
     p.update(state='running',children=[child['id']],active={'kind':'agent','id':child['id'],'carved':{'steps':4,'tokens':4000,'tool_calls':2}})

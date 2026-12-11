@@ -1298,7 +1298,7 @@ def _validate_public_versions(
         workspace_root / "spl" / "pyproject.toml": rf'^version = "{re.escape(version)}"$',
         workspace_root / "spl" / "docs" / "source" / "conf.py": rf'^release = "{re.escape(version)}"$',
         workspace_root / "spl-server" / "pyproject.toml": rf'^version = "{re.escape(version)}"$',
-        workspace_root / "spl-frontend" / "package.json": rf'"version": "{re.escape(version)}"',
+        workspace_root / "spl-frontend" / "package.json": rf'"version": "{re.escape(version)}(?:\.post[1-9]\d*)?"',
         workspace_root / "spl-frontend" / "config.js": rf'APP_RELEASE_ID = "{re.escape(release_id)}"',
         workspace_root / "spl-frontend" / "index.html": re.escape(f'const releaseId = "{release_id}"'),
     }

@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib,json,os
 from support import Personal,main,operation,wait,APIError
+from model_support import budget_cached_import
 
 def check():
     from spl import SPLClient
@@ -13,6 +14,7 @@ def check():
         original=cache_directory()/(legacy['sha256']+'.gguf')
         assert original.is_file() and original.stat().st_size==legacy['bytes'],'Approved cached Qwen2.5 is required; no download fallback.'
         before=original.stat()
+        storage_budget=budget_cached_import(app,before.st_size)
         # Metadata-only adversarial paths: synthetic private directory, no secret read.
         hidden=app.root/'.synthetic-private';hidden.mkdir();(hidden/'model.gguf').write_bytes(b'x'*64)
         alias=app.root/'alias';alias.symlink_to(hidden,target_is_directory=True)
@@ -27,7 +29,8 @@ def check():
         lineage=[{'kind':'original','name':'Qwen/Qwen2.5-0.5B-Instruct','revision':None,'evidence_url':legacy['source']},
                  {'kind':'quantization','name':'Q4_K_M','revision':legacy['source'].split('/resolve/')[1].split('/')[0],'evidence_url':legacy['source']}]
         job=app.request('/local-ai/imports',{'operation_id':operation(),'preview_id':preview['id'],'preview_digest':preview['digest'],
-                        'name':'My cached Qwen','lineage':lineage,'license':legacy['license'],'consent':True})
+                        'name':'My cached Qwen','lineage':lineage,'license':legacy['license'],'consent':True,
+                        'placement':'host','confirmations':['host_not_isolated']})
         imported=wait(lambda:app.request('/local-ai/imports/'+job['id']),lambda x:x['state'] in {'ready','failed','cancelled'},seconds=120)
         assert imported['state']=='ready',imported
         profile=imported['profile'];entity=profile['id']
@@ -62,5 +65,5 @@ def check():
         assert app.request('/local-ai/catalog')['digest']==digest
         out=Path(os.environ['SPL_GOLDEN_EVIDENCE']);out.mkdir(parents=True,exist_ok=True)
         (out/'gp40-import.json').write_text(json.dumps({'preview':preview,'import':imported,'result':result,'deleted':deleted,
-            'restart_result':result2,'runtime_observed':observed,'catalog_file_preserved':True,'catalog_digest_unchanged':True,'hf_download':'NOT_RUN: no new model download authorized'},indent=2))
+            'restart_result':result2,'runtime_observed':observed,'catalog_file_preserved':True,'catalog_digest_unchanged':True,'storage_budget':storage_budget,'fixture_source':'Already verified local cache; this scenario needs no external download'},indent=2))
 if __name__=='__main__':main(40,check)

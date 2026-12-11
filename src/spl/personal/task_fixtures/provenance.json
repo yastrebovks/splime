@@ -1,0 +1,66 @@
+{
+  "fixtures": [
+    {
+      "file": "vosk-ru-0.wav",
+      "bytes": 229932,
+      "sha256": "0c0fc6e65a7ffa7eee0235dd4897d5dbdd20bb0bc544897997ad32ec6999924c",
+      "duration_s": 5.2128798185941045,
+      "synthetic": true,
+      "text": "Привет мир. Это проверка русского синтеза речи.",
+      "voice": 0,
+      "license": "Apache-2.0",
+      "model": "vosk-model-tts-ru-0.9-multi",
+      "source": "https://alphacephei.com/vosk/models/vosk-model-tts-ru-0.9-multi.zip"
+    },
+    {
+      "file": "kokoro-en-0.wav",
+      "bytes": 225282,
+      "sha256": "2c594c4e97ca9ae228fdf634aaec9372b4a575c831a7fd8dd9647d356420bf1d",
+      "duration_s": 4.692458333333334,
+      "synthetic": true,
+      "text": "The meeting starts at nine. Alice will send the project report on Friday.",
+      "voice": 0,
+      "license": "Apache-2.0",
+      "model": "Kokoro int8 multi-lang v1.0",
+      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+    },
+    {
+      "file": "kokoro-en-11.wav",
+      "bytes": 177166,
+      "sha256": "ba382622f8385ebb31f0a98fe98a292af0354c5c5442fff5d9d3d3e0f46eea70",
+      "duration_s": 3.6900416666666667,
+      "synthetic": true,
+      "text": "Thank you Alice. Bob will review the report and confirm the next meeting.",
+      "voice": 11,
+      "license": "Apache-2.0",
+      "model": "Kokoro int8 multi-lang v1.0",
+      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+    },
+    {
+      "file": "two-speakers-en.wav",
+      "bytes": 600528,
+      "sha256": "afd1d7ae63817ce75679322eab41a7b14873fd94cbbcf551e04b4d4ca5419bf6",
+      "duration_s": 18.765125,
+      "synthetic": true,
+      "text": null,
+      "voice": "0 + 11",
+      "license": "Apache-2.0",
+      "model": "Kokoro int8 multi-lang v1.0",
+      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+    },
+    {
+      "file": "jfk.wav",
+      "bytes": 352078,
+      "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+      "duration_s": 11.0,
+      "synthetic": false,
+      "text": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+      "voice": "John F. Kennedy",
+      "license": "public domain (US government speech)",
+      "model": "whisper.cpp sample",
+      "source": "https://github.com/ggml-org/whisper.cpp/blob/96ec4d9823e9d0211944172da35f9f29134af990/samples/jfk.wav"
+    }
+  ],
+  "max_total_bytes": 5000000,
+  "synthetic_wer_is_quality_metric": false
+}

@@ -1,3 +1,7 @@
+# Local task-model round (candidate)
+
+The Task Models completion candidate now includes ten real executors and additional ASR profiles; completion acceptance is tracked in the requirements matrix. The current matrix and real image/TTS/background/rerank, opt-in semantic search and task OpenAI/MCP checks are in `qa/evidence/personal-0.7-complete-20261204/`. Earlier Must-slice acceptance follows. Acceptance is recorded in `qa/evidence/task-models-0.7/full-results.json` and the round report; the first complete invocation is retained under `attempt-1/`. No versions, release manifest or publications changed. See [TASK_MODELS](TASK_MODELS.md). Linux CUDA acceptance remains an owner hardware check.
+
 # Release 0.6.1
 
 Patch release for concurrent Console Worker reads and worker connections. Schema 54 is unchanged. SDK/server/Console release identity is coordinated; previous 0.6.0 evidence remains historical. See `docs/releases/release-notes-0.6.1.md`.

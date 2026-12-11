@@ -235,6 +235,58 @@ def test_controlled_process_answer_file_and_restart(tmp_path,monkeypatch):
    lifecycle(s,'stop');s.close()
  finally:s.close()
 
+def test_controlled_answer_after_restart_uses_stable_parent_session_and_positive_end(tmp_path,monkeypatch):
+ from .fixtures.task08_runtime import service as fixture_service
+ from spl.daemon import host_resources
+ monkeypatch.setenv('SPL_PERSONAL_HOST_ROOT',str(tmp_path/'fixture-host'));home=tmp_path/'home';home.mkdir();ids=identity(home)
+ s=fixture_service(home,ids,monkeypatch=monkeypatch)
+ try:
+  lifecycle(s,'start');first,_,_=launch(s,'SYNTHETIC controlled process request','answer');wait(s,first,{'succeeded'});saved=s.task_result(first)
+  lifecycle(s,'stop');s.close();s=fixture_service(home,ids,monkeypatch=monkeypatch)
+  original=host_resources.controller_identity;samples=[]
+  def drifting_legacy_clock():
+   value=original();boot=('a' if len(samples)%2 else 'b')*64;samples.append(boot)
+   return {**value,'boot':boot,'os_session':{**value['os_session'],'legacy_boot_sha256':boot}}
+  monkeypatch.setattr(host_resources,'controller_identity',drifting_legacy_clock)
+  lifecycle(s,'start');second,_,_=launch(s,'SYNTHETIC controlled process request','answer');view=wait(s,second,{'succeeded'})
+  assert second!=first and s.task_result(first)==saved
+  assert s.task_result(second)['value']=={'answer':'SYNTHETIC controlled process answer 4'}
+  assert view['execution']['run_id'] and len(s.registry.store.list_runs())==2 and set(samples)=={'a'*64,'b'*64}
+  assert s.inference.resident is None and all(a['state']=='completed' for a in s.engine._actions(second))
+  assert all(op['state']=='completed' for op in s.inference.operations())
+  with s.host.transaction()as c:
+   rows=c.execute("SELECT state,process FROM allocations WHERE json_extract(consumer,'$.kind') IN ('model07','inference07')").fetchall()
+   assert rows and all(row['state']=='released' and row['process'] for row in rows)
+   assert c.execute('SELECT count(*) FROM admission_refusals').fetchone()[0]==0
+  lifecycle(s,'stop')
+ finally:s.close()
+
+def test_request_parent_refusal_releases_only_after_owned_process_end(inference_service,monkeypatch):
+ from spl.daemon import admission11
+ s=inference_service;original=admission11.dependency_valid;refused=[]
+ def refuse_bound_request(host,conn,meta):
+  if meta.get('role')=='request' and meta.get('dependency11'):
+   # The owner capability is checked once at admission and again at start.
+   # Refuse the latter only, after an actual child was attached to this request.
+   if conn.execute("SELECT 1 FROM allocations WHERE json_extract(consumer,'$.kind')='inference07' AND process IS NOT NULL AND state='reserved'").fetchone():
+    refused.append(True);return False
+  return original(host,conn,meta)
+ monkeypatch.setattr(admission11,'dependency_valid',refuse_bound_request)
+ lifecycle(s,'start');tid,_,_=launch(s,'SYNTHETIC controlled process request','answer')
+ until=time.monotonic()+18
+ while time.monotonic()<until:
+  ops=[op for op in s.inference.operations() if op['kind']=='inference']
+  if ops and ops[-1]['state'] in {'unavailable','unknown','failed','cancelled'}:break
+  time.sleep(.04)
+ assert refused and len(ops)==1 and ops[0]['state']=='unavailable',ops
+ result=s.inference.operation(ops[0]['operation_id'])['result']
+ assert result['admission_refusal']['reason']=='dependency_owner_unavailable'
+ assert result['step_diagnostic']['request_count']==0 and 'transport_end' not in result
+ assert s.inference.resident is None and not s.registry.store.list_runs()
+ with s.host.transaction()as c:
+  rows=c.execute("SELECT state,process FROM allocations WHERE json_extract(consumer,'$.kind') IN ('model07','inference07')").fetchall()
+  assert rows and all(row['state']=='released' and row['process'] for row in rows)
+
 def test_process_unknown_is_hold_not_failure(service):
  s=service;tid,_,_=launch(s);s.engine._failure(tid,'process_uncertain');t=s.store.task(tid);assert t['state']=='needs_review' and t['effect_hold_refs']
 

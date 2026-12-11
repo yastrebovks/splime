@@ -64,7 +64,11 @@ class Protocol:
         if not getattr(self.remote, 'registry', False):
             return self._legacy_tools()
         tools = self.remote.call('catalog', {})['tools']
-        return tools + registry_controls(getattr(self.remote, 'cancel_available', True),getattr(self.remote,'answer_available',False)), {t['name']: t for t in tools}
+        controls=registry_controls(getattr(self.remote, 'cancel_available', True),getattr(self.remote,'answer_available',False))
+        if getattr(self.remote,'media_available',False):
+            controls.append({'name':'splime_media_put','description':'Upload base64 media text up to 10 MiB into this connection scope. Reuse operation_id after a lost response. No file paths or URLs.',
+                'inputSchema':object_schema({'operation_id':{'type':'string','format':'uuid'},'filename':{'type':'string','maxLength':255},'base64':{'type':'string','minLength':1,'maxLength':10<<20}})})
+        return tools + controls, {t['name']: t for t in tools}
 
     def _legacy_tools(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
         catalog = self.remote.call("catalog", {})
@@ -170,7 +174,9 @@ class Protocol:
                 name, arguments = params["name"], params.get("arguments", {})
                 try:
                     value = self._call(name, arguments)
-                    result = dict(content=[dict(type="text", text=canonical(value).decode())], structuredContent=value, isError=bool(getattr(self.remote, "registry", False) and not registry_control(self.remote,name) and value.get("state") in {"failed", "cancelled", "timed_out", "interrupted", "unknown", "cancel_unknown", "stale"}))
+                    media=[]
+                    if getattr(self.remote,'media_available',False) and name not in {'splime_status','splime_media_put'}:value,media=self.remote.media_content(value)
+                    result = dict(content=[dict(type="text", text=canonical(value).decode()),*media], structuredContent=value, isError=bool(getattr(self.remote, "registry", False) and not registry_control(self.remote,name) and value.get("state") in {"failed", "cancelled", "timed_out", "interrupted", "unknown", "cancel_unknown", "stale"}))
                 except (PersonalError, LocalFailure, OSError, ValueError, TimeoutError) as exc:
                     from .mcp_bridge14 import error_code
                     value = dict(error=dict(code=error_code(exc)))
@@ -203,10 +209,10 @@ class Protocol:
         return self.remote.call("invoke", dict(solution_ref=exports[name]["solution_ref"], **arguments))
 
 
-REGISTRY_NAMES = frozenset({'splime_start', 'splime_status', 'splime_result', 'splime_cancel', 'splime_operation','splime_answer'})
+REGISTRY_NAMES = frozenset({'splime_start', 'splime_status', 'splime_result', 'splime_cancel', 'splime_operation','splime_answer','splime_media_put'})
 
 def registry_control(remote,name):
-    return name in REGISTRY_NAMES and (name!='splime_answer' or getattr(remote,'answer_available',False))
+    return name in REGISTRY_NAMES and (name!='splime_answer' or getattr(remote,'answer_available',False)) and (name!='splime_media_put' or getattr(remote,'media_available',False))
 
 
 def registry_controls(cancel_available=True,answer_available=False):
@@ -233,7 +239,7 @@ def registry_controls(cancel_available=True,answer_available=False):
 
 def registry_call(remote, name, arguments):
     if registry_control(remote,name):
-        fields = {'splime_start': {'operation_id','name','arguments'}, 'splime_operation': {'operation_id'},
+        fields = {'splime_media_put':{'operation_id','filename','base64'},'splime_start': {'operation_id','name','arguments'}, 'splime_operation': {'operation_id'},
                   'splime_answer':{'operation_id','handle','question_id','pending_digest','text'}}.get(name, {'handle'})
         closed(arguments, fields)
         return remote.call(name.removeprefix('splime_'), arguments)

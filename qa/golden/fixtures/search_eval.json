@@ -1,0 +1,1069 @@
+{
+  "schema_version": 2,
+  "queries": [
+    {
+      "query": "transcribe",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "transcribe audio",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "transcribe meeting",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "speech to text",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "audio to text",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "расшифровать созвон",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "расшифровка аудио",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "распознать речь",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "запись в текст",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "транскрибация",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "transcripton",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "raspoznat rech",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "hfcibahjdfnm",
+      "scope": "actions",
+      "expected": [
+        "task:asr.transcribe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "find speakers",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "speaker diarization",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "who spoke when",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "speaker turns",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "разделить говорящих",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "кто говорил",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "диаризация",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "разметка спикеров",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "diarizatsiya",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "find spekaers",
+      "scope": "actions",
+      "expected": [
+        "task:audio.diarize"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "ocr",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "read text",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "extract text",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "scan to text",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "PDF to markdown",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "распознать текст",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "чтение сканов",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "документ в текст",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "распознавание документов",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "hfcgjpyfnm",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "raspoznat tekst",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "recogize text",
+      "scope": "actions",
+      "expected": [
+        "task:ocr.document"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "describe image",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "image understanding",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "what is in this picture",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "image caption",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "описать картинку",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "что на фото",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "понимание изображения",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "opisat kartinku",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "describe imgae",
+      "scope": "actions",
+      "expected": [
+        "task:vision.describe"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "generate image",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "create image",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "text to image",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "нарисовать картинку",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "создать изображение",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "сгенерировать изображение",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "generate iamge",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "sozdanie izobrazheniya",
+      "scope": "actions",
+      "expected": [
+        "task:image.generate"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "edit image",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "image to image",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "reference image",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "изменить картинку",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "редактировать изображение",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "inpaint",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "edit imgae",
+      "scope": "actions",
+      "expected": [
+        "task:image.edit"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "upscale",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "image upscaling",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "увеличить картинку",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "апскейл",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "super resolution",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "upscle",
+      "scope": "actions",
+      "expected": [
+        "task:image.upscale"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "remove background",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "background removal",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "удалить фон",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "убрать фон",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "virezati fon",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "remove backgound",
+      "scope": "actions",
+      "expected": [
+        "task:image.remove_background"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "read aloud",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "text to speech",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "speak text",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "озвучить текст",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "синтез речи",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "озвучка",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "ozvuchit tekst",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "read alod",
+      "scope": "actions",
+      "expected": [
+        "task:tts.speak"
+      ],
+      "evaluation_group": "tasks"
+    },
+    {
+      "query": "модель для кода",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "coding model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "модель для программирования",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "programming assistance",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "кодинг",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "software engineering tools",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "codng model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "model dlya koda",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "vjltkm lkz rjlf",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "Apache coding model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "модель для коммерческого программирования",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-coder-next",
+        "devstral-small-2-24b"
+      ]
+    },
+    {
+      "query": "Qwen3.5 4B chat",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3.5-4b"
+      ]
+    },
+    {
+      "query": "qwen 2b",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3.5-2b"
+      ]
+    },
+    {
+      "query": "small Qwen chat under 2 GB",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3.5-0.8b",
+        "qwen3.5-2b"
+      ]
+    },
+    {
+      "query": "многоязычная модель до 8 гб",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3.5-0.8b",
+        "qwen3.5-2b",
+        "qwen3.5-4b",
+        "qwen3.5-9b"
+      ]
+    },
+    {
+      "query": "Gemma 4 E4B",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "gemma-4-e4b-it"
+      ]
+    },
+    {
+      "query": "Gemma 31B",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "gemma-4-31b-it"
+      ]
+    },
+    {
+      "query": "English reasoning model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "gpt-oss-20b",
+        "gpt-oss-120b"
+      ]
+    },
+    {
+      "query": "gpt oss 20b",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "gpt-oss-20b"
+      ]
+    },
+    {
+      "query": "Chinese chat tools",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "glm-4.7-flash"
+      ]
+    },
+    {
+      "query": "text embeddings",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-embedding-0.6b"
+      ]
+    },
+    {
+      "query": "semantic search vectors",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-embedding-0.6b"
+      ]
+    },
+    {
+      "query": "семантический поиск",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-embedding-0.6b"
+      ]
+    },
+    {
+      "query": "эмбеддинги для документов",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-embedding-0.6b"
+      ]
+    },
+    {
+      "query": "multilingual retrieval",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "qwen3-embedding-0.6b"
+      ]
+    },
+    {
+      "query": "Whisper transcription",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "Whisper for Russian speech",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "meeting subtitles",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "модель расшифровки встречи",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "multilingual speech to text under 2 GB",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "whispre transcribe",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "распознавание речи на русском",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "модель до 2 гб для расшифровки",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "OCR for Russian PDF",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6",
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "read tables and formulas",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6",
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "распознать текст с картинки",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6",
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "document to Markdown",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6",
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "MIT OCR model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "Paddle document OCR",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6"
+      ]
+    },
+    {
+      "query": "коммерческая модель OCR",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "paddleocr-vl-1.6",
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "speaker separation",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "pyannote-3.0-campplus"
+      ]
+    },
+    {
+      "query": "who talks when",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "pyannote-3.0-campplus"
+      ]
+    },
+    {
+      "query": "разделить спикеров на записи",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "pyannote-3.0-campplus"
+      ]
+    },
+    {
+      "query": "speaker diarization model",
+      "scope": "models",
+      "evaluation_group": "catalog",
+      "expected": [
+        "pyannote-3.0-campplus"
+      ]
+    }
+  ],
+  "advanced_queries": [
+    {
+      "query": "whisper task:asr.transcribe",
+      "scope": "models",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    },
+    {
+      "query": "GLM OCR license:commercial",
+      "scope": "models",
+      "expected": [
+        "glm-ocr"
+      ]
+    },
+    {
+      "query": "Paddle OCR size:<2gb",
+      "scope": "models",
+      "expected": [
+        "paddleocr-vl-1.6"
+      ]
+    },
+    {
+      "query": "Qwen 4B",
+      "scope": "models",
+      "expected": [
+        "qwen3.5-4b"
+      ]
+    },
+    {
+      "query": "whispre",
+      "scope": "models",
+      "expected": [
+        "whisper-base",
+        "whisper-large-v3-turbo"
+      ]
+    }
+  ],
+  "thresholds": {
+    "tasks": {
+      "top3": 0.95,
+      "mrr": 0.85
+    },
+    "catalog": {
+      "minimum_queries": 30,
+      "top3": 0.9,
+      "mrr": 0.8
+    },
+    "p95_ms_on_200_documents": 30
+  }
+}

@@ -1,11 +1,9 @@
 """Real public CLI/HTTP golden paths. No product internals or response fixtures."""
 from pathlib import Path
 import contextlib
-import http.cookiejar
 import gzip
 import json
 import os
-import re
 import signal
 import socket
 import subprocess
@@ -15,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import re
 import psutil
 from threading import Event,Thread
 
@@ -24,6 +23,39 @@ PREFIX = '/personal/v1'
 
 def operation():
     return str(uuid.uuid4())
+
+
+def redact_diagnostics(value, credentials=()):
+    """Redact credentials without truncating the resolver/exception cause."""
+    for credential in credentials:
+        if credential:value=value.replace(credential,'<redacted>')
+    value=re.sub(r'(?i)(https?://)[^/\s@]+@',r'\1<redacted>@',value)
+    value=re.sub(r'(?i)([?&](?:token|key|password|secret|credential|access_token|api_key)=)[^\s&#]+',r'\1<redacted>',value)
+    return re.sub(r'(?i)(\bAuthorization\s*[:=]\s*(?:Bearer\s+)?)[^\s"<>]+',r'\1<redacted>',value)
+
+
+def preserve_environment_diagnostics(root, output, credentials=()):
+    """Keep failed builder output before a helper-owned temporary home closes.
+
+    Never walk venv/site-packages, copy arbitrary user files or dump environment
+    variables. Known credentials and URL authentication are redacted; package
+    names, hashes and the actual resolver failure remain intact.
+    """
+    root=Path(root).resolve();output=Path(output);rows=[];remaining=8<<20
+    for path in root.glob('*/environment-builds/*/install.log'):
+        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():continue
+        size=path.stat().st_size;record={'path':str(path.relative_to(root)),'bytes':size,'truncated':False}
+        if size>remaining:
+            record.update(truncated=True,omitted='explicit_evidence_budget');rows.append(record);continue
+        remaining-=size;value=path.read_text(errors='replace')
+        record['content']=redact_diagnostics(value,credentials);rows.append(record)
+    if not rows:return []
+    output.mkdir(parents=True,exist_ok=True);target=output/('cluster-environment-failure-'+str(time.time_ns())+'.json.gz')
+    with gzip.open(target,'wt') as stream:
+        json.dump({'schema':'spl.golden.environment_diagnostics.v1','files':rows,
+                   'environment_policy':{'uv_offline':os.environ.get('UV_OFFLINE')=='1','pip_no_index':os.environ.get('PIP_NO_INDEX')=='1'},
+                   'secret_redaction':'known credentials, URL userinfo and credential query parameters'},stream)
+    return [str(target)]
 
 
 class APIError(RuntimeError):
@@ -65,7 +97,10 @@ class Personal(contextlib.AbstractContextManager):
 
     def start(self):
         self.log = (self.root / f'private-{time.time_ns()}.log').open('w')
-        self.proc = subprocess.Popen([sys.executable, '-m', 'spl.personal.launcher',
+        # Exercise the installed product environment independently of optional
+        # test-runner dependencies; both environments must contain this candidate.
+        personal_python=os.environ.get('SPL_GOLDEN_PERSONAL_PYTHON',sys.executable)
+        self.proc = subprocess.Popen([personal_python, '-m', 'spl.personal.launcher',
             '--home', str(self.home), '--port', str(self.port), '--reserve-bytes', '0', 'serve'],
             env=self.env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         deadline = time.monotonic() + 30
@@ -79,14 +114,23 @@ class Personal(contextlib.AbstractContextManager):
             except (urllib.error.URLError, TimeoutError):
                 assert time.monotonic() < deadline, 'Personal startup timed out'
                 time.sleep(.05)
-        output = subprocess.check_output([sys.executable, '-m', 'spl.personal.launcher',
-            '--home', str(self.home), 'code'], env=self.env, text=True, timeout=5)
-        code = re.findall(r'\b[0-9]{8}\b', output)[-1]
-        self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.headers = {'Origin': self.origin, 'Content-Type': 'application/json'}
-        self.session = self.request('/bootstrap/exchange', {'code': code,
-            'installation_id': installation, 'generation': generation})
-        self.headers.update({'X-CSRF-Token': self.session['csrf'], 'X-SPL-Generation': generation})
+        # Use the supported SDK owner bootstrap: verified home control socket,
+        # one-use launcher ticket, real HTTP exchange and the normal cookie jar.
+        # Keep this helper's own HTTP/APIError path for every golden assertion.
+        from spl.personal.local_python.mcp import PersonalClient, ClientError
+        try:
+            owner = PersonalClient(self.home)
+        except ClientError:
+            raise AssertionError('Supported Personal owner bootstrap failed') from None
+        assert owner.origin == self.origin, 'Owner bootstrap selected another instance'
+        assert owner.session['installation_id'] == installation, 'Owner installation changed during startup'
+        assert owner.session['generation'] == generation, 'Owner generation changed during startup'
+        self.client = owner.client
+        self.session = owner.session
+        # Preserve the golden's existing source/provenance instead of adopting
+        # the SDK source marker merely because bootstrap uses PersonalClient.
+        self.headers = {key: owner.headers[key] for key in
+                        ('Origin', 'Content-Type', 'X-CSRF-Token', 'X-SPL-Generation')}
 
     def request(self, path, body=None, *, method=None):
         req = urllib.request.Request(self.origin + PREFIX + path,
@@ -207,7 +251,8 @@ def main(number, check):
             time.sleep(.05)
     if failure is not None:
         # Never include private startup logs, cookies, codes or environment.
-        message='Interrupted' if isinstance(failure,(KeyboardInterrupt,SystemExit)) else str(failure)[:900]
+        detail='Interrupted' if isinstance(failure,(KeyboardInterrupt,SystemExit)) else str(failure)
+        message=detail[:900]+('… [terminal summary shortened; inspect scenario diagnostic artifacts]' if len(detail)>900 else '')
         frame=failure.__traceback__
         while frame is not None and frame.tb_next is not None:frame=frame.tb_next
         location=f' [{Path(frame.tb_frame.f_code.co_filename).name}:{frame.tb_lineno}]' if frame is not None else ''

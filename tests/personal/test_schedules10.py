@@ -221,3 +221,38 @@ def test_existing_draft_inbox_attachments_keep_refs_and_grant(service):
  s=service;q,b,now=setup(s);ref=s.engine.upload({'name':'local.json','content_base64':base64.b64encode(b'[1,2]').decode()})['artifact']
  d=s.engine.save(dict(id=None,expected_revision=0,text='selected attached values',route='deterministic',input_refs=[ref],lineage=None));lifecycle(s,'start')
  req=dict(kind='initial',source_id=new_id(),draft_id=d['draft']['id'],draft_revision=1,queue_consent=False);item=q.inbox(req);t=wait(s,item['task_id'],{'succeeded'})['task'];assert t['inputs']==[ref] and s.task_result(t['id'])['value']['sum']==3
+
+
+def test_idle_calendar_keeps_fence_and_native_work_without_legacy_writer_cleanup(service,monkeypatch):
+ from types import SimpleNamespace
+ s=service;q=s.scheduler;assert q.acquire();calls=[]
+ studio=SimpleNamespace(active=set(),tick=lambda:calls.append('studio'))
+ native=SimpleNamespace(scheduler=q,next_check=0.)
+ def tick():calls.append('native');native.next_check=float('inf')
+ native.tick=tick
+ monkeypatch.setattr(s,'studio',studio);monkeypatch.setattr(s,'native_schedules',native)
+ statements=[]
+ with s.store.transaction() as c:c.set_trace_callback(statements.append)
+ try:
+  assert q.tick()['bounded_slots']==0 and calls==['native']
+  statements.clear();assert q.tick()['bounded_slots']==0 and calls==['native']
+  assert any('SELECT epoch,token' in text for text in statements)
+  assert not any('DELETE FROM pending_intents' in text or 'SELECT scan_after' in text for text in statements)
+  studio.active.add('accepted');q.tick();assert calls==['native','studio']
+ finally:
+  with s.store.transaction() as c:c.set_trace_callback(None)
+
+
+def test_empty_scheduler_sleeps_until_woken_and_rechecks_ownership(service,monkeypatch):
+ from threading import Event
+ s=service;q=s.scheduler;completed=Event();original=q.tick
+ def observed():
+  result=original();completed.set();return result
+ monkeypatch.setattr(q,'tick',observed)
+ q.wake();assert completed.wait(2) and q.idle
+ completed.clear()
+ assert not completed.wait(.8),'An empty calendar must not poll SQLite'
+ with s.store.transaction() as c:c.execute('UPDATE scheduler10_owner SET epoch=epoch+1')
+ q.wake();deadline=time.monotonic()+2
+ while q.error is None and time.monotonic()<deadline:time.sleep(.01)
+ assert q.error==str(ErrorCode.HOST_AUTHORITY_CONFLICT)
