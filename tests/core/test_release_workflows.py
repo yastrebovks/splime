@@ -152,7 +152,7 @@ def test_published_verification_downloads_an_explicit_external_manifest() -> Non
     assert 'docker pull "$IMAGE_REF"' in text
     assert 'docker run -d --name splime-release-smoke "$IMAGE_REF"' in text
     assert jobs["clean-install"]["needs"] == "verify-urls"
-    assert jobs["clean-install"]["strategy"]["matrix"]["os"] == ["ubuntu-latest", "macos-latest"]
+    assert jobs["clean-install"]["strategy"]["matrix"]["os"] == ["ubuntu-latest", "macos-15-intel"]
     assert jobs["docker-smoke"]["needs"] == "verify-urls"
 
 
@@ -259,7 +259,7 @@ def test_sdk_preparation_is_signed_independent_and_installed_on_each_platform() 
     assert "SDK artifacts are not reproducible" in text
     matrix = jobs["sdk-install-test"]["strategy"]["matrix"]
     # Match the approved 0.6.0 support policy; Windows failures remain recorded.
-    assert set(matrix["os"]) == {"ubuntu-latest", "macos-latest"}
+    assert set(matrix["os"]) == {"ubuntu-latest", "macos-15-intel"}
     assert len(matrix["dependencies"]) == 2
     assert jobs["sdk-install-test"]["needs"] == "build-sdk"
     assert jobs["sdk-install-test"]["defaults"]["run"]["shell"] == "bash"

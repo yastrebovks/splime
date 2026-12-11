@@ -3,7 +3,7 @@
 from copy import deepcopy
 import pytest
 from tools.build_console_artifact import _validate_contract, ConsoleArtifactError
-from tools.generate_release_identity import console_build_identity
+from tools.generate_release_identity import console_build_identity, console_source_identity
 from tools.deploy_console_release import console_base_version
 from tools.release_chain import load_json
 from pathlib import Path
@@ -26,6 +26,20 @@ def test_post_release_accepts_exact_server_base():
     b = console_build_identity(c, source_commit="a" * 40, built_at="2026-12-03T00:00:00+00:00")
     assert b["version"] == "0.6.3.post1" and b["release_id"] == "splime-0.6.3"
     assert console_base_version(b["version"]) == "0.6.3"
+
+
+def test_post_release_source_identity_preserves_component_version_without_build_evidence():
+    c = contract()
+    c["components"]["console"]["source_commit"] = "a" * 40
+
+    declaration = console_source_identity(c)
+
+    assert declaration["version"] == "0.6.3.post1"
+    assert declaration["release_id"] == "splime-0.6.3"
+    assert declaration["evidence_state"] == "declared"
+    assert declaration["source"]["ref"] == "v0.6.3.post1"
+    assert declaration["source"]["commit"] is None
+    assert declaration["build"] == {"built_at": None}
 
 
 @pytest.mark.parametrize(

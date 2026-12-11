@@ -1,5 +1,8 @@
 # SPLime 0.7.1
 
+Preparation note: this signed source was superseded before package publication.
+Use [0.7.2](release-notes-0.7.2.md).
+
 This coordinated Personal, Server, Console and daemon-image release supersedes
 the SDK-only 0.7.0 publication. The published 0.7.0 files and signed source tag
 remain immutable. Install the current package with `pip install splime==0.7.1`

@@ -142,7 +142,7 @@ jobs:
       fail-fast: false
       matrix:
         # Windows is explicitly unsupported in release 0.6.0.
-        os: [ubuntu-latest, macos-15]
+        os: [ubuntu-latest, macos-15-intel]
         dependencies:
           - {numpy: "2.3.5", pandas: "2.2.3"}
           - {numpy: "2.5.4", pandas: "3.0.6"}
@@ -922,7 +922,7 @@ jobs:
       fail-fast: false
       matrix:
         # Windows is explicitly unsupported in release 0.6.0.
-        os: [ubuntu-latest, macos-15]
+        os: [ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Download reviewed external BOM and artifacts

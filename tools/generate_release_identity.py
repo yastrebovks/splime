@@ -229,11 +229,11 @@ def console_build_identity(
 
 
 def console_source_identity(contract: dict[str, Any]) -> dict[str, Any]:
-    """Return the legacy null Console projection for compatibility tests.
+    """Return the current source-preview Console declaration without build evidence.
 
-    The identity generator intentionally does not write this payload into the
-    Console source tree. ``build.json`` is generated only as artifact-side
-    evidence after the exact Console commit is known.
+    The source tree serves this declaration during local development. The exact
+    source commit and build time remain null until the artifact-side builder
+    replaces it with real build evidence in its separate staging directory.
     """
 
     component = contract["components"]["console"]
@@ -241,7 +241,7 @@ def console_source_identity(contract: dict[str, Any]) -> dict[str, Any]:
         "schema_version": 1,
         "component": "console",
         "release_id": contract["release_id"],
-        "version": contract["version"],
+        "version": component["version"],
         "evidence_state": "declared",
         "source": {
             "repository": component["repository"],
@@ -310,6 +310,7 @@ def generate(
     manifest_path = workspace_root / "spl" / "release-manifest.json"
     declaration = release_manifest(contract)
     exact_json_outputs = {
+        workspace_root / "spl-frontend" / "build.json": console_source_identity(contract),
         workspace_root / "spl-server" / "src" / "daemon_server" / "release-identity.json": (
             server_release_identity(contract)
         ),

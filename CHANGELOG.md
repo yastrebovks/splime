@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-11
+
+- Return the intended structured Function run-plan error when model access is unavailable.
+- Keep Console source-preview declarations coherent while preserving artifact-only build evidence and strict file-integrity checks.
+- Keep historical Console post-release fixtures bound to their original release identity.
+- Document functional acceptance separately from the remaining strict static-analysis debt.
+
 ## [0.7.0] - 2026-12-11
 
 - Add customizable saved Studio workflows, Home actions, real Function/Agent schedules and scoped SDK/MCP/Model API connections.

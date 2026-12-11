@@ -227,7 +227,7 @@ def test_tracked_server_declaration_never_embeds_its_own_commit_or_hashes() -> N
     assert declaration["evidence_state"] == "declared"
 
 
-def test_legacy_console_null_projection_never_embeds_commit_or_bundle_hash() -> None:
+def test_source_console_declaration_never_embeds_commit_or_bundle_hash() -> None:
     contract = deepcopy(load_json(SPL_ROOT / "release-contract.json"))
     contract["components"]["console"]["source_commit"] = "a" * 40
 
@@ -241,6 +241,42 @@ def test_legacy_console_null_projection_never_embeds_commit_or_bundle_hash() -> 
     }
     assert declaration["build"] == {"built_at": None}
     assert declaration["evidence_state"] == "declared"
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("release_id", "splime-0.0.0"),
+        ("version", "0.0.0"),
+        ("evidence_state", "built"),
+        ("source.commit", "a" * 40),
+        ("build.built_at", "2026-12-11T00:00:00+00:00"),
+    ],
+)
+def test_generator_keeps_source_console_declared_and_rejects_stale_identity(field, value) -> None:
+    contract = load_json(SPL_ROOT / "release-contract.json")
+    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=False, new_declaration=True)
+    identity_path = WORKSPACE_ROOT / "spl-frontend" / "build.json"
+
+    declaration = load_json(identity_path)
+    assert declaration == console_source_identity(contract)
+    assert declaration["release_id"] == contract["release_id"]
+    assert declaration["version"] == contract["components"]["console"]["version"]
+    assert declaration["evidence_state"] == "declared"
+    assert declaration["source"]["commit"] is None
+    assert declaration["build"]["built_at"] is None
+    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
+
+    target = declaration
+    parts = field.split(".")
+    for part in parts[:-1]:
+        target = target[part]
+    target[parts[-1]] = value
+    _write_json(identity_path, declaration)
+    stale_bytes = identity_path.read_bytes()
+    with pytest.raises(ReleaseChainError, match="build.json"):
+        generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
+    assert identity_path.read_bytes() == stale_bytes
 
 
 def test_manifest_projection_allows_evidence_to_mature_but_not_identity_to_drift() -> None:
@@ -727,6 +763,12 @@ def _disposable_built_release(tmp_path: Path) -> tuple[Path, dict, dict]:
     _git(server_root, "commit", "--amend", "--no-edit")
     _git(server_root, "tag", "--force", "v0.4.6")
     server_commit = _git(server_root, "rev-parse", "HEAD")
+    frontend_root = workspace / "spl-frontend"
+    _write_json(frontend_root / "build.json", console_source_identity(contract))
+    _git(frontend_root, "add", "build.json")
+    _git(frontend_root, "commit", "--amend", "--no-edit")
+    _git(frontend_root, "tag", "--force", "v0.4.6")
+    frontend_commit = _git(frontend_root, "rev-parse", "HEAD")
     _write_json(spl_root / "release-manifest.json", release_manifest(contract))
     _git(spl_root, "init")
     _git(spl_root, "config", "user.name", "Release Test")
