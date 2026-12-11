@@ -308,6 +308,44 @@ jobs:
           git diff --check
           git diff -- tests/daemon/test_sol_083_retention.py
 
+      # Reviewed test-only corrections for the immutable signed v0.7.3 source.
+      # Source-chain/build jobs and installed SDK bytes remain unchanged.
+      - name: Apply the reviewed v0.7.3 Linux unit-fixture corrections
+        if: inputs.release-tag == 'v0.7.3'
+        env:
+          RELEASE_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = '298cac01d228758dd019cd4c502e496535fc52ea'
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          git fetch --no-tags origin "${RELEASE_WORKFLOW_SHA}"
+          git show "${RELEASE_WORKFLOW_SHA}:.github/release-test-fixes/v0.7.3-linux-fixtures.patch" \
+            > "${RUNNER_TEMP}/v0.7.3-linux-fixtures.patch"
+          printf '%s  %s\n' \
+            'e91493fa60a37cc9f13115525a4baa950c7fb046e7145c2210fba57571cbf33a' \
+            "${RUNNER_TEMP}/v0.7.3-linux-fixtures.patch" | sha256sum --check --strict -
+          printf '%s  %s\n' \
+            '782e420105f25513d611b12a4c38cff94c00524b4d159ffa7297d2ca135f76b0' \
+            'tests/personal/test_hub_recipes.py' | sha256sum --check --strict -
+          printf '%s  %s\n' \
+            'e73c1b3130068e141f8397bc4f7a483ac7d602cc3b0c53ab65b27c83520d2471' \
+            'tests/personal/test_runtime_recovery.py' | sha256sum --check --strict -
+          git apply --check "${RUNNER_TEMP}/v0.7.3-linux-fixtures.patch"
+          git apply "${RUNNER_TEMP}/v0.7.3-linux-fixtures.patch"
+          test "$(git diff --name-only)" = "$(printf '%s\n' \
+            'tests/personal/test_hub_recipes.py' \
+            'tests/personal/test_runtime_recovery.py')"
+          test "$(git status --porcelain=v1 --untracked-files=all)" = "$(printf '%s\n' \
+            ' M tests/personal/test_hub_recipes.py' \
+            ' M tests/personal/test_runtime_recovery.py')"
+          printf '%s  %s\n' \
+            'af29f3237adb6a628872d19e0a26cd37060dccd164ff22f7d741e752979f6064' \
+            'tests/personal/test_hub_recipes.py' | sha256sum --check --strict -
+          printf '%s  %s\n' \
+            'd1d476ef0f830b5354fce1110ecd9cad66ad2128c9df8d55475a65a622f54093' \
+            'tests/personal/test_runtime_recovery.py' | sha256sum --check --strict -
+          git diff --check
+          git diff -- tests/personal/test_hub_recipes.py tests/personal/test_runtime_recovery.py
+
       - name: Run all SDK runtime tests (Docker outside this authorized scope)
         run: '"${SPL_QA_PYTHON}" -m pytest -o pythonpath= -m "not docker" -q'
 
