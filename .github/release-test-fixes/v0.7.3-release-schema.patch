@@ -1,0 +1,12 @@
+diff --git a/integration_tests/release_candidate_packages.py b/integration_tests/release_candidate_packages.py
+--- a/integration_tests/release_candidate_packages.py
++++ b/integration_tests/release_candidate_packages.py
+@@ -472,7 +472,7 @@
+     assert not any(row["method"] != "GET" and row["path"].startswith("/public") for row in network)
+     server_result = json.loads((root / "server-result.json").read_text())
+     assert server_result["snapshot_items"] == 14
+-    assert server_result["schema_version"] == {"current": 49, "target": 49}
++    assert server_result["schema_version"] == {"current": 54, "target": 54}
+     catalogue_requests = [row for row in network if row["path"].startswith("/catalogue-sync/")]
+     assert catalogue_requests, "candidate did not negotiate the catalogue transfer capability"
+     max_catalogue_bytes = max(row["request_bytes"] for row in catalogue_requests)

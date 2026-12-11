@@ -609,6 +609,52 @@ jobs:
               "${GITHUB_WORKSPACE}/release-workspace/artifacts/release-manifest.json" \
             --stage built
 
+      # Correct only the installed-acceptance driver for the immutable tag.
+      # All canonical runtime artifacts were built and verified before this step.
+      - name: Apply the reviewed v0.7.3 installed-acceptance schema correction
+        if: inputs.release-tag == 'v0.7.3'
+        working-directory: release-workspace/spl
+        env:
+          RELEASE_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          contract = json.loads(Path("release-contract.json").read_text())
+          manifest = json.loads(Path("../artifacts/release-manifest.json").read_text())
+          assert contract["version"] == manifest["version"] == "0.7.3"
+          assert contract["server_schema_target"] == manifest["server"]["schema_target"] == 54
+          assert manifest["evidence"]["state"] == "built"
+          expected = {
+              "framework": "298cac01d228758dd019cd4c502e496535fc52ea",
+              "daemon": "298cac01d228758dd019cd4c502e496535fc52ea",
+              "server": "9f5be528dc3ac02a8fff5e3de37be7df003bb4cf",
+              "console": "7b6896b5f8ca301bc59833997f4bc63774b61434",
+          }
+          assert {name: manifest["components"][name]["source_commit"] for name in expected} == expected
+          PY
+          test "$(git rev-parse HEAD)" = '298cac01d228758dd019cd4c502e496535fc52ea'
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          git fetch --no-tags origin "${RELEASE_WORKFLOW_SHA}"
+          git show "${RELEASE_WORKFLOW_SHA}:.github/release-test-fixes/v0.7.3-release-schema.patch" \
+            > "${RUNNER_TEMP}/v0.7.3-release-schema.patch"
+          printf '%s  %s\n' \
+            '50cef473eefd79463a6877b6ee2a3f6980bddc80605f9217084a243053c7b879' \
+            "${RUNNER_TEMP}/v0.7.3-release-schema.patch" | sha256sum --check --strict -
+          printf '%s  %s\n' \
+            '7394ccb96a88e8fe371fbfa84a298225aa1649a53707b74d0da6ba91c76fce7a' \
+            'integration_tests/release_candidate_packages.py' | sha256sum --check --strict -
+          git apply --check "${RUNNER_TEMP}/v0.7.3-release-schema.patch"
+          git apply "${RUNNER_TEMP}/v0.7.3-release-schema.patch"
+          test "$(git diff --name-only)" = 'integration_tests/release_candidate_packages.py'
+          test "$(git status --porcelain=v1 --untracked-files=all)" = ' M integration_tests/release_candidate_packages.py'
+          printf '%s  %s\n' \
+            '4b250cda8274a420b3f36299ee2dab8bce9b7dc29566f18cdaf0ff033ee3fd53' \
+            'integration_tests/release_candidate_packages.py' | sha256sum --check --strict -
+          git diff --check
+          git diff -- integration_tests/release_candidate_packages.py
+
       - name: Run real isolated author registry and anonymous consumers
         timeout-minutes: 20
         env:
