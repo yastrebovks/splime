@@ -187,22 +187,13 @@ class HTTPTransport:
             if len(raw_request) > HEADER_LIMIT:
                 raise ModelError("request_headers_invalid")
             debit(2 * HEADER_LIMIT)  # Bounded request + response headers.
-            self.observation(
-                {"kind": "request", "url": url, "method": "GET", "hop": hop, "offset": offset, "at": time.time()}
-            )
+            self.observation({"kind": "request", "url": url, "method": "GET", "hop": hop, "offset": offset, "at": time.time()})
             sock = None
             stream = None
             phase = "connect"
             try:
                 sock = self._connect(scheme, host, port, min(10.0, max(0.05, deadline - time.monotonic())))
-                self.observation(
-                    {
-                        "kind": "connected",
-                        "url": url,
-                        "peer": list(sock.getpeername()),
-                        "tls": sock.version() if isinstance(sock, ssl.SSLSocket) else None,
-                    }
-                )
+                self.observation({"kind": "connected", "url": url, "peer": list(sock.getpeername()), "tls": sock.version() if isinstance(sock, ssl.SSLSocket) else None})
                 phase = "send_request"
                 sock.sendall(raw_request)
                 # Unbuffered SocketIO prevents library read-ahead past body credit.
@@ -225,16 +216,18 @@ class HTTPTransport:
                 for line in lines[1:-2]:
                     name, sep, value = line.partition(":")
                     name = name.lower()
-                    if not sep or not re.fullmatch("[a-z0-9-]{1,64}", name) or any(ord(c) < 32 for c in value):
+                    if (
+                        not sep
+                        or not re.fullmatch("[a-z0-9-]{1,64}", name)
+                        or any(ord(c) < 32 for c in value)
+                    ):
                         raise ModelError("response_headers_invalid")
                     if name in self.ignored_response_headers:
                         continue
                     if name in headers:
-                        raise ModelError("response_headers_invalid")
+                        raise ModelError('response_headers_invalid')
                     headers[name] = value.strip()
-                self.observation(
-                    {"kind": "headers", "url": url, "status": status, "headers": headers, "at": time.time()}
-                )
+                self.observation({"kind": "headers", "url": url, "status": status, "headers": headers, "at": time.time()})
                 if status in {301, 302, 303, 307, 308}:
                     if hop == MAX_REDIRECTS or "location" not in headers:
                         raise ModelError("redirect_denied")
@@ -260,16 +253,8 @@ class HTTPTransport:
             except UnicodeError:
                 raise ModelError("response_headers_invalid") from None
             except (OSError, TimeoutError) as exc:
-                self.observation(
-                    {
-                        "kind": "transport_error",
-                        "url": url,
-                        "hop": hop,
-                        "phase": phase,
-                        "type": type(exc).__name__,
-                        "errno": getattr(exc, "errno", None),
-                    }
-                )
+                self.observation({"kind": "transport_error", "url": url, "hop": hop,
+                                  "phase": phase, "type": type(exc).__name__, "errno": getattr(exc, "errno", None)})
                 raise ModelError("transfer_io") from exc
             finally:
                 if stream is not None:

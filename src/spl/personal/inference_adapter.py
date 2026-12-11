@@ -77,7 +77,7 @@ def output_schema(schema: Any, *, max_bytes=8192, max_depth=8) -> dict[str, Any]
         raise ModelError("output_schema_unsupported")
     try:
         Draft202012Validator.check_schema(schema)
-    except (SchemaError, TypeError, ValueError, RecursionError):
+    except (SchemaError,TypeError,ValueError,RecursionError):
         raise ModelError("output_schema_unsupported") from None
     return schema
 
@@ -88,7 +88,7 @@ def validated_output(raw: str, schema: dict[str, Any], *, max_bytes=65536) -> di
         if not isinstance(value, dict) or not Draft202012Validator(schema, registry=Registry()).is_valid(value):
             raise ValueError
         return value
-    except (PersonalError, TypeError, ValueError, RecursionError):
+    except (PersonalError,TypeError,ValueError,RecursionError):
         raise ModelError("structured_output_invalid") from None
 
 
@@ -129,7 +129,6 @@ def deadline_timer(conn: BoundedConnection, seconds: float) -> Timer:
 
 class InterruptWait:
     """Interrupt one socket; never resend a request or retry a buffered read."""
-
     def __init__(self, conn: BoundedConnection, cancelled: Callable[[], bool]):
         self.conn, self.cancelled = conn, cancelled
         self.done = Event()
@@ -149,7 +148,7 @@ class InterruptWait:
             if time.monotonic() >= self.conn.deadline:
                 self.conn.interrupt("inference_timeout")
                 return
-            self.done.wait(min(0.025, max(0, self.conn.deadline - time.monotonic())))
+            self.done.wait(min(.025, max(0, self.conn.deadline - time.monotonic())))
 
     def check(self) -> None:
         if self.failure is not None:
@@ -161,7 +160,7 @@ class InterruptWait:
 
     def close(self) -> None:
         self.done.set()
-        self.thread.join(0.5)
+        self.thread.join(.5)
         if self.thread.is_alive():
             raise ModelError("runtime_wait_end_unknown")
 
@@ -170,24 +169,17 @@ def close_transport(conn: BoundedConnection, monitor: InterruptWait, response: A
     """Every independent close runs. A close failure never erases the primary."""
     primary = sys.exception()
     errors = []
-    for phase, close in [
-        ("wait_end", monitor.close),
-        ("response_close", response.close if response is not None else lambda: None),
-        ("connection_close", conn.close),
-    ]:
+    for phase, close in [('wait_end', monitor.close),
+                         ('response_close', response.close if response is not None else lambda: None),
+                         ('connection_close', conn.close)]:
         try:
             close()
         except BaseException as exc:
-            errors.append(
-                dict(
-                    phase=phase,
-                    type=type(exc).__name__,
-                    code=str(getattr(exc, "code", "runtime_transport_cleanup_unknown")),
-                    errno=getattr(exc, "errno", None),
-                )
-            )
+            errors.append(dict(phase=phase, type=type(exc).__name__,
+                               code=str(getattr(exc,'code','runtime_transport_cleanup_unknown')),
+                               errno=getattr(exc,'errno',None)))
     if errors:
-        failure = primary or ModelError("runtime_transport_cleanup_unknown")
+        failure = primary or ModelError('runtime_transport_cleanup_unknown')
         failure.transport_cleanup = errors
         failure.physical_io_end_unknown = True
         raise failure
@@ -204,26 +196,19 @@ class LlamaAdapter:
         self.cache_namespace: str | None = None
         self.step_deadline: float | None = None
         self.step_cancelled: Callable[[], bool] = lambda: False
-        self.last_diagnostic: dict[str, Any] = dict(
-            sequence_index=None, phase="idle", status=None, cause=None, elapsed_ms=0, request_count=0
-        )
+        self.last_diagnostic: dict[str, Any] = dict(sequence_index=None, phase='idle', status=None, cause=None, elapsed_ms=0, request_count=0)
         self.last_input_tokens: int | None = None
         self.last_cache_erase: dict[str, Any] | None = None
 
-    def begin_step(
-        self,
-        index: int | None = None,
-        *,
-        seconds: float = 30,
-        cancelled: Callable[[], bool] = lambda: False,
-        deadline: float | None = None,
-    ) -> None:
+    def begin_step(self, index: int | None = None, *, seconds: float = 30,
+                   cancelled: Callable[[], bool] = lambda: False,
+                   deadline: float | None = None) -> None:
         if type(seconds) not in (int, float) or not 0 < seconds <= 120:
             raise ModelError("inference_timeout")
-        now = time.monotonic()
-        if deadline is not None and (type(deadline) not in (int, float) or not now < deadline <= now + 120):
-            raise ModelError("inference_timeout")
-        self.step_deadline = min(now + seconds, deadline) if deadline is not None else now + seconds
+        now=time.monotonic()
+        if deadline is not None and (type(deadline) not in (int,float) or not now<deadline<=now+120):
+            raise ModelError('inference_timeout')
+        self.step_deadline = min(now+seconds,deadline) if deadline is not None else now+seconds
         self.step_started = time.monotonic()
         self.step_cancelled = cancelled
         self.last_stop = None
@@ -231,9 +216,8 @@ class LlamaAdapter:
         self.last_stats = {}
         self.last_input_tokens = None
         self.last_cache_erase = None
-        self.last_diagnostic = dict(
-            sequence_index=index, phase="step_start", status=None, cause=None, elapsed_ms=0, request_count=0
-        )
+        self.last_diagnostic = dict(sequence_index=index, phase="step_start", status=None,
+                                    cause=None, elapsed_ms=0, request_count=0)
 
     def _transport(self, phase: str, seconds: float, cancelled: Callable[[], bool] | None = None):
         started = time.monotonic()
@@ -258,55 +242,36 @@ class LlamaAdapter:
             code = "inference_timeout"
         elif not isinstance(exc, ModelError) and monitor.failure is None:
             code = "runtime_connection_lost"
-        self.last_diagnostic.update(
-            cause=code,
-            exception=type(exc).__name__[:80],
-            elapsed_ms=int((time.monotonic() - started) * 1000),
-            phase_elapsed_ms=int((time.monotonic() - started) * 1000),
-            step_elapsed_ms=int((time.monotonic() - getattr(self, "step_started", started)) * 1000),
-        )
+        self.last_diagnostic.update(cause=code, exception=type(exc).__name__[:80],
+                                    elapsed_ms=int((time.monotonic()-started)*1000), phase_elapsed_ms=int((time.monotonic()-started)*1000), step_elapsed_ms=int((time.monotonic()-getattr(self,'step_started',started))*1000))
         if isinstance(exc, ModelError) or monitor.failure is exc:
             raise exc
         raise ModelError(code) from None
 
-    def json(
-        self, path: str, value: Any = None, *, seconds: float = 2, cancelled: Callable[[], bool] | None = None
-    ) -> Any:
+    def json(self, path: str, value: Any = None, *, seconds: float = 2,
+             cancelled: Callable[[], bool] | None = None) -> Any:
         if path not in ("/health", "/tokenize", "/apply-template", "/slots/0?action=erase", "/slots"):
             raise ModelError("runtime_endpoint_invalid")
-        phase = {
-            "/health": "health",
-            "/tokenize": "tokenize",
-            "/apply-template": "template",
-            "/slots/0?action=erase": "cache_erase",
-            "/slots": "request_end",
-        }[path]
+        phase = {"/health":"health", "/tokenize":"tokenize", "/apply-template":"template",
+                 "/slots/0?action=erase":"cache_erase", "/slots":"request_end"}[path]
         # Within a step all endpoints share its finite deadline; slow healthy
         # tokenization is not restricted by the standalone health budget.
-        available = (
-            max(0.001, self.step_deadline - time.monotonic()) if getattr(self, "step_deadline", None) else seconds
-        )
+        available = max(.001, self.step_deadline-time.monotonic()) if getattr(self,"step_deadline",None) else seconds
         conn, monitor, started = self._transport(phase, available, cancelled)
         res = None
         try:
             monitor.check()
-            self.last_diagnostic["request_count"] += 1
-            conn.request(
-                "GET" if value is None else "POST",
-                path,
-                None if value is None else canonical(value),
-                {"Content-Type": "application/json", "Connection": "close"},
-            )
+            self.last_diagnostic['request_count'] += 1
+            conn.request("GET" if value is None else "POST", path,
+                         None if value is None else canonical(value),
+                         {"Content-Type":"application/json", "Connection":"close"})
             res = conn.getresponse()
-            self.last_diagnostic["status"] = res.status
+            self.last_diagnostic['status'] = res.status
             raw = res.read(65537)
             monitor.check()
             if res.status != 200:
-                self.last_diagnostic.update(
-                    response_bytes=len(raw),
-                    response_digest=digest(raw.hex()),
-                    response_excerpt=redact(raw[:1024].decode("utf8", errors="replace")),
-                )
+                self.last_diagnostic.update(response_bytes=len(raw), response_digest=digest(raw.hex()),
+                                            response_excerpt=redact(raw[:1024].decode('utf8',errors='replace')))
                 raise ModelError("runtime_http_refused")
             if len(raw) > 65536:
                 raise ModelError("runtime_protocol_error")
@@ -314,12 +279,8 @@ class LlamaAdapter:
                 result = loads(raw, max_bytes=65536)
             except Exception:
                 raise ModelError("runtime_protocol_error") from None
-            self.last_diagnostic["elapsed_ms"] = self.last_diagnostic["phase_elapsed_ms"] = int(
-                (time.monotonic() - started) * 1000
-            )
-            self.last_diagnostic["step_elapsed_ms"] = int(
-                (time.monotonic() - getattr(self, "step_started", started)) * 1000
-            )
+            self.last_diagnostic['elapsed_ms'] = self.last_diagnostic['phase_elapsed_ms'] = int((time.monotonic()-started)*1000)
+            self.last_diagnostic['step_elapsed_ms'] = int((time.monotonic()-getattr(self,'step_started',started))*1000)
             return result
         except BaseException as exc:
             self._failure(exc, monitor, started)
@@ -327,38 +288,22 @@ class LlamaAdapter:
             close_transport(conn, monitor, res)
 
     def apply_template(self, messages: list[dict[str, str]]) -> str:
-        if (
-            not isinstance(messages, list)
-            or not 1 <= len(messages) <= 8
-            or any(
-                not isinstance(m, dict)
-                or set(m) != {"role", "content"}
-                or m["role"] not in {"system", "user", "assistant"}
-                or not isinstance(m["content"], str)
-                for m in messages
-            )
-        ):
-            raise ModelError("runtime_chat_messages_invalid")
+        if not isinstance(messages, list) or not 1 <= len(messages) <= 8 or any(not isinstance(m, dict) or set(m) != {'role', 'content'} or m['role'] not in {'system','user','assistant'} or not isinstance(m['content'], str) for m in messages):
+            raise ModelError('runtime_chat_messages_invalid')
         if len(canonical(messages)) > 16384:
-            raise ModelError("context_envelope_too_large")
-        value = self.json("/apply-template", {"messages": messages})
-        prompt = value.get("prompt") if isinstance(value, dict) else None
+            raise ModelError('context_envelope_too_large')
+        value = self.json('/apply-template', {'messages': messages})
+        prompt = value.get('prompt') if isinstance(value, dict) else None
         if not isinstance(prompt, str) or not prompt or len(prompt.encode()) > 32768:
-            raise ModelError("runtime_chat_template_unavailable")
+            raise ModelError('runtime_chat_template_unavailable')
         return prompt
 
     def clear_cache(self) -> dict[str, Any]:
-        result = self.json("/slots/0?action=erase", {})
-        if (
-            not isinstance(result, dict)
-            or result.get("id_slot") != 0
-            or type(result.get("id_slot")) is not int
-            or type(result.get("n_erased")) is not int
-            or result["n_erased"] < 0
-        ):
-            raise ModelError("runtime_cache_protocol_error")
+        result = self.json('/slots/0?action=erase', {})
+        if not isinstance(result, dict) or result.get('id_slot') != 0 or type(result.get('id_slot')) is not int or type(result.get('n_erased')) is not int or result['n_erased'] < 0:
+            raise ModelError('runtime_cache_protocol_error')
         self.cache_namespace = None
-        self.last_cache_erase = dict(**result, positive=True, phase="cache_erase")
+        self.last_cache_erase = dict(**result, positive=True, phase='cache_erase')
         return result
 
     def tokenize(self, prompt: str) -> list[int]:
@@ -378,27 +323,26 @@ class LlamaAdapter:
         emit: Callable[[str], None],
         cancelled: Callable[[], bool],
         seconds: float = 30,
-        *,
-        cache_namespace: str | None = None,
+        *, cache_namespace: str | None = None,
     ) -> dict[str, Any]:
         if self.step_deadline is None:
             self.begin_step(seconds=seconds, cancelled=cancelled)
         output_schema(schema)
         if cache_namespace is not None and (not isinstance(cache_namespace, str) or len(cache_namespace) != 64):
-            raise ModelError("runtime_cache_namespace_invalid")
+            raise ModelError('runtime_cache_namespace_invalid')
         # Off after On also erases before completion; Off never promises reuse.
         if self.cache_namespace != cache_namespace:
             self.clear_cache()
         if cancelled():
             raise ModelError("inference_cancelled")
-        conn, monitor, started = self._transport("generate", seconds, cancelled)
+        conn, monitor, started = self._transport('generate', seconds, cancelled)
         res = None
         raw_text = ""
         total = 0
         final = False
         try:
             monitor.check()
-            self.last_diagnostic["request_count"] += 1
+            self.last_diagnostic['request_count'] += 1
             conn.request(
                 "POST",
                 "/completion",
@@ -416,12 +360,10 @@ class LlamaAdapter:
                 {"Content-Type": "application/json", "Connection": "close"},
             )
             res = conn.getresponse()
-            self.last_diagnostic["status"] = res.status
+            self.last_diagnostic['status'] = res.status
             if res.status != 200:
                 raw = res.read(1024)
-                self.last_diagnostic.update(
-                    response_excerpt=redact(raw.decode("utf8", errors="replace")), response_bytes=len(raw)
-                )
+                self.last_diagnostic.update(response_excerpt=redact(raw.decode('utf8', errors='replace')), response_bytes=len(raw))
                 raise ModelError("runtime_http_refused")
             if res.getheader("Content-Type", "").split(";")[0] != "text/event-stream":
                 raise ModelError("runtime_protocol_error")
@@ -448,35 +390,21 @@ class LlamaAdapter:
                     raise ModelError("runtime_protocol_error")
                 raw_text += part["content"]
                 self.last_raw = raw_text
-                self.last_diagnostic["elapsed_ms"] = self.last_diagnostic["phase_elapsed_ms"] = int(
-                    (time.monotonic() - started) * 1000
-                )
-                self.last_diagnostic["step_elapsed_ms"] = int(
-                    (time.monotonic() - getattr(self, "step_started", started)) * 1000
-                )
+                self.last_diagnostic['elapsed_ms'] = self.last_diagnostic['phase_elapsed_ms'] = int((time.monotonic()-started)*1000)
+                self.last_diagnostic['step_elapsed_ms'] = int((time.monotonic()-getattr(self,'step_started',started))*1000)
                 if len(raw_text.encode()) > 32768:
                     raise ModelError("runtime_output_limit")
                 if part["content"]:
                     emit(part["content"])
                 if part["stop"]:
-                    self.last_stop = {
-                        k: (
-                            part.get(k)[:128]
-                            if isinstance(part.get(k), str)
-                            else part.get(k)
-                            if part.get(k) is None or type(part.get(k)) in (bool, int, float)
-                            else "non_scalar"
-                        )
-                        for k in ("stop_type", "stopped_limit", "stopped_eos")
-                    }
+                    self.last_stop = {k: (part.get(k)[:128] if isinstance(part.get(k), str) else part.get(k)
+                                         if part.get(k) is None or type(part.get(k)) in (bool, int, float) else "non_scalar")
+                                      for k in ("stop_type", "stopped_limit", "stopped_eos")}
                     self.last_stop["content_bytes"] = len(raw_text.encode())
                     self.last_raw = raw_text
-                    self.last_stats = {
-                        k: part.get(k)
-                        for k in ("tokens_cached", "tokens_evaluated", "tokens_predicted", "timings", "truncated")
-                    }
-                    if part.get("truncated") is True:
-                        raise ModelError("runtime_context_limit")
+                    self.last_stats = {k: part.get(k) for k in ('tokens_cached', 'tokens_evaluated', 'tokens_predicted', 'timings', 'truncated')}
+                    if part.get('truncated') is True:
+                        raise ModelError('runtime_context_limit')
                     if "stop_type" in part:
                         if not isinstance(part["stop_type"], str) or part["stop_type"] not in {"eos", "limit", "word"}:
                             raise ModelError("runtime_protocol_error")

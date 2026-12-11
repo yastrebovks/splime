@@ -1,5 +1,4 @@
 """Review22 public-boundary regressions. Own synthetic inputs; no telemetry substitution."""
-
 import copy
 import fcntl
 import gzip
@@ -29,12 +28,9 @@ def empty_archive():
 
 
 def unicode_gguf(text="{{ messages }}", name="weight"):
-    entries = [
-        kv("general.architecture", 8, "qwen2"),
-        kv("qwen2.context_length", 4, 8192),
-        kv("tokenizer.chat_template", 8, text),
-        string("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 2) + string("а") + string("🙂"),
-    ]
+    entries = [kv("general.architecture", 8, "qwen2"), kv("qwen2.context_length", 4, 8192),
+               kv("tokenizer.chat_template", 8, text),
+               string("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 2) + string("а") + string("🙂")]
     b = b"GGUF" + struct.pack("<IQQ", 3, 1, len(entries)) + b"".join(entries)
     b += string(name) + struct.pack("<IQIQ", 1, 1, 0, 0)
     b += bytes((-len(b)) % 32)
@@ -110,9 +106,8 @@ class Repair22(unittest.TestCase):
                     cap = request + delta
                     source = io.BytesIO(gzip.compress(b"x" * request, mtime=0))
                     metrics = {"input_consumed_bytes": 0}
-                    reader = GzipStream(
-                        source, Limits(chunk=chunk, expanded=1, tar_overhead=cap - 1), Clock(30), metrics
-                    )
+                    reader = GzipStream(source, Limits(chunk=chunk, expanded=1, tar_overhead=cap - 1),
+                                        Clock(30), metrics)
                     if delta < 0:
                         with self.assertRaisesRegex(Refusal, "EMITTED_LIMIT"):
                             reader.read(request)
@@ -124,12 +119,8 @@ class Repair22(unittest.TestCase):
                         self.assertLessEqual(reader.emitted, cap)
 
     def test_partial_member_accounting_cleanup_and_lock(self):
-        for size, cap, emitted, written in [
-            (1, 1023, 513, 1),
-            (1, 1024, 1024, 1),
-            (65537, 66048, 66048, 65536),
-            (65537, 66049, 66049, 65537),
-        ]:
+        for size, cap, emitted, written in [(1, 1023, 513, 1), (1, 1024, 1024, 1),
+                                           (65537, 66048, 66048, 65536), (65537, 66049, 66049, 65537)]:
             with self.subTest(size=size, cap=cap):
                 data = gzip.compress(tar_bytes([("x", b"x" * size, tarfile.REGTYPE)]), mtime=0)
                 d, out = self.archive(data, limits=Limits(expanded=size, tar_overhead=cap - size))
@@ -173,13 +164,9 @@ class Repair22(unittest.TestCase):
             good = copy.deepcopy(d)
             good["parser_version"] = version
             validate_result(good)
-        changes = [
-            ("parser_version", "0.1.2"),
-            ("status", "OBSERVED"),
-            ("kind", "gguf"),
-            ("failures", [{"code": "CANCELLED", "detail": "", "blocked": False}]),
-            ("failures", [{"code": "EMITTED_LIMIT", "detail": "", "blocked": True}]),
-        ]
+        changes = [("parser_version", "0.1.2"), ("status", "OBSERVED"), ("kind", "gguf"),
+                   ("failures", [{"code": "CANCELLED", "detail": "", "blocked": False}]),
+                   ("failures", [{"code": "EMITTED_LIMIT", "detail": "", "blocked": True}])]
         for k, v in changes:
             with self.subTest(field=k, value=v):
                 bad = copy.deepcopy(d)
@@ -187,14 +174,9 @@ class Repair22(unittest.TestCase):
                 with self.assertRaises(Refusal):
                     validate_result(bad)
         # R23 corrects the inclusive upper edge; this mutation exceeds it.
-        for key, value in [
-            ("decompressed_emitted_bytes", 65539),
-            ("decompressed_emitted_bytes", 2**62),
-            ("input_consumed_bytes", 0),
-            ("input_consumed_bytes", 89),
-            ("parser_steps", 0),
-            ("partial_logical_bytes_before_cleanup", 1),
-        ]:
+        for key, value in [("decompressed_emitted_bytes", 65539), ("decompressed_emitted_bytes", 2**62),
+                           ("input_consumed_bytes", 0), ("input_consumed_bytes", 89), ("parser_steps", 0),
+                           ("partial_logical_bytes_before_cleanup", 1)]:
             with self.subTest(metric=key, value=value):
                 bad = copy.deepcopy(d)
                 bad["metrics"][key] = value
@@ -209,11 +191,9 @@ class Repair22(unittest.TestCase):
             validate_result(positive)
 
     def test_parser_negative_controls(self):
-        for name, data, kw, code in [
-            ("manifest", empty_archive(), {"limits": Limits(manifest=1)}, "RESULT_SIZE_LIMIT"),
-            ("cancel", empty_archive(), {"cancel": lambda: True}, "CANCELLED"),
-            ("gzip", b"not-gzip", {}, "INVALID_GZIP"),
-        ]:
+        for name, data, kw, code in [("manifest", empty_archive(), {"limits": Limits(manifest=1)}, "RESULT_SIZE_LIMIT"),
+                                     ("cancel", empty_archive(), {"cancel": lambda: True}, "CANCELLED"),
+                                     ("gzip", b"not-gzip", {}, "INVALID_GZIP")]:
             with self.subTest(name=name):
                 d, out = self.archive(data, **kw)
                 self.assertEqual(d["failures"][0]["code"], code)
@@ -223,14 +203,7 @@ class Repair22(unittest.TestCase):
     def test_unicode_original_sites_and_nested_keys_values_direct_and_loaded(self):
         good = self.model()
         for text in ("\ud800", "\udfff", "\ud800\ud800", "\udfff\ud800"):
-            for site in (
-                "metadata-key",
-                "metadata-value",
-                "tensor-name",
-                "revision",
-                "extra-key",
-                "extra-value",
-            ):
+            for site in ("metadata-key", "metadata-value", "tensor-name", "revision", "extra-key", "extra-value"):
                 with self.subTest(text=repr(text), site=site):
                     d = copy.deepcopy(good)
                     if site == "metadata-key":
@@ -297,10 +270,8 @@ class Repair22(unittest.TestCase):
         with patch("splime_research06.inspect.semantics", side_effect=RuntimeError("programming error")):
             with self.assertRaisesRegex(RuntimeError, "programming error"):
                 validate_result(d)
-        with (
-            patch("socket.socket", side_effect=AssertionError("network")),
-            patch("socket.getaddrinfo", side_effect=AssertionError("DNS")),
-            patch("subprocess.Popen", side_effect=AssertionError("execution")),
-            patch("builtins.open", side_effect=AssertionError("host read")),
-        ):
+        with (patch("socket.socket", side_effect=AssertionError("network")),
+              patch("socket.getaddrinfo", side_effect=AssertionError("DNS")),
+              patch("subprocess.Popen", side_effect=AssertionError("execution")),
+              patch("builtins.open", side_effect=AssertionError("host read"))):
             validate_result(json.loads(encoded(d)))

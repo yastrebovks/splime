@@ -230,10 +230,46 @@ jobs:
           print('Verified public landing fixtures for Console integration tests.')
           PY
 
-      - name: Install package with test extras
+      - name: Set up Node before all SDK runtime tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve actual Python, Node and Chrome executables
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[test]"
+          PYTHON="$(python -c 'import sys; print(sys.executable)')"
+          NODE="$(command -v node)"
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable)"
+          test -x "${PYTHON}"
+          test -x "${NODE}"
+          test -x "${CHROME}"
+          echo "SPL_QA_PYTHON=${PYTHON}" >> "${GITHUB_ENV}"
+          echo "SPL_NODE=${NODE}" >> "${GITHUB_ENV}"
+          echo "SPL_TEST_BROWSER=${CHROME}" >> "${GITHUB_ENV}"
+
+      - name: Install actual published SDK and pinned Server noneditably
+        run: |
+          "${SPL_QA_PYTHON}" -m pip install --upgrade pip
+          "${SPL_QA_PYTHON}" -m pip install "splime[test]==${RELEASE_TAG#v}"
+          "${SPL_QA_PYTHON}" -m pip install ../spl-server
+          "${SPL_QA_PYTHON}" -m pip check
+          "${SPL_QA_PYTHON}" - <<'PY'
+          import importlib.metadata as metadata
+          import json
+          import os
+          from pathlib import Path
+          import spl
+          import daemon_server
+
+          expected = os.environ["RELEASE_TAG"].removeprefix("v")
+          for name, module in (("splime", spl), ("spl-server", daemon_server)):
+              distribution = metadata.distribution(name)
+              assert distribution.version == expected
+              assert "site-packages" in Path(module.__file__).resolve().parts
+              direct = json.loads(distribution.read_text("direct_url.json") or "{}")
+              assert not direct.get("dir_info", {}).get("editable", False)
+          print("Exact SDK and pinned Server installed noneditably:", expected)
+          PY
 
       # Correct only the test fixture for this already-signed source tag. The
       # source-chain and build jobs continue to use the unchanged signed tree.
@@ -272,13 +308,18 @@ jobs:
           git diff --check
           git diff -- tests/daemon/test_sol_083_retention.py
 
-      - name: Run unit tests (smoke excluded)
-        run: python -m pytest -m "not smoke" -q
+      - name: Run all SDK runtime tests (Docker outside this authorized scope)
+        run: '"${SPL_QA_PYTHON}" -m pytest -o pythonpath= -m "not docker" -q'
 
-      - name: Set up Node for the pinned Console tests
-        uses: actions/setup-node@v4
+      - name: Set up the pinned pnpm release
+        uses: pnpm/action-setup@v4
         with:
-          node-version: "22"
+          version: "11.9.0"
+          run_install: false
+
+      - name: Install complete pinned Console dependencies
+        working-directory: ../spl-frontend
+        run: pnpm install --frozen-lockfile
 
       - name: Run complete Console syntax and regression suite
         working-directory: ../spl-frontend

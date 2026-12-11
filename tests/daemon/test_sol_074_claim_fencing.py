@@ -762,7 +762,7 @@ def test_job_claim_reaches_every_update_progress_result_and_artifact_path(
             job["claim_id"] = claim_id
 
         # This fixture exercises terminal delivery without cancellation.
-        monkeypatch.setattr(runtime, "_server_run_cancellation_state", lambda *_: "running")
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(job, "connection-1")  # noqa: SLF001
 
         assert [update["status"] for update in updates] == [
@@ -886,7 +886,7 @@ def test_invalid_job_claim_is_refused_without_executing_or_logging_value(
         monkeypatch.setattr(runtime, "register_object", register)
         caplog.set_level(logging.ERROR)
         # This fixture exercises terminal delivery without cancellation.
-        monkeypatch.setattr(runtime, "_server_run_cancellation_state", lambda *_: "running")
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(  # noqa: SLF001
             {
                 "claim_id": "   ",
@@ -947,7 +947,7 @@ def test_job_exception_fallback_failure_keeps_claim_and_superseded_attempt_skips
         )
 
         # This fixture exercises terminal delivery without cancellation.
-        monkeypatch.setattr(runtime, "_server_run_cancellation_state", lambda *_: "running")
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(job, "connection-1")  # noqa: SLF001
 
         assert updates == [
@@ -958,7 +958,7 @@ def test_job_exception_fallback_failure_keeps_claim_and_superseded_attempt_skips
         updates.clear()
         runtime._mark_server_attempt_superseded("run-fallback", claim_id)  # noqa: SLF001
         # This fixture exercises terminal delivery without cancellation.
-        monkeypatch.setattr(runtime, "_server_run_cancellation_state", lambda *_: "running")
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(job, "connection-1")  # noqa: SLF001
         assert updates == []
     finally:

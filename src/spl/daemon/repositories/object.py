@@ -1318,72 +1318,35 @@ class ObjectRepository(RepositoryBase):
         [row] = rows
         return self._object_row_to_record(row, include_yaml=include_yaml)
 
-    def object_version_exists(self, version_id: str) -> bool:
+    def object_version_exists(self,version_id: str) -> bool:
         validate_name(version_id)
-        with self._lock:
-            return (
-                self._conn.execute(
-                    "SELECT 1 FROM object_versions ov JOIN objects o ON o.id=ov.object_id WHERE ov.id=?", (version_id,)
-                ).fetchone()
-                is not None
-            )
+        with self._lock:return self._conn.execute('SELECT 1 FROM object_versions ov JOIN objects o ON o.id=ov.object_id WHERE ov.id=?',(version_id,)).fetchone() is not None
 
-    def data_references(self, version_id: str | None = None) -> list[dict[str, Any]]:
+    def data_references(self,version_id: str | None=None) -> list[dict[str,Any]]:
         """Bounded exact SQLite metadata only, never ordinary runtime projection.
 
         No interpreter paths, source/YAML, probing, deserialization or imports.
         Environment dependencies remain declarations, not installed readiness.
         """
-        if version_id is not None:
-            validate_name(version_id)
+        if version_id is not None:validate_name(version_id)
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT ov.id,ov.content_hash,ov.kind,ov.env,ov.distributions_json FROM object_versions ov WHERE length(ov.env)<=128 AND length(ov.distributions_json)<=16384"
-                + (" AND ov.id=?" if version_id is not None else "")
-                + " ORDER BY ov.created_at DESC,ov.id LIMIT 100",
-                ((version_id,) if version_id is not None else ()),
-            ).fetchall()
-        return [
-            dict(
-                version_id=r["id"],
-                content_hash=r["content_hash"],
-                kind=r["kind"],
-                environment=dict(
-                    ref=r["env"],
-                    dependency_manifest_sha256=hashlib.sha256(r["distributions_json"].encode()).hexdigest(),
-                    readiness="not_checked_no_interpreter_probe",
-                ),
-            )
-            for r in rows
-        ]
+            rows=self._conn.execute("SELECT ov.id,ov.content_hash,ov.kind,ov.env,ov.distributions_json FROM object_versions ov WHERE length(ov.env)<=128 AND length(ov.distributions_json)<=16384"+(' AND ov.id=?' if version_id is not None else '')+' ORDER BY ov.created_at DESC,ov.id LIMIT 100',((version_id,) if version_id is not None else ())).fetchall()
+        return [dict(version_id=r['id'],content_hash=r['content_hash'],kind=r['kind'],environment=dict(ref=r['env'],dependency_manifest_sha256=hashlib.sha256(r['distributions_json'].encode()).hexdigest(),readiness='not_checked_no_interpreter_probe')) for r in rows]
 
-    def opaque_source(self, version_id: str, *, max_bytes: int = 32768) -> dict[str, Any]:
+    def opaque_source(self,version_id: str,*,max_bytes: int=32768) -> dict[str,Any]:
         """Exact bounded source bytes as DATA, with no runtime projection/import.
 
         Registry owns storage/hash/serializer; callers must execute only in their
         independently qualified boundary. This method grants no execution.
         """
         validate_name(version_id)
-        if type(max_bytes) is not int or not 1 <= max_bytes <= 32768:
-            raise ValueError("opaque_source_bound")
+        if type(max_bytes)is not int or not 1<=max_bytes<=32768:raise ValueError('opaque_source_bound')
         with self._lock:
-            row = self._conn.execute(
-                "SELECT id,content_hash,entrypoint,kind,yaml_text,yaml_sha256 FROM object_versions WHERE id=? AND length(CAST(yaml_text AS BLOB))<=?",
-                (version_id, max_bytes),
-            ).fetchone()
-        if row is None:
-            raise ValueError("opaque_source_missing_or_large")
-        raw = row["yaml_text"].encode("utf-8")
-        if len(raw) > max_bytes or hashlib.sha256(raw).hexdigest() != row["yaml_sha256"]:
-            raise ValueError("opaque_source_changed")
-        return dict(
-            version_id=row["id"],
-            content_hash=row["content_hash"],
-            entrypoint=row["entrypoint"],
-            kind=row["kind"],
-            source=row["yaml_text"],
-            source_sha256=row["yaml_sha256"],
-        )
+            row=self._conn.execute('SELECT id,content_hash,entrypoint,kind,yaml_text,yaml_sha256 FROM object_versions WHERE id=? AND length(CAST(yaml_text AS BLOB))<=?',(version_id,max_bytes)).fetchone()
+        if row is None:raise ValueError('opaque_source_missing_or_large')
+        raw=row['yaml_text'].encode('utf-8')
+        if len(raw)>max_bytes or hashlib.sha256(raw).hexdigest()!=row['yaml_sha256']:raise ValueError('opaque_source_changed')
+        return dict(version_id=row['id'],content_hash=row['content_hash'],entrypoint=row['entrypoint'],kind=row['kind'],source=row['yaml_text'],source_sha256=row['yaml_sha256'])
 
     def prepared_validation_facts(
         self,

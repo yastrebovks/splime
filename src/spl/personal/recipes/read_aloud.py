@@ -7,5 +7,4 @@ def read_aloud(
     speed: Annotated[float, {"json_schema": {"type": "number", "minimum": 0.5, "maximum": 2.0}}] = 1.0,
 ):
     from splime_task import client
-
     return client.models.speak(text, voice=voice or None, speed=speed)

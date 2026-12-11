@@ -1,5 +1,4 @@
 """07 software integration: controlled real OS processes, not true inference."""
-
 from spl.personal.migrations import SCHEMA_VERSION
 
 import json
@@ -27,15 +26,13 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-
 def test_loaded_runtime_proves_its_listener_without_adopting_another_port(runtime):
     import socket
-
     service, _, _ = runtime
     load(runtime)
     assert service._owns_listener(service.adapter.port)
     with socket.socket() as other:
-        other.bind(("127.0.0.1", 0))
+        other.bind(('127.0.0.1', 0))
         other.listen()
         assert not service._owns_listener(other.getsockname()[1])
 
@@ -144,9 +141,9 @@ def runtime(store, tmp_path, request):
         yield service, data["entries"][0], driver
     finally:
         try:
-            expected_close = getattr(request, "param", None)
+            expected_close = getattr(request, 'param', None)
             if expected_close:
-                with pytest.raises(ModelError, match="^" + expected_close + "$"):
+                with pytest.raises(ModelError, match='^' + expected_close + '$'):
                     service.close()
             else:
                 service.close()
@@ -166,29 +163,20 @@ def load(runtime):
 
 def test_configured_total_memory_cap_still_queues_before_dispatch(runtime, monkeypatch):
     import psutil
-
     s, e, d = runtime
     policy = s.host.policy()
-    s.host.mutate(
-        "policy",
-        dict(
-            schema_version=1,
-            operation_id=new_id(),
-            expected_revision=policy["revision"],
-            limits=dict(policy["limits"], memory_cap_bytes=psutil.Process().memory_info().rss + (64 << 20)),
-        ),
-    )
-
+    s.host.mutate('policy', dict(schema_version=1, operation_id=new_id(),
+        expected_revision=policy['revision'],
+        limits=dict(policy['limits'], memory_cap_bytes=psutil.Process().memory_info().rss + (64 << 20))))
     def no_dispatch(*args):
-        pytest.fail("Insufficient memory must not dispatch the controlled process")
-
-    monkeypatch.setattr(d, "command", no_dispatch)
+        pytest.fail('Insufficient memory must not dispatch the controlled process')
+    monkeypatch.setattr(d, 'command', no_dispatch)
     op = new_id()
-    s.load(op, e["id"], 1, e["technical"]["settings"])
-    value = settled(s, op, target={"waiting_resources"})
-    assert value["state"] == "waiting_resources" and value["reason"] == "configured_memory_cap"
+    s.load(op, e['id'], 1, e['technical']['settings'])
+    value = settled(s, op, target={'waiting_resources'})
+    assert value['state'] == 'waiting_resources' and value['reason'] == 'configured_memory_cap'
     assert s.child is None
-    assert s.cancel(op)["state"] == "cancelled"
+    assert s.cancel(op)['state'] == 'cancelled'
     s.workers[op].join(5)
     assert not s.workers[op].is_alive() and s.child is None
 
@@ -475,7 +463,6 @@ def test_v4_upgrade_keeps_draft_and_history(tmp_path, ids):
     # Build the historical physical schema, retaining its actual rows.
     from .fixtures.database import legacy_database
     from spl.personal.migrations import SCHEMA_VERSION
-
     home = tmp_path / "upgrade"
     legacy_database(home, ids, 4)
     current = PersonalStore(home, *ids, reserve_bytes=0)
@@ -495,15 +482,7 @@ async def test_production_composition_missing_bundle_is_typed(tmp_path):
 
     ids = tuple(new_id() for _ in range(3))
     service = LocalService(tmp_path / "prod", ids, reserve_bytes=0)
-    service.select_execution_profile(
-        dict(
-            schema_version=1,
-            operation_id=new_id(),
-            expected_revision=0,
-            mode="native_admission_monitoring",
-            decision_ref="Synthetic information-only catalogue test",
-        )
-    )
+    service.select_execution_profile(dict(schema_version=1, operation_id=new_id(), expected_revision=0, mode="native_admission_monitoring", decision_ref="Synthetic information-only catalogue test"))
     service.host.mutate("lifecycle", dict(schema_version=1, operation_id=new_id(), expected_revision=1, action="start"))
     try:
         auth = LocalAuth(ids[0], new_id(), "http://127.0.0.1:18903")
@@ -610,7 +589,6 @@ def test_nonzero_preparation_uses_existing_download_manager(runtime, tmp_path):
         assert len(requests) == 4
         receipt = models.operation(op)
         from .test_models06 import files_verified_now
-
         assert files_verified_now(models, receipt) and receipt["network_debited_bytes"] > 0
         p2 = service.plan(e["id"], 1, e["technical"]["settings"], None)
         assert p2["download"]["missing_body_bytes"] == 0 and not p2["self_test_required"]
@@ -731,9 +709,7 @@ def test_production_spawn_branch_with_owned_controlled_executable_never_real_evi
     # This fixture executes a local Python script, not a downloaded model.
     # Describe its actual host in the catalog's canonical architecture terms.
     machine = platform.machine().lower()
-    t["runtime"]["platform"] = dict(
-        os=platform.system(), arch={"aarch64": "arm64", "amd64": "x86_64"}.get(machine, machine), accelerator="cpu"
-    )
+    t['runtime']['platform'] = dict(os=platform.system(), arch={'aarch64':'arm64','amd64':'x86_64'}.get(machine,machine), accelerator='cpu')
     t["identity"]["id"] = entry["id"]
     script = (Path(__file__).parent / "fixtures/runtime07_server.py").read_text()
     marker = "port, nonce, mode_file ="
@@ -937,52 +913,39 @@ def test_cancel_old_unknown_request_preserves_new_resident(runtime, monkeypatch)
             load(runtime)
         # A lost terminal receipt commit must not turn positive physical END
         # into a permanent occupancy claim after this exact worker has ended.
-        failed_commits = []
-        original_state, original_fail = s._state, s._fail
-
-        def lose_terminal(op, state, *args, **kwargs):
-            if op == request and state == "cancelled":
-                raise OSError("synthetic terminal commit lost")
-            return original_state(op, state, *args, **kwargs)
-
-        def observe_failed_commit(op, error):
-            try:
-                original_fail(op, error)
-            except OSError as failure:
-                failed_commits.append(str(failure))
-
+        failed_commits=[]
+        original_state,original_fail=s._state,s._fail
+        def lose_terminal(op,state,*args,**kwargs):
+            if op==request and state=='cancelled':raise OSError('synthetic terminal commit lost')
+            return original_state(op,state,*args,**kwargs)
+        def observe_failed_commit(op,error):
+            try:original_fail(op,error)
+            except OSError as failure:failed_commits.append(str(failure))
         with monkeypatch.context() as fault:
-            fault.setattr(s, "_state", lose_terminal)
-            fault.setattr(s, "_fail", observe_failed_commit)
+            fault.setattr(s,'_state',lose_terminal)
+            fault.setattr(s,'_fail',observe_failed_commit)
             release.set()
             s.workers[request].join(3)
         assert not s.workers[request].is_alive()
-        assert failed_commits == ["synthetic terminal commit lost"]
-        assert s.operation(request)["state"] == "unknown"
+        assert failed_commits==['synthetic terminal commit lost']
+        assert s.operation(request)['state']=='unknown'
         from dataclasses import replace
-
-        closure = s._request_transport_ends11[request]
-        binding = s._request_transport_bindings11[request]
+        closure=s._request_transport_ends11[request]
+        binding=s._request_transport_bindings11[request]
         assert closure.positive and closure.binding is binding
         with monkeypatch.context() as missing_transport:
-            missing_transport.delitem(s._request_transport_ends11, request)
-            with pytest.raises(ModelError, match="^runtime_busy$"):
-                load(runtime)
-        for changed in (dict(generation=binding.generation + 1), dict(operation_id=new_id()), dict(transport=object())):
+            missing_transport.delitem(s._request_transport_ends11,request)
+            with pytest.raises(ModelError,match='^runtime_busy$'):load(runtime)
+        for changed in (dict(generation=binding.generation+1),dict(operation_id=new_id()),dict(transport=object())):
             with monkeypatch.context() as wrong_transport:
-                wrong_transport.setitem(
-                    s._request_transport_ends11, request, replace(closure, binding=replace(binding, **changed))
-                )
-                with pytest.raises(ModelError, match="^runtime_busy$"):
-                    load(runtime)
+                wrong_transport.setitem(s._request_transport_ends11,request,replace(closure,binding=replace(binding,**changed)))
+                with pytest.raises(ModelError,match='^runtime_busy$'):load(runtime)
         with monkeypatch.context() as missing_proof:
-            missing_proof.setattr(s.host, "lookup", lambda key: None)
-            with pytest.raises(ModelError, match="^runtime_busy$"):
-                load(runtime)
+            missing_proof.setattr(s.host,'lookup',lambda key:None)
+            with pytest.raises(ModelError,match='^runtime_busy$'):load(runtime)
         with monkeypatch.context() as missing_worker:
-            missing_worker.delitem(s.workers, request)
-            with pytest.raises(ModelError, match="^runtime_busy$"):
-                load(runtime)
+            missing_worker.delitem(s.workers,request)
+            with pytest.raises(ModelError,match='^runtime_busy$'):load(runtime)
         new_op, new = load(runtime)
         new_before = s.operation(new_op)
         lease_before = s.host.lookup(s._get(new_op)["lease"])
@@ -996,8 +959,8 @@ def test_cancel_old_unknown_request_preserves_new_resident(runtime, monkeypatch)
         release.set()
 
 
-@pytest.mark.parametrize("runtime", ["runtime_transport_end_unknown"], indirect=True)
-@pytest.mark.parametrize("final_action", ["cancel", "reconcile"])
+@pytest.mark.parametrize('runtime', ['runtime_transport_end_unknown'], indirect=True)
+@pytest.mark.parametrize('final_action', ['cancel', 'reconcile'])
 def test_lost_unknown_transport_receipt_still_blocks_reload(runtime, monkeypatch, final_action):
     from threading import Event
 
@@ -1008,30 +971,28 @@ def test_lost_unknown_transport_receipt_still_blocks_reload(runtime, monkeypatch
     def delayed_transport_unknown(*args, **kwargs):
         entered.set()
         assert release.wait(10)
-        failure = ModelError("runtime_transport_cleanup_unknown")
+        failure = ModelError('runtime_transport_cleanup_unknown')
         failure.physical_io_end_unknown = True
-        failure.transport_cleanup = [
-            dict(phase="wait_end", type="ModelError", code="runtime_wait_end_unknown", errno=None)
-        ]
+        failure.transport_cleanup = [dict(phase='wait_end', type='ModelError', code='runtime_wait_end_unknown', errno=None)]
         raise failure
 
-    monkeypatch.setattr(s.adapter, "generate", delayed_transport_unknown)
+    monkeypatch.setattr(s.adapter, 'generate', delayed_transport_unknown)
     request = new_id()
-    s.infer(request, old["generation"], "SYNTHETIC transport unknown", SCHEMA, 64)
+    s.infer(request, old['generation'], 'SYNTHETIC transport unknown', SCHEMA, 64)
     try:
         assert entered.wait(4)
-        with patch("spl.personal.inference.terminate_owned", return_value=False):
-            assert s.cancel(request)["state"] == "unknown"
-        assert s.cancel(old_op)["state"] == "cancelled"
+        with patch('spl.personal.inference.terminate_owned', return_value=False):
+            assert s.cancel(request)['state'] == 'unknown'
+        assert s.cancel(old_op)['state'] == 'cancelled'
         s.host.reconcile()
-        assert s.host.lookup(s._get(request)["lease"])["state"] == "released"
-        assert s.operation(request)["state"] == "unknown"
+        assert s.host.lookup(s._get(request)['lease'])['state'] == 'released'
+        assert s.operation(request)['state'] == 'unknown'
         failed_commits = []
         original_state, original_fail = s._state, s._fail
 
         def lose_transport_unknown(op, state, *args, **kwargs):
-            if op == request and state == "unknown":
-                raise OSError("synthetic lost transport-unknown receipt commit")
+            if op == request and state == 'unknown':
+                raise OSError('synthetic lost transport-unknown receipt commit')
             return original_state(op, state, *args, **kwargs)
 
         def observe_failed_commit(op, error):
@@ -1041,30 +1002,30 @@ def test_lost_unknown_transport_receipt_still_blocks_reload(runtime, monkeypatch
                 failed_commits.append(True)
 
         with monkeypatch.context() as fault:
-            fault.setattr(s, "_state", lose_transport_unknown)
-            fault.setattr(s, "_fail", observe_failed_commit)
+            fault.setattr(s, '_state', lose_transport_unknown)
+            fault.setattr(s, '_fail', observe_failed_commit)
             release.set()
             s.workers[request].join(3)
         assert not s.workers[request].is_alive()
         assert failed_commits == [True]
-        assert s.operation(request)["state"] == "unknown"
-        assert (s.operation(request)["result"] or {}).get("transport_end") is None
-        closure = s._request_transport_ends11[request]
+        assert s.operation(request)['state'] == 'unknown'
+        assert (s.operation(request)['result'] or {}).get('transport_end') is None
+        closure=s._request_transport_ends11[request]
         assert not closure.positive and closure.binding is s._request_transport_bindings11[request]
-        with pytest.raises(ModelError, match="^runtime_generation_changed$"):
-            s._infer(request, s._get(old_op))
+        with pytest.raises(ModelError,match='^runtime_generation_changed$'):
+            s._infer(request,s._get(old_op))
         assert s._request_transport_ends11[request] is closure
-        with pytest.raises(ModelError, match="^runtime_transport_end_unknown$"):
+        with pytest.raises(ModelError, match='^runtime_transport_end_unknown$'):
             load(runtime)
         before = s.operation(request)
-        if final_action == "cancel":
+        if final_action == 'cancel':
             assert s.cancel(request) == before
         else:
             s.reconcile()
         assert s.operation(request) == before
-        assert s.view()["runtime_state"] == "unknown"
+        assert s.view()['runtime_state'] == 'unknown'
         assert s._request_transport_ends11[request] is closure
-        with pytest.raises(ModelError, match="^runtime_transport_end_unknown$"):
+        with pytest.raises(ModelError, match='^runtime_transport_end_unknown$'):
             load(runtime)
     finally:
         release.set()
@@ -1086,7 +1047,7 @@ def test_close_preserves_runtime_then_personal_lock_order(runtime, monkeypatch):
         def acquire(self, blocking=True, timeout=-1):
             if blocking and timeout == -1:
                 if not actual_lock.acquire(timeout=1):
-                    raise AssertionError("runtime/Personal lock order inverted")
+                    raise AssertionError('runtime/Personal lock order inverted')
                 return True
             return actual_lock.acquire(blocking, timeout)
 
@@ -1130,8 +1091,8 @@ def test_close_preserves_runtime_then_personal_lock_order(runtime, monkeypatch):
             failures.append(exc)
 
     with monkeypatch.context() as race:
-        race.setattr(s, "lock", BoundedLock())
-        race.setattr(s.store, "transaction", transaction)
+        race.setattr(s, 'lock', BoundedLock())
+        race.setattr(s.store, 'transaction', transaction)
         command = Thread(target=concurrent_command)
         command.start()
         try:

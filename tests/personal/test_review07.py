@@ -99,7 +99,9 @@ def test_metadata_historical_representation_and_retry(store):
     store.close()
     # Historical writer must create its supported v2 home before v3 upgrade.
     home = home.parent / "historical-v2"
-    prior = Path(__file__).resolve().parents[1] / "fixtures/personal-history/storage-v2"
+    prior = (
+        Path(__file__).resolve().parents[1] / "fixtures/personal-history/storage-v2"
+    )
     spec = importlib.util.spec_from_file_location(
         "author_review07_prior", prior / "__init__.py", submodule_search_locations=[str(prior)]
     )

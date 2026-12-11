@@ -256,12 +256,12 @@ def _dataframe_json_split_save(path: str, value: Any) -> None:
     Path(path).write_text(cast(str, text), encoding="utf-8", newline="")
 
 
+
 def _legacy_dataframe_strings(frame):
     # v1 file transports predate pandas 3's implicit str dtype. Normalize only
     # inferred string columns to the established object representation; retain
     # numeric, boolean and date columns. Do not change global pandas options.
     import pandas as pd
-
     for name in frame.columns:
         if isinstance(frame[name].dtype, pd.StringDtype):
             frame[name] = frame[name].astype(object)
@@ -274,9 +274,7 @@ def _dataframe_json_split_load(path: str) -> Any:
     document = _stdlib_json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(document, dict) or set(document) != {"columns", "index", "data"}:
         raise ValueError("DataFrame JSON-split artifact has an invalid closed shape")
-    return _legacy_dataframe_strings(
-        pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"])
-    )
+    return _legacy_dataframe_strings(pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"]))
 
 
 def _dataframe_csv_semicolon_save(path: str, value: Any) -> None:

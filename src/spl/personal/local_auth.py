@@ -34,9 +34,7 @@ class Session:
 class LocalAuth:
     """One installation/origin; persistent sessions contain only token hashes."""
 
-    def __init__(
-        self, installation: str, generation: str, origin: str, *, clock: Callable[[], float] = time.monotonic, home=None
-    ):
+    def __init__(self, installation: str, generation: str, origin: str, *, clock: Callable[[], float] = time.monotonic, home=None):
         self.installation, self.generation, self.origin = installation, generation, origin
         self.clock = clock
         self._lock = RLock()
@@ -46,119 +44,68 @@ class LocalAuth:
         self._retired: dict[str, Session] = {}
         self._tickets: dict[str, float] = {}
         self.ticket_files = {}
-        self.path = Path(home) / "local-sessions.json" if home is not None else None
+        self.path=Path(home)/'local-sessions.json' if home is not None else None
         self._restore()
 
     @staticmethod
     def _key(token):
-        return hashlib.sha256((token or "").encode()).hexdigest()
+        return hashlib.sha256((token or '').encode()).hexdigest()
 
     def _read(self):
         from .validation import loads
-
-        fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd=os.open(self.path,os.O_RDONLY|os.O_NOFOLLOW)
         try:
-            info = os.fstat(fd)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_uid != os.getuid()
-                or info.st_nlink != 1
-                or info.st_mode & 0o077
-            ):
-                raise RuntimeError("unsafe_local_sessions")
-            return loads(os.read(fd, 262145), max_bytes=262144)
-        finally:
-            os.close(fd)
+            info=os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_mode&0o077:raise RuntimeError('unsafe_local_sessions')
+            return loads(os.read(fd,262145),max_bytes=262144)
+        finally:os.close(fd)
 
     def _restore(self):
-        if self.path is None:
-            return
-        try:
-            value = self._read()
-        except FileNotFoundError:
-            return
-        if (
-            not isinstance(value, dict)
-            or set(value) != {"version", "installation_id", "sessions", "retired"}
-            or value["version"] != 1
-            or value["installation_id"] != self.installation
-        ):
-            raise RuntimeError("unsafe_local_sessions")
-        for name, target in [("sessions", self._sessions), ("retired", self._retired)]:
-            rows = value[name]
-            if not isinstance(rows, dict) or len(rows) > 64:
-                raise RuntimeError("unsafe_local_sessions")
-            for key, body in rows.items():
-                if (
-                    not isinstance(key, str)
-                    or len(key) != 64
-                    or any(c not in "0123456789abcdef" for c in key)
-                    or not isinstance(body, dict)
-                    or set(body) != {"nonce", "csrf", "created", "seen", "family"}
-                    or any(
-                        not isinstance(body[k], str) or not 1 <= len(body[k]) <= 128
-                        for k in ("nonce", "csrf", "family")
-                    )
-                    or any(type(body[k]) not in (int, float) or body[k] < 0 for k in ("created", "seen"))
-                ):
-                    raise RuntimeError("unsafe_local_sessions")
-                target[key] = Session(**body)
+        if self.path is None:return
+        try:value=self._read()
+        except FileNotFoundError:return
+        if not isinstance(value,dict) or set(value)!={'version','installation_id','sessions','retired'} or value['version']!=1 or value['installation_id']!=self.installation:raise RuntimeError('unsafe_local_sessions')
+        for name,target in [('sessions',self._sessions),('retired',self._retired)]:
+            rows=value[name]
+            if not isinstance(rows,dict) or len(rows)>64:raise RuntimeError('unsafe_local_sessions')
+            for key,body in rows.items():
+                if (not isinstance(key,str) or len(key)!=64 or any(c not in '0123456789abcdef' for c in key)
+                    or not isinstance(body,dict) or set(body)!={'nonce','csrf','created','seen','family'}
+                    or any(not isinstance(body[k],str) or not 1<=len(body[k])<=128 for k in ('nonce','csrf','family'))
+                    or any(type(body[k]) not in (int,float) or body[k]<0 for k in ('created','seen'))):raise RuntimeError('unsafe_local_sessions')
+                target[key]=Session(**body)
 
     def _persist(self):
-        if self.path is None:
-            return
+        if self.path is None:return
         from .validation import canonical
-
+        try:self._read()  # Refuse a replaced symlink/hardlink or foreign file.
+        except FileNotFoundError:pass
+        raw=canonical({'version':1,'installation_id':self.installation,'sessions':{k:asdict(v) for k,v in self._sessions.items()},'retired':{k:asdict(v) for k,v in self._retired.items()}})
+        fd,name=tempfile.mkstemp(prefix='.local-sessions-',dir=self.path.parent)
         try:
-            self._read()  # Refuse a replaced symlink/hardlink or foreign file.
-        except FileNotFoundError:
-            pass
-        raw = canonical(
-            {
-                "version": 1,
-                "installation_id": self.installation,
-                "sessions": {k: asdict(v) for k, v in self._sessions.items()},
-                "retired": {k: asdict(v) for k, v in self._retired.items()},
-            }
-        )
-        fd, name = tempfile.mkstemp(prefix=".local-sessions-", dir=self.path.parent)
-        try:
-            os.fchmod(fd, 0o600)
-            os.write(fd, raw)
-            os.fsync(fd)
-            os.close(fd)
-            fd = None
-            os.replace(name, self.path)
+            os.fchmod(fd,0o600);os.write(fd,raw);os.fsync(fd);os.close(fd);fd=None
+            os.replace(name,self.path)
         finally:
-            if fd is not None:
-                os.close(fd)
+            if fd is not None:os.close(fd)
             Path(name).unlink(missing_ok=True)
 
     def issue_ticket(self):
         with self._lock:
-            now = self.clock()
-            for key, expires in list(self._tickets.items()):
-                if expires <= now:
-                    del self._tickets[key]
-                    path = self.ticket_files.pop(key, None)
-                    if path is not None:
-                        path.unlink(missing_ok=True)
-            if len(self._tickets) >= 128:
-                raise LocalFailure("bootstrap_rate_limited", 429)
-            ticket = secrets.token_urlsafe(32)
-            self._tickets[ticket] = now + 60
-            return ticket
+            now=self.clock()
+            for key,expires in list(self._tickets.items()):
+                if expires<=now:
+                    del self._tickets[key];path=self.ticket_files.pop(key,None)
+                    if path is not None:path.unlink(missing_ok=True)
+            if len(self._tickets)>=128:raise LocalFailure('bootstrap_rate_limited',429)
+            ticket=secrets.token_urlsafe(32);self._tickets[ticket]=now+60;return ticket
 
-    def exchange_ticket(self, ticket, installation, generation):
+    def exchange_ticket(self,ticket,installation,generation):
         with self._lock:
-            if installation != self.installation or generation != self.generation:
-                raise LocalFailure("identity_mismatch", 403)
-            if not isinstance(ticket, str) or self._tickets.get(ticket, 0) <= self.clock():
-                raise LocalFailure("bootstrap_invalid", 401)
+            if installation!=self.installation or generation!=self.generation:raise LocalFailure('identity_mismatch',403)
+            if not isinstance(ticket,str) or self._tickets.get(ticket,0)<=self.clock():raise LocalFailure('bootstrap_invalid',401)
             del self._tickets[ticket]
-            path = self.ticket_files.pop(ticket, None)
-            if path is not None:
-                path.unlink(missing_ok=True)
+            path=self.ticket_files.pop(ticket,None)
+            if path is not None:path.unlink(missing_ok=True)
             return self._new(self.clock())
 
     def issue_code(self) -> str:

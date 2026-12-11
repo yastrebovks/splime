@@ -2,7 +2,7 @@
 
 `verify-functional-release.yml` is an explicitly scoped, verification-only
 workflow. It retains the existing source-signature and component-pin checks,
-complete SDK unit-test command, complete Console regression command, deterministic
+complete SDK runtime suite excluding the existing Docker marker, complete Console regression command, deterministic
 SDK/Server/Console builds, artifact inventory, real isolated author/registry/
 consumer execution and exact-wheel installation on macOS and Linux. It cannot
 publish to a package index or container registry. The final macOS L2 additionally
@@ -23,10 +23,18 @@ retain both results; a failed runtime test still blocks functional artifacts.
 The 0.7 release preparation exposed accumulated style and typing findings, and
 also a real undefined-name defect in the Function run-plan endpoint. The defect
 is corrected with a regression test. Console source-preview declarations are
-also kept coherent without weakening artifact verification. Mechanical formatting was checked
-against Python ASTs. Remaining style and typing findings need a dedicated
+also kept coherent without weakening artifact verification. Unnecessary mechanical
+formatting was reverted: source text itself is data for recipe identity, approval
+size limits and historical provenance. AST equivalence does not establish
+compatibility of these byte contracts. Remaining style and typing findings need a dedicated
 follow-up; there are no new test skips, expected failures or broad type-check
 exemptions. This separation does not certify untested branches or model quality.
 
-The published 0.7.0 SDK and signed tag are immutable. Corrected source and package
-bytes use 0.7.2, and production deployment requires its exact artifact manifest.
+The published 0.7.0 and 0.7.2 SDKs and signed tags are immutable. Corrected source
+and package bytes use 0.7.3, and production deployment requires its exact artifact
+manifest. The coordinated test environment installs the exact published SDK and
+pinned Server noneditably, invokes pytest with an absolute interpreter and no
+source import override, and resolves Node and Chrome before the SDK suite. It
+includes the seven existing smoke tests. Docker acceptance is recorded separately
+for the explicitly authorized release images. Synthetic unit targets never count
+as physical hardware qualification; an unsupported target still fails closed.

@@ -22,13 +22,7 @@ from uuid import uuid4
 
 from spl.core import json_contract as m_json_contract
 from spl.daemon.secret_store import SecretStore
-from spl.personal.deployment15 import (
-    core_operation15,
-    guard_core_public15,
-    CoreStoreLock15,
-    _managed_core15,
-    ManagedCoreBoundaryError,
-)
+from spl.personal.deployment15 import core_operation15, guard_core_public15, CoreStoreLock15, _managed_core15, ManagedCoreBoundaryError
 from spl.daemon.name_validation import NAME_PATTERN as NAME_PATTERN
 from spl.daemon.name_validation import validate_name
 from spl.daemon.telemetry import (
@@ -185,19 +179,17 @@ class StorageBase:
 
     def __init__(self, home: Path | None = None):
         with core_operation15(home or default_home()):
-            try:
-                self._initialize(home)
+            try:self._initialize(home)
             except BaseException:
-                if "_connection" in self.__dict__:
-                    self._connection.close()
-                self._closed = True
+                if '_connection'in self.__dict__:self._connection.close()
+                self._closed=True
                 raise
 
     def _initialize(self, home: Path | None = None):
         self.home = (home or default_home()).absolute()
-        if self.home.name == "core" and (self.home.parent / "restore15.json").exists():
+        if self.home.name=='core' and (self.home.parent/'restore15.json').exists():
             # Generic SDK callers must also get data-only restored metadata.
-            self.managed_no_interpreter_probes = True
+            self.managed_no_interpreter_probes=True
         self.db_path = self.home / "daemon.sqlite3"
         # Before bootstrap/DDL/legacy migration can lower user_version or change
         # persistent bytes. Personal schema and daemon schema are independent.
@@ -225,9 +217,9 @@ class StorageBase:
         # --home path works on the first run.
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
         _chmod_owner_dir(self.home)
-        root_info = self.home.stat()
-        self._home_binding15 = (root_info.st_dev, root_info.st_ino)
-        self._managed_binding15 = _managed_core15(self.home) is not None
+        root_info=self.home.stat()
+        self._home_binding15=(root_info.st_dev,root_info.st_ino)
+        self._managed_binding15=_managed_core15(self.home) is not None
         self._connection = sqlite3.connect(self.db_path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         _chmod_owner_file(self.db_path)
@@ -243,13 +235,11 @@ class StorageBase:
         self._checked_home15()
 
     def _checked_home15(self):
-        managed = _managed_core15(self.home) is not None
-        if self._managed_binding15 and not managed:
-            raise ManagedCoreBoundaryError("managed_core_identity_missing")
+        managed=_managed_core15(self.home) is not None
+        if self._managed_binding15 and not managed:raise ManagedCoreBoundaryError('managed_core_identity_missing')
         if managed:
-            info = self.home.stat(follow_symlinks=False)
-            if (info.st_dev, info.st_ino) != self._home_binding15:
-                raise ManagedCoreBoundaryError("managed_core_path_changed")
+            info=self.home.stat(follow_symlinks=False)
+            if (info.st_dev,info.st_ino)!=self._home_binding15:raise ManagedCoreBoundaryError('managed_core_path_changed')
         return self.home
 
     def register_repositories(self, *repositories: object) -> None:
@@ -1814,13 +1804,11 @@ class RepositoryBase:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        guard_core_public15(
-            cls, lambda repository: getattr(repository.storage, "_checked_home15", lambda: repository.storage.home)()
-        )
+        guard_core_public15(cls, lambda repository: getattr(repository.storage, '_checked_home15', lambda: repository.storage.home)())
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.storage, name)
 
 
 # Public storage migrations/sidecars also span their full file+DB operation.
-guard_core_public15(StorageBase, lambda storage: storage._checked_home15(), skip=("close",))
+guard_core_public15(StorageBase, lambda storage: storage._checked_home15(), skip=('close',))

@@ -5,7 +5,6 @@ verified wrapper and its single stdio child, including while execution is OFF.
 It never authorizes a Solution, model, preparation command or arbitrary worker.
 All ordinary Host capacity, policy, epoch, uncertainty and end checks remain.
 """
-
 from __future__ import annotations
 
 import copy
@@ -19,19 +18,9 @@ from .dispatch_argv import same_argv
 from .errors import ErrorCode, PersonalError
 from .validation import digest, integer, validate
 
-DEMAND = dict(
-    schema_version=1,
-    resource_class="tool",
-    resident_bytes=0,
-    scratch_bytes=0,
-    loading_bytes=0,
-    tool_bytes=256 << 20,
-    vram_bytes=0,
-    cpu_millicores=250,
-    processes=2,
-    disk_bytes=65536,
-    required_enforcement="admission_monitoring",
-)
+DEMAND = dict(schema_version=1, resource_class="tool", resident_bytes=0, scratch_bytes=0, loading_bytes=0,
+              tool_bytes=256 << 20, vram_bytes=0, cpu_millicores=250, processes=2,
+              disk_bytes=65536, required_enforcement="admission_monitoring")
 
 
 def control_permitted(host: Any, token: Any, scope: str, key: str, demand: dict, consumer: Any) -> bool:
@@ -40,9 +29,8 @@ def control_permitted(host: Any, token: Any, scope: str, key: str, demand: dict,
     if type(token) is not ControlPermit or getattr(host, "_mcp_control14", None) is not token or token.closed:
         return False
     item = token.entries.get(key)
-    return bool(
-        item and scope == item["scope"] and demand == DEMAND and consumer == item["consumer"] and alive(item["wrapper"])
-    )
+    return bool(item and scope == item["scope"] and demand == DEMAND and consumer == item["consumer"]
+                and alive(item["wrapper"]))
 
 
 class ControlPermit:
@@ -60,43 +48,20 @@ class ControlPermit:
         integer(pid, minimum=2, maximum=2**31 - 1)
         descriptor = self.connections.credential_descriptor(connection_id)
         from .mcp_wrapper14 import verify_component
-
         component = verify_component()
         proof = identity(pid, connection_id)
         argv = proof["argv"]
-        expected = [
-            "-I",
-            "-B",
-            "-m",
-            "spl.personal.mcp_wrapper14",
-            "--home",
-            str(self.connections.store.home),
-            "--connection",
-            connection_id,
-        ]
+        expected = ["-I", "-B", "-m", "spl.personal.mcp_wrapper14", "--home", str(self.connections.store.home), "--connection", connection_id]
         if harness:
             expected += ["--harness"]
         if proof["pgid"] != pid or not same_argv(argv, [sys.executable, *expected]):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         key = "mcp14:" + bootstrap_key
         scope = "personal:" + self.connections.store.installation_id
-        consumer = dict(
-            kind="mcp14_transport_control",
-            connection_id=connection_id,
-            component_digest=component["digest"],
-            wrapper_digest=digest(proof),
-            bootstrap_key=bootstrap_key,
-            workload_execution=False,
-        )
+        consumer = dict(kind="mcp14_transport_control", connection_id=connection_id, component_digest=component["digest"],
+                        wrapper_digest=digest(proof), bootstrap_key=bootstrap_key, workload_execution=False)
         prior = self.entries.get(key)
-        entry = dict(
-            scope=scope,
-            consumer=consumer,
-            wrapper=proof,
-            descriptor=descriptor,
-            source="harness" if harness else "external",
-            child=None,
-        )
+        entry = dict(scope=scope, consumer=consumer, wrapper=proof, descriptor=descriptor, source="harness" if harness else "external", child=None)
         if prior is not None:
             if any(prior[k] != entry[k] for k in ("scope", "consumer", "wrapper", "descriptor", "source")):
                 raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
@@ -123,34 +88,18 @@ class ControlPermit:
         entry = self.entries[key]
         proof = identity(pid, nonce)
         argv = proof["argv"]
-        if (
-            proof["ppid"] != entry["wrapper"]["pid"]
-            or proof["pgid"] != entry["wrapper"]["pid"]
-            or not same_argv(argv, [sys.executable, "-I", "-B", "-m", "spl.personal.mcp_stdio14", "--nonce", nonce])
-        ):
+        if proof["ppid"] != entry["wrapper"]["pid"] or proof["pgid"] != entry["wrapper"]["pid"] or not same_argv(argv, [sys.executable, "-I", "-B", "-m", "spl.personal.mcp_stdio14", "--nonce", nonce]):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         entry["child"] = proof
         return proof
 
     def require(self, key: str) -> dict[str, Any]:
         entry = self.entries.get(key)
-        if (
-            entry is None
-            or self.closed
-            or not alive(entry["wrapper"])
-            or entry["child"] is None
-            or not alive(entry["child"])
-        ):
+        if entry is None or self.closed or not alive(entry["wrapper"]) or entry["child"] is None or not alive(entry["child"]):
             raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         with self.host.transaction() as c:
             row = c.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
-            if (
-                row is None
-                or row["epoch"] != self.host.epoch
-                or row["state"] != "active"
-                or row["uncertainty"] is not None
-                or json.loads(row["consumer"]) != entry["consumer"]
-            ):
+            if row is None or row["epoch"] != self.host.epoch or row["state"] != "active" or row["uncertainty"] is not None or json.loads(row["consumer"]) != entry["consumer"]:
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         return entry
 
@@ -158,7 +107,6 @@ class ControlPermit:
         # Host.release checks the exact whole process group and boot identity.
         # EOF, timeout or a dead leader alone is not proof of the child's end.
         from spl.daemon.host_resources import ended
-
         for key, entry in list(self.entries.items()):
             if not ended(entry["wrapper"]):
                 continue
@@ -169,12 +117,10 @@ class ControlPermit:
 
     def close(self) -> None:
         from .dispatch_process import terminate_owned
-
         errors = []
         for key, entry in list(self.entries.items()):
             try:
                 from spl.daemon.host_resources import ended
-
                 with self.host.transaction() as c:
                     exists = c.execute("SELECT 1 FROM allocations WHERE key=?", (key,)).fetchone()
                 if exists is None:

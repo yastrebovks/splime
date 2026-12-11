@@ -17,35 +17,9 @@ from typing import Any, Self
 from spl.core.json_contract import dumps as json_dumps
 
 from .errors import ErrorCode, PersonalError
-from .migrations import (
-    SCHEMA_VERSION,
-    STATEMENTS,
-    UPGRADE_1_TO_2,
-    UPGRADE_2_TO_3,
-    UPGRADE_3_TO_4,
-    UPGRADE_4_TO_5,
-    UPGRADE_5_TO_6,
-    UPGRADE_6_TO_7,
-    UPGRADE_7_TO_8,
-    UPGRADE_8_TO_9,
-    UPGRADE_9_TO_10,
-    UPGRADE_10_TO_11,
-    UPGRADE_11_TO_12,
-    UPGRADE_12_TO_13,
-    UPGRADE_13_TO_14,
-)
+from .migrations import SCHEMA_VERSION, STATEMENTS, UPGRADE_1_TO_2, UPGRADE_2_TO_3, UPGRADE_3_TO_4, UPGRADE_4_TO_5, UPGRADE_5_TO_6, UPGRADE_6_TO_7, UPGRADE_7_TO_8, UPGRADE_8_TO_9, UPGRADE_9_TO_10, UPGRADE_10_TO_11, UPGRADE_11_TO_12, UPGRADE_12_TO_13, UPGRADE_13_TO_14
 from .validation import canonical, loads, new_id, validate
-from .migrations import (
-    UPGRADE_14_TO_15,
-    UPGRADE_15_TO_16,
-    UPGRADE_16_TO_17,
-    UPGRADE_17_TO_18,
-    UPGRADE_18_TO_19,
-    UPGRADE_19_TO_20,
-    UPGRADE_20_TO_21,
-    UPGRADE_21_TO_22,
-    UPGRADE_22_TO_23,
-)
+from .migrations import UPGRADE_14_TO_15, UPGRADE_15_TO_16, UPGRADE_16_TO_17, UPGRADE_17_TO_18, UPGRADE_18_TO_19, UPGRADE_19_TO_20, UPGRADE_20_TO_21, UPGRADE_21_TO_22, UPGRADE_22_TO_23
 
 RECOVERY_TIMEOUT_MAX_MS = 300_000
 RECOVERY_INDEX_MARGIN = 65_536
@@ -61,8 +35,8 @@ def encode(value: Any) -> str:
 def decode(value: str) -> Any:
     # Request/parser budgets apply before writes. Stored history must remain
     # readable after a profile change; it is not another incoming request.
-    raw = value.encode("utf-8")
-    return loads(raw, max_bytes=len(raw))
+    raw=value.encode("utf-8")
+    return loads(raw,max_bytes=len(raw))
 
 
 def safe_directory(path: Path) -> int:
@@ -136,12 +110,9 @@ class Database:
         busy_timeout_ms: int = 5000,
         recovery_timeout_ms: int = 5000,
     ):
-        if (Path(home) / "moved15.json").exists() or (Path(home) / "maintenance15.json").exists():
-            raise PersonalError(ErrorCode.SCOPE_DENIED)
+        if (Path(home)/'moved15.json').exists() or (Path(home)/'maintenance15.json').exists():raise PersonalError(ErrorCode.SCOPE_DENIED)
         from .restore15 import info
-
-        if info(home).get("state") == "copying":
-            raise PersonalError(ErrorCode.RECEIPT_PENDING)
+        if info(home).get('state')=='copying':raise PersonalError(ErrorCode.RECEIPT_PENDING)
         for value in (installation_id, project_id, owner_id):
             validate("personal_id", value)
         if type(reserve_bytes) is not int or reserve_bytes < 0:
@@ -208,11 +179,8 @@ class Database:
                     # statement instead of keeping a second idle history payload
                     # in this long-lived connection. Active cursors are unaffected.
                     self._conn = sqlite3.connect(
-                        self.db_path,
-                        timeout=busy_timeout_ms / 1000,
-                        isolation_level=None,
-                        check_same_thread=False,
-                        cached_statements=0,
+                        self.db_path, timeout=busy_timeout_ms / 1000, isolation_level=None,
+                        check_same_thread=False, cached_statements=0
                     )
                     self._closed = False
                     self._conn.row_factory = sqlite3.Row
@@ -237,7 +205,7 @@ class Database:
                     self._conn.execute("PRAGMA synchronous=FULL")
                     with self.transaction():
                         version = self._compatible(self._conn)
-                        self.opened_schema_version = version
+                        self.opened_schema_version=version
                         if version == 0:
                             for statement in STATEMENTS:
                                 self._conn.execute(statement)
@@ -304,158 +272,150 @@ class Database:
                         if version == 9:
                             for statement in UPGRADE_9_TO_10:
                                 self._conn.execute(statement)
-                                self._hit("context09_history_migration_statement")
-                            self._conn.execute("PRAGMA user_version=10")
-                            version = 10
+                                self._hit('context09_history_migration_statement')
+                            self._conn.execute('PRAGMA user_version=10')
+                            version=10
                         if version == 10:
                             for statement in UPGRADE_10_TO_11:
                                 self._conn.execute(statement)
-                                self._hit("schedule10_migration_statement")
-                            self._conn.execute("PRAGMA user_version=11")
-                            version = 11
+                                self._hit('schedule10_migration_statement')
+                            self._conn.execute('PRAGMA user_version=11')
+                            version=11
                         if version == 11:
                             for statement in UPGRADE_11_TO_12:
                                 self._conn.execute(statement)
-                                self._hit("solution12_migration_statement")
-                            self._conn.execute("PRAGMA user_version=12")
-                            version = 12
+                                self._hit('solution12_migration_statement')
+                            self._conn.execute('PRAGMA user_version=12')
+                            version=12
                         if version == 12:
                             for statement in UPGRADE_12_TO_13:
                                 self._conn.execute(statement)
-                                self._hit("qualification12_migration_statement")
-                            self._hit("qualification12_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=13")
-                            version = 13
+                                self._hit('qualification12_migration_statement')
+                            self._hit('qualification12_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=13')
+                            version=13
                         if version == 13:
                             for statement in UPGRADE_13_TO_14:
                                 self._conn.execute(statement)
-                                self._hit("attempt12_migration_statement")
-                            self._hit("attempt12_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=14")
-                            version = 14
+                                self._hit('attempt12_migration_statement')
+                            self._hit('attempt12_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=14')
+                            version=14
                         if version == 14:
                             for statement in UPGRADE_14_TO_15:
                                 self._conn.execute(statement)
-                                self._hit("resident11_migration_statement")
-                            self._hit("resident11_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=15")
-                            version = 15
+                                self._hit('resident11_migration_statement')
+                            self._hit('resident11_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=15')
+                            version=15
                         if version == 15:
                             for statement in UPGRADE_15_TO_16:
                                 self._conn.execute(statement)
-                                self._hit("solution85_migration_statement")
-                            self._hit("solution85_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=16")
-                            version = 16
+                                self._hit('solution85_migration_statement')
+                            self._hit('solution85_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=16')
+                            version=16
                         if version == 16:
                             for statement in UPGRADE_16_TO_17:
                                 self._conn.execute(statement)
-                                self._hit("archive13_migration_statement")
-                            self._hit("archive13_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=17")
-                            version = 17
+                                self._hit('archive13_migration_statement')
+                            self._hit('archive13_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=17')
+                            version=17
                         if version == 17:
                             for statement in UPGRADE_17_TO_18:
                                 self._conn.execute(statement)
-                                self._hit("mcp14_migration_statement")
-                            self._hit("mcp14_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=18")
-                            version = 18
+                                self._hit('mcp14_migration_statement')
+                            self._hit('mcp14_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=18')
+                            version=18
                         if version == 18:
                             for statement in UPGRADE_18_TO_19:
                                 self._conn.execute(statement)
-                                self._hit("fleet109_migration_statement")
-                            self._hit("fleet109_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=19")
-                            version = 19
+                                self._hit('fleet109_migration_statement')
+                            self._hit('fleet109_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=19')
+                            version=19
                         if version == 19:
                             for statement in UPGRADE_19_TO_20:
                                 self._conn.execute(statement)
-                                self._hit("fleet110_migration_statement")
-                            self._hit("fleet110_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=20")
-                            version = 20
+                                self._hit('fleet110_migration_statement')
+                            self._hit('fleet110_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=20')
+                            version=20
                         if version == 20:
                             for statement in UPGRADE_20_TO_21:
                                 self._conn.execute(statement)
-                                self._hit("fleet111_migration_statement")
-                            self._hit("fleet111_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=21")
-                            version = 21
+                                self._hit('fleet111_migration_statement')
+                            self._hit('fleet111_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=21')
+                            version=21
                         if version == 21:
                             for statement in UPGRADE_21_TO_22:
                                 self._conn.execute(statement)
-                                self._hit("fleet114_migration_statement")
-                            self._hit("fleet114_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=22")
-                            version = 22
+                                self._hit('fleet114_migration_statement')
+                            self._hit('fleet114_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=22')
+                            version=22
                         if version == 22:
                             for statement in UPGRADE_22_TO_23:
                                 self._conn.execute(statement)
-                                self._hit("function_registry_migration_statement")
-                            self._hit("function_registry_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=23")
-                            version = 23
+                                self._hit('function_registry_migration_statement')
+                            self._hit('function_registry_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=23')
+                            version=23
                         if version == 23:
                             # Fence pre-retirement writers before per-home,
                             # verified Function projection retirement at startup.
-                            self._hit("function_retirement_before_version")
-                            self._conn.execute(
-                                "CREATE TABLE function_worker_tasks(id TEXT PRIMARY KEY, origin TEXT NOT NULL, sdk_run_id TEXT NOT NULL, body TEXT NOT NULL, UNIQUE(origin,sdk_run_id))"
-                            )
-                            self._conn.execute("PRAGMA user_version=24")
-                            version = 24
+                            self._hit('function_retirement_before_version')
+                            self._conn.execute('CREATE TABLE function_worker_tasks(id TEXT PRIMARY KEY, origin TEXT NOT NULL, sdk_run_id TEXT NOT NULL, body TEXT NOT NULL, UNIQUE(origin,sdk_run_id))')
+                            self._conn.execute('PRAGMA user_version=24')
+                            version=24
                         if version == 24:
                             from .migrations import UPGRADE_24_TO_25
-
                             for statement in UPGRADE_24_TO_25:
                                 self._conn.execute(statement)
-                            self._conn.execute("PRAGMA user_version=25")
-                            version = 25
+                            self._conn.execute('PRAGMA user_version=25')
+                            version=25
                         if version == 25:
                             from .migrations import UPGRADE_25_TO_26
-
                             for statement in UPGRADE_25_TO_26:
                                 self._conn.execute(statement)
-                                self._hit("model_api_migration_statement")
-                            self._hit("model_api_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=26")
-                            version = 26
+                                self._hit('model_api_migration_statement')
+                            self._hit('model_api_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=26')
+                            version=26
                         if version == 26:
                             from .migrations import UPGRADE_26_TO_27
-
                             for statement in UPGRADE_26_TO_27:
                                 self._conn.execute(statement)
-                                self._hit("chat_migration_statement")
-                            self._hit("chat_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=27")
-                            version = 27
+                                self._hit('chat_migration_statement')
+                            self._hit('chat_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=27')
+                            version=27
                         if version == 27:
                             from .migrations import UPGRADE_27_TO_28
-
                             for statement in UPGRADE_27_TO_28:
                                 self._conn.execute(statement)
-                                self._hit("task_models_migration_statement")
-                            self._hit("task_models_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=28")
-                            version = 28
+                                self._hit('task_models_migration_statement')
+                            self._hit('task_models_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=28')
+                            version=28
                         if version == 28:
                             from .migrations import UPGRADE_28_TO_29
-
                             for statement in UPGRADE_28_TO_29:
                                 self._conn.execute(statement)
-                                self._hit("workload_migration_statement")
-                            self._hit("workload_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=29")
-                            version = 29
+                                self._hit('workload_migration_statement')
+                            self._hit('workload_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=29')
+                            version=29
                         if version == 29:
                             from .migrations import UPGRADE_29_TO_30
-
                             for statement in UPGRADE_29_TO_30:
                                 self._conn.execute(statement)
-                                self._hit("telemetry_migration_statement")
-                            self._hit("telemetry_migration_before_version")
-                            self._conn.execute("PRAGMA user_version=30")
+                                self._hit('telemetry_migration_statement')
+                            self._hit('telemetry_migration_before_version')
+                            self._conn.execute('PRAGMA user_version=30')
                     self._assert_database(before)
                 finally:
                     if fd >= 0:
@@ -570,7 +530,7 @@ class Database:
                     # The last SQLite connection can checkpoint/unlink the WAL
                     # after open. Never read that detached descriptor: discard
                     # this observation and recheck within the existing deadline.
-                    if name == "personal.sqlite3-wal" and info[5] == 0:
+                    if name == 'personal.sqlite3-wal' and info[5] == 0:
                         raise PersonalError(ErrorCode.STORAGE_BUSY)
                     raise PersonalError(ErrorCode.SCOPE_DENIED)
             total = sum(info[2] for info in before)
@@ -740,34 +700,11 @@ class Database:
                 or not {"id", "task_id", "revision", "text", "answered"} <= columns
             ):
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 20
-                and not {
-                    "fleet110_origins",
-                    "fleet110_target_intents",
-                    "fleet110_targets",
-                    "fleet110_target_events",
-                    "fleet110_control",
-                }
-                <= tables
-            ):
+            if version >= 20 and not {"fleet110_origins","fleet110_target_intents","fleet110_targets","fleet110_target_events","fleet110_control"} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 21
-                and not {
-                    "fleet111_cancellations",
-                    "fleet111_progress",
-                    "fleet111_observations",
-                    "fleet111_observation_events",
-                    "fleet111_origin_events",
-                }
-                <= tables
-            ):
+            if version >= 21 and not {"fleet111_cancellations","fleet111_progress","fleet111_observations","fleet111_observation_events","fleet111_origin_events"} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 22
-                and not {"fleet114_control", "fleet114_grants", "fleet114_occurrences", "fleet114_events"} <= tables
-            ):
+            if version >= 22 and not {"fleet114_control","fleet114_grants","fleet114_occurrences","fleet114_events"} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 19 and "fleet109_projections" not in tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
@@ -778,107 +715,32 @@ class Database:
                 and not {"trusted_profiles", "tool_permissions", "dispatch_control", "dispatches"} <= tables
             ):
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 6
-                and not {"model_download_envelope", "model_download_consents", "model_http_events"} <= tables
-            ):
+            if version >= 6 and not {'model_download_envelope','model_download_consents','model_http_events'} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 7 and "model_transfer_attempt_grants" not in tables:
+            if version >= 7 and 'model_transfer_attempt_grants' not in tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 11
-                and not {
-                    "scheduler10_owner",
-                    "schedule10_templates",
-                    "schedule10_outbox",
-                    "commands10",
-                    "inbox10",
-                    "input10",
-                    "settings10",
-                }
-                <= tables
-            ):
+            if version >= 11 and not {'scheduler10_owner','schedule10_templates','schedule10_outbox','commands10','inbox10','input10','settings10'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 30 and not {'telemetry_state','telemetry_outbox','telemetry_capture','telemetry_gaps'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 17 and 'task_archive_events' not in tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 25 and not {'agent_versions','agent_runs','agent_operations'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 16 and not {'solution12_lifecycle','solution12_sources'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 14 and not {'solution12_attempts','solution12_attempt_events'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 13 and not {'solution12_suites','solution12_requests','solution12_observations'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 12 and not {'solution12_manifests','solution12_commands','solution12_archives'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 10 and 'context09_network_history' not in tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 9 and not {'policy09_heads','context09_commands','context09_sources','context09_corpora','context09_plans','context09_jobs','model_quality09'} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 30
-                and not {"telemetry_state", "telemetry_outbox", "telemetry_capture", "telemetry_gaps"} <= tables
-            ):
+            if version >= 8 and not {'task08_builtins','task08_previews','task08_work','task08_actions','task08_attachment_names'} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 17 and "task_archive_events" not in tables:
+            if version >= 5 and not {'runtime07_operations', 'runtime07_events', 'runtime07_slot',
+                                     'runtime07_plans', 'runtime07_evidence'} <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 25 and not {"agent_versions", "agent_runs", "agent_operations"} <= tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 16 and not {"solution12_lifecycle", "solution12_sources"} <= tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 14 and not {"solution12_attempts", "solution12_attempt_events"} <= tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 13 and not {"solution12_suites", "solution12_requests", "solution12_observations"} <= tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 12 and not {"solution12_manifests", "solution12_commands", "solution12_archives"} <= tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if version >= 10 and "context09_network_history" not in tables:
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 9
-                and not {
-                    "policy09_heads",
-                    "context09_commands",
-                    "context09_sources",
-                    "context09_corpora",
-                    "context09_plans",
-                    "context09_jobs",
-                    "model_quality09",
-                }
-                <= tables
-            ):
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 8
-                and not {
-                    "task08_builtins",
-                    "task08_previews",
-                    "task08_work",
-                    "task08_actions",
-                    "task08_attachment_names",
-                }
-                <= tables
-            ):
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 5
-                and not {
-                    "runtime07_operations",
-                    "runtime07_events",
-                    "runtime07_slot",
-                    "runtime07_plans",
-                    "runtime07_evidence",
-                }
-                <= tables
-            ):
-                raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            if (
-                version >= 4
-                and not {
-                    "model_catalogs",
-                    "model_catalog_current",
-                    "model_technical",
-                    "model_download_policy",
-                    "model_download_plans",
-                    "model_download_operations",
-                    "model_download_commands",
-                    "model_download_events",
-                    "model_transfers",
-                    "model_interests",
-                    "model_cache",
-                    "model_installations",
-                    "model_byte_refs",
-                    "model_file_tombstones",
-                    "model_network_debits",
-                    "model_file_commands",
-                    "model_publications",
-                }
-                <= tables
-            ):
+            if version >= 4 and not {
+                "model_catalogs", "model_catalog_current", "model_technical", "model_download_policy",
+                "model_download_plans", "model_download_operations", "model_download_commands",
+                "model_download_events", "model_transfers", "model_interests", "model_cache",
+                "model_installations", "model_byte_refs", "model_file_tombstones", "model_network_debits", "model_file_commands", "model_publications",
+            } <= tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if tuple(rows[0]) != (self.installation_id, self.project_id, self.owner_id):
                 raise PersonalError(ErrorCode.IDENTITY_MISMATCH)
@@ -922,9 +784,8 @@ class Database:
                     self._conn.execute("BEGIN IMMEDIATE")
                     try:
                         yield self._conn
-                        capture = getattr(self, "telemetry_capture", None)
-                        if capture is not None:
-                            capture(self._conn)
+                        capture=getattr(self,"telemetry_capture",None)
+                        if capture is not None:capture(self._conn)
                         self._hit("before_commit")
                         self._conn.execute("COMMIT")
                     finally:
@@ -933,9 +794,8 @@ class Database:
                     self._hit("after_commit")
             except (sqlite3.Error, OSError) as exc:
                 raise self._storage_error(exc) from None
-        committed = getattr(self, "telemetry_committed", None)
-        if committed is not None:
-            committed()
+        committed=getattr(self,"telemetry_committed",None)
+        if committed is not None:committed()
 
     def close(self) -> None:
         if not self._closed:

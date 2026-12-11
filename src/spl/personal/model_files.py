@@ -23,7 +23,7 @@ def verification_seconds(size: int, *, minimum: int = 3) -> int:
     up to the existing60second full-file verification ceiling. Explicit caller
     deadlines remain authoritative and are never enlarged by verified().
     """
-    return min(60, max(minimum, (size + (256 << 20) - 1) // (256 << 20)))
+    return min(60,max(minimum,(size+(256<<20)-1)//(256<<20)))
 
 
 class ModelFiles:
@@ -36,7 +36,7 @@ class ModelFiles:
         self.check()
         total = 0
         partials = {}
-        for area in ("bytes", "staging"):
+        for area in ('bytes', 'staging'):
             for name in os.listdir(self.fds[area]):
                 try:
                     info = os.stat(name, dir_fd=self.fds[area], follow_symlinks=False)
@@ -45,9 +45,9 @@ class ModelFiles:
                     # full reservation still covers the destination growth.
                     continue
                 if not stat.S_ISREG(info.st_mode):
-                    raise ModelError("path_denied")
+                    raise ModelError('path_denied')
                 total += info.st_size
-                if area == "staging":
+                if area == 'staging':
                     partials[name] = info.st_size
         total += sum(max(0, size - partials.get(sha, 0)) for sha, size in (reservations or {}).items())
         return total
@@ -78,14 +78,8 @@ class ModelFiles:
             raise
 
     def error(self, exc: BaseException, phase: str) -> None:
-        self.io_errors.append(
-            {
-                "phase": phase,
-                "type": type(exc).__name__,
-                "code": getattr(exc, "code", "file_io"),
-                "errno": getattr(exc, "errno", None),
-            }
-        )
+        self.io_errors.append({"phase": phase, "type": type(exc).__name__,
+                               "code": getattr(exc, "code", "file_io"), "errno": getattr(exc, "errno", None)})
 
     def close_fd(self, fd: int) -> None:
         if any(isinstance(h, dict) and h.get("fd") == fd for h in self.unknown_handles):
@@ -145,8 +139,7 @@ class ModelFiles:
         return fd
 
     def verified(self, artifact: dict[str, Any], *, area: str = "bytes", seconds: float | None = None) -> bool:
-        if seconds is None:
-            seconds = verification_seconds(artifact["bytes"])
+        if seconds is None:seconds=verification_seconds(artifact['bytes'])
         deadline = time.monotonic() + seconds
         try:
             with self.opened(area, artifact["sha256"], os.O_RDONLY) as fd:
@@ -203,7 +196,6 @@ class ModelFiles:
             if not self.verified(artifact, seconds=60):
                 raise ModelError("artifact_hash_mismatch")
         from .model_facts import verify_embedded
-
         verify_embedded(self, technical)
         expected = technical["bundle_sha256"]
         if expected != bundle_digest(technical["files"]):

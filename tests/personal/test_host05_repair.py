@@ -78,32 +78,22 @@ def test_no_start_cancel_settles_while_gate_closed(dispatch_service, monkeypatch
     assert not life["execution_enabled"] if action == "stop" else life["queue_paused"]
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_full_fifo_refuses_renew_atomically_then_renews_same_receipt(tmp_path, legacy):
+@pytest.mark.parametrize('legacy',[False,True])
+def test_full_fifo_refuses_renew_atomically_then_renews_same_receipt(tmp_path,legacy):
     if legacy:
-        import hashlib
-        import json
-        import os
-        import sqlite3
+        import hashlib,json,os,sqlite3
         from pathlib import Path
-
-        fixtures = Path(__file__).parent / "fixtures"
-        raw = (fixtures / "historical-host10.sql").read_bytes()
-        provenance = json.loads((fixtures / "historical-host10-provenance.json").read_text())
-        assert hashlib.sha256(raw).hexdigest() == provenance["fixture_sha256"]
-        assert (
-            hashlib.sha256((fixtures / provenance["producer_file"]).read_bytes()).hexdigest()
-            == provenance["producer_sha256"]
-        )
-        root = Path(os.environ["SPL_PERSONAL_HOST_ROOT"])
-        root.mkdir(mode=0o700)
-        with sqlite3.connect(root / "host.sqlite3") as conn:
-            conn.executescript(raw.decode())
-        (root / "host.sqlite3").chmod(0o600)
+        fixtures=Path(__file__).parent/'fixtures'
+        raw=(fixtures/'historical-host10.sql').read_bytes()
+        provenance=json.loads((fixtures/'historical-host10-provenance.json').read_text())
+        assert hashlib.sha256(raw).hexdigest()==provenance['fixture_sha256']
+        assert hashlib.sha256((fixtures/provenance['producer_file']).read_bytes()).hexdigest()==provenance['producer_sha256']
+        root=Path(os.environ['SPL_PERSONAL_HOST_ROOT']);root.mkdir(mode=0o700)
+        with sqlite3.connect(root/'host.sqlite3') as conn:conn.executescript(raw.decode())
+        (root/'host.sqlite3').chmod(0o600)
     host = HostAuthority.open(tmp_path / "home")
     try:
-        if legacy:
-            first = host.lookup("expired")
+        if legacy:first=host.lookup('expired')
         else:
             first = host.request("regression", "expired", tool_demand(), wait_seconds=1)
             time.sleep(1.05)
@@ -116,7 +106,7 @@ def test_full_fifo_refuses_renew_atomically_then_renews_same_receipt(tmp_path, l
                 host.request("regression", "expired", tool_demand(), renew=True)
             assert refused.value.code == ErrorCode.QUEUE_FULL
         else:
-            assert host.request("regression", "expired", tool_demand(), renew=True) == before
+            assert host.request("regression", "expired", tool_demand(), renew=True)==before
         assert host.lookup("expired") == before
         assert len(host.resources()["waiting"]) == 32
         host.cancel_wait("waiting-0")
@@ -125,7 +115,7 @@ def test_full_fifo_refuses_renew_atomically_then_renews_same_receipt(tmp_path, l
             assert renewed["state"] == "queued" and renewed["seq"] == first["seq"]
             assert len(host.resources()["waiting"]) == 32
         else:
-            assert renewed == before and len(host.resources()["waiting"]) == 31
+            assert renewed==before and len(host.resources()["waiting"])==31
     finally:
         host.close()
 

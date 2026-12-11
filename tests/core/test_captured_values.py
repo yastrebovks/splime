@@ -1,5 +1,4 @@
 """Public source export/import snapshots module values into the published version."""
-
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,9 +17,7 @@ def module(path: Path, source: str):
 
 
 def test_values_and_nested_helper_are_frozen_in_published_source(tmp_path):
-    user = module(
-        tmp_path / "captured_user.py",
-        """
+    user = module(tmp_path / "captured_user.py", '''
 TAX = 0.2
 DATA = {"count": 2, "label": "invoice", "enabled": True, "empty": None,
         "tuple": (3, 4), "list": [5, 6], "flags": frozenset(("b", "a"))}
@@ -28,8 +25,7 @@ def helper(amount):
     return amount * (1 + TAX)
 def invoice(amount):
     return helper(amount), DATA
-""",
-    )
+''')
     expected = (12.0, dict(user.DATA))
     target = tmp_path / "invoice.yaml"
     try:
@@ -44,14 +40,10 @@ def invoice(amount):
         sys.modules.pop(user.__name__)
 
 
-@pytest.mark.parametrize(
-    "definition, typename",
-    [
-        ("object()", "object"),
-        ("{'nested': object()}", "object"),
-        ("float('inf')", "float"),
-    ],
-)
+@pytest.mark.parametrize("definition, typename", [
+    ("object()", "object"), ("{'nested': object()}", "object"),
+    ("float('inf')", "float"),
+])
 def test_unsupported_global_names_its_type_and_fix(tmp_path, definition, typename):
     user = module(tmp_path / "bad_capture.py", f"BAD = {definition}\ndef read():\n    return BAD\n")
     try:

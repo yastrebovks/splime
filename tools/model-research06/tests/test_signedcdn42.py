@@ -1,5 +1,4 @@
 """Signed-CDN compatibility: exact raw targets and staged authority, isolated inert TLS."""
-
 from copy import deepcopy
 import contextlib
 import io
@@ -18,14 +17,7 @@ from splime_research06.core import Refusal, digest, encoded
 from splime_research06.upstream import ResearchRunner
 from splime_research06.upstream_connector import Connector, FixtureConnector
 from splime_research06.upstream_contract import (
-    CONTRACT,
-    authorization,
-    checked_plan,
-    connection_credit,
-    envelope,
-    human_view,
-    request_bytes,
-    url_policy,
+    CONTRACT, authorization, checked_plan, connection_credit, envelope, human_view, request_bytes, url_policy,
 )
 from capacity42 import sample
 from upstream35_fixtures import OwnTLS
@@ -36,7 +28,6 @@ SIGNED = "/target?" + QUERY
 
 class SignedFixture(FixtureConnector):
     """Own live listener + exact synthetic targets. Never selectable by CLI/JSON."""
-
     def __init__(self, origin, targets=(SIGNED,)):
         super().__init__(origin)
         self.targets = frozenset(targets)
@@ -52,27 +43,18 @@ class SignedFixture(FixtureConnector):
 class Policy(unittest.TestCase):
     def test_sdk_open_serializes_same_exact_target_without_external_io(self):
         captured = []
-
         class Sock:
             def sendall(self, raw):
                 captured.append(raw)
-
             def makefile(self, *args, **kw):
-                return io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
-
+                return io.BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')
             def close(self):
                 pass
-
         transport = HTTPTransport()
         debits = []
         with patch.object(transport, "_connect", return_value=Sock()):
-            response = transport.open(
-                "https://us.aws.cdn.hf.co" + SIGNED,
-                1,
-                '"strong"',
-                debits.append,
-                deadline=time.monotonic() + 5,
-            )
+            response = transport.open("https://us.aws.cdn.hf.co" + SIGNED, 1, '"strong"',
+                debits.append, deadline=time.monotonic() + 5)
             response.close()
         self.assertEqual(captured[0].split(b" ")[1], SIGNED.encode())
         self.assertIn(b'If-Range: "strong"\r\n', captured[0])
@@ -113,46 +95,25 @@ class Policy(unittest.TestCase):
             request_bytes(dict(range="bytes=0-1\r\nAuthorization: secret"), url, "body", validator='"s"')
 
     def test_url_query_and_secret_refusals_sdk_fixture_scope(self):
-        for tail in (
-            "?token=x",
-            "?%74oken=x",
-            "?%2574oken=x",
-            "?Authorization=x",
-            "?password=x",
-            "?" + "&".join("x=1" for _ in range(33)),
-            "?x=" + "v" * 3072,
-            "#",
-            "#fragment",
-            "\\unsafe",
-            "\r\nHost:evil",
-        ):
+        for tail in ("?token=x", "?%74oken=x", "?%2574oken=x", "?Authorization=x", "?password=x",
+                     "?" + "&".join("x=1" for _ in range(33)), "?x=" + "v" * 3072,
+                     "#", "#fragment", "\\unsafe", "\r\nHost:evil"):
             with self.subTest(tail_digest=digest(tail.encode())):
                 with self.assertRaises(Refusal):
                     url_policy("https://github.com/" + tail)
-        for bad in (
-            "http://github.com/x",
-            "https://u:p@github.com/x",
-            "https://@github.com/x",
-            "https://github.com:444/x",
-            "https://github.com/x" + "a" * 4096,
-        ):
+        for bad in ("http://github.com/x", "https://u:p@github.com/x", "https://@github.com/x",
+                    "https://github.com:444/x", "https://github.com/x" + "a" * 4096):
             with self.assertRaises(Refusal):
                 url_policy(bad)
-        for bad in (
-            "https://us.aws.cdn.hf.co.evil/x",
-            "https://elsewhere.hf.co/x",
-            "https://127.0.0.1/x",
-            "https://research.test:443/x",
-        ):
+        for bad in ("https://us.aws.cdn.hf.co.evil/x", "https://elsewhere.hf.co/x", "https://127.0.0.1/x",
+                    "https://research.test:443/x"):
             with self.assertRaises((Refusal, ModelError)):
                 Connector().validate_url(bad)
 
     def test_human_view_preserves_private_record_without_signature_values(self):
-        raw = dict(
-            target="https://us.aws.cdn.hf.co" + SIGNED,
-            headers=dict(location="/a?Signature=SYNTHETIC-CANARY"),
-            attempts=[["payload-0", "headers", "https://github.com" + SIGNED]],
-        )
+        raw = dict(target="https://us.aws.cdn.hf.co" + SIGNED,
+                   headers=dict(location="/a?Signature=SYNTHETIC-CANARY"),
+                   attempts=[["payload-0", "headers", "https://github.com" + SIGNED]])
         before = encoded(raw)
         visible = encoded(human_view(raw))
         self.assertNotIn(b"synthetic%2F", visible)
@@ -180,18 +141,8 @@ class StagedTLS(unittest.TestCase):
         self.host.close()
         self.tls.close()
         self.assertEqual(self.tls.errors, [])
-        (self.base / "scenario.json").write_bytes(
-            encoded(
-                dict(
-                    test=self.id(),
-                    rows=self.rows,
-                    requests=self.tls.requests,
-                    inventory="FORBIDDEN",
-                    external=0,
-                    synthetic=True,
-                )
-            )
-        )
+        (self.base / "scenario.json").write_bytes(encoded(dict(test=self.id(), rows=self.rows,
+            requests=self.tls.requests, inventory="FORBIDDEN", external=0, synthetic=True)))
 
     def make(self, path="/redirect", budget=None):
         plan = self.tls.plan(("archive",))
@@ -199,25 +150,14 @@ class StagedTLS(unittest.TestCase):
         plan["store"] = str(self.base / f"run{len(self.runners)}")
         if budget is not None:
             plan["budget"] = budget
-        r = ResearchRunner(
-            Path(plan["store"]), self.host, plan, connector=SignedFixture(self.tls.origin, (SIGNED, path))
-        )
+        r = ResearchRunner(Path(plan["store"]), self.host, plan, connector=SignedFixture(self.tls.origin, (SIGNED, path)))
         self.runners.append(r)
         return r
 
     def approve(self, r, target=None, phase="headers", observation=None):
         res = r.resource("payload-0")
-        return r.authorize(
-            res["id"],
-            authorization(
-                r.plan,
-                res,
-                phase,
-                target or res["url"],
-                observation=observation,
-                approval="EXPLICIT SYNTHETIC FIXTURE ONLY",
-            ),
-        )
+        return r.authorize(res["id"], authorization(r.plan, res, phase, target or res["url"],
+            observation=observation, approval="EXPLICIT SYNTHETIC FIXTURE ONLY"))
 
     def head(self, r, g):
         result = r.perform("headers", "payload-0", g)
@@ -240,11 +180,8 @@ class StagedTLS(unittest.TestCase):
                 self.assertEqual(obs["status"], status)
                 self.assertEqual(obs["body_reads"], 0)
                 self.assertEqual(obs["location"], self.tls.url(SIGNED))
-                for target, observation in (
-                    (self.tls.url(SIGNED), None),
-                    (self.tls.url(SIGNED), "f" * 64),
-                    (self.tls.url(SIGNED + "x"), parent),
-                ):
+                for target, observation in ((self.tls.url(SIGNED), None), (self.tls.url(SIGNED), "f" * 64),
+                                            (self.tls.url(SIGNED + "x"), parent)):
                     with self.assertRaises(Refusal):
                         self.approve(r, target, observation=observation)
                 with self.assertRaisesRegex(Refusal, "HEAD_STATUS"):
@@ -261,21 +198,14 @@ class StagedTLS(unittest.TestCase):
                 out = r.perform("body", "payload-0", body)
                 self.assertEqual(out["logical"], "completed", out)
                 self.assertEqual(out["physical"][-1]["state"], "ended")
-                self.assertEqual(
-                    out["combined_application_debit"],
-                    3 * connection_credit() + r.resource("payload-0")["bytes"] + 1,
-                )
+                self.assertEqual(out["combined_application_debit"], 3 * connection_credit() + r.resource("payload-0")["bytes"] + 1)
                 self.assertEqual(self.tls.requests[-1]["path"], SIGNED)
                 self.assertEqual([q["method"] for q in self.tls.requests[start:]], ["HEAD", "HEAD", "GET"])
                 old_results = deepcopy(out["results"])
                 r.close()
-                r = ResearchRunner(
-                    r.root, self.host, r.plan, connector=SignedFixture(self.tls.origin), reopen=True
-                )
+                r = ResearchRunner(r.root, self.host, r.plan, connector=SignedFixture(self.tls.origin), reopen=True)
                 self.runners.append(r)
-                self.assertEqual(
-                    r.readback()["combined_application_debit"], out["combined_application_debit"]
-                )
+                self.assertEqual(r.readback()["combined_application_debit"], out["combined_application_debit"])
                 again = r.perform("body", "payload-0", body)
                 self.assertEqual(again["results"], old_results)
                 self.assertEqual(again["combined_application_debit"], out["combined_application_debit"])
@@ -329,13 +259,7 @@ class StagedTLS(unittest.TestCase):
         self.assertEqual(receipt["result"]["application_cap"], envelope(plan["resources"]))
         self.assertEqual(receipt["receipt_artifact"]["sha256"], digest(canonical.read_bytes()))
         self.assertNotIn("synthetic%2F", output.getvalue())
-        private = dict(
-            status="RECORDED",
-            exit_code=0,
-            action="readback",
-            errors=[],
-            result=dict(target=self.tls.url(SIGNED)),
-        )
+        private = dict(status="RECORDED", exit_code=0, action="readback", errors=[], result=dict(target=self.tls.url(SIGNED)))
         exact = self.base / "exact-canonical.json"
         ack, errors = cli.publish_receipt(exact, private)
         self.assertEqual(errors, [])
@@ -343,3 +267,4 @@ class StagedTLS(unittest.TestCase):
         self.assertEqual(json.loads(exact.read_bytes())["result"], private["result"])
         self.assertEqual(json.loads(exact.read_bytes())["status"], "UNACKNOWLEDGED")
         self.assertNotIn(b"synthetic%2F", encoded(human_view(private)))
+

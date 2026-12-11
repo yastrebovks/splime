@@ -110,9 +110,8 @@ def controller() -> dict[str, Any]:
         "os_session": final_session,
         "argv": argv,
     }
-    if not valid_controller(value) or _session_identity(value) != _session_identity(
-        {"boot": session["legacy_boot_sha256"], "os_session": session}
-    ):
+    if (not valid_controller(value) or _session_identity(value) != _session_identity(
+            {"boot": session["legacy_boot_sha256"], "os_session": session})):
         raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
     return value
 
@@ -151,11 +150,8 @@ def _same_controller(saved: Any, current: Any) -> bool:
     """New typed sessions survive clock drift; legacy proofs remain exact."""
     if not valid_controller(saved) or not valid_controller(current):
         return False
-    if (
-        saved["pid"] != current["pid"]
-        or saved["start"] != current["start"]
-        or not same_argv(saved["argv"], current["argv"])
-    ):
+    if (saved["pid"] != current["pid"] or saved["start"] != current["start"]
+            or not same_argv(saved["argv"], current["argv"])):
         return False
     if saved["version"] == 1 or current["version"] == 1:
         # No inferred OS session, historical rewrite, or legacy proof upgrade.
@@ -187,7 +183,8 @@ def _observation(value: Any) -> str:
         from spl.personal.os_session import session_witness
 
         now = session_witness()
-        if _session_identity(value) != _session_identity({"boot": now["legacy_boot_sha256"], "os_session": now}):
+        if _session_identity(value) != _session_identity({
+                "boot": now["legacy_boot_sha256"], "os_session": now}):
             return "unknown"
     current = snapshot(value["pid"])
     if current is None:
@@ -225,11 +222,11 @@ def totals(conn: sqlite3.Connection) -> dict[str, int]:
     seen: set[tuple[int, str, str, str]] = set()
     for row in conn.execute("SELECT * FROM file_io WHERE state!='ended'"):
         demand = json.loads(row["demand"])
-        if row["state"] == "retained":
+        if row['state']=='retained':
             # Closed copying handles, retained private runtime files. Their
             # disk remains charged across controller death/reopen; no physical
             # controller RSS/CPU/process is attributed to these bytes.
-            out["disk_bytes"] += demand["disk_bytes"]
+            out['disk_bytes']+=demand['disk_bytes']
             continue
         proof = json.loads(row["controller"])
         observed = 0
@@ -262,8 +259,7 @@ def recover(host: Any, guard: IOGuard) -> list[str]:
     ended_keys = []
     with host.transaction() as conn:
         for row in conn.execute("SELECT * FROM file_io WHERE state!='ended'").fetchall():
-            if row["state"] == "retained":
-                continue
+            if row['state']=='retained':continue
             old = json.loads(row["owner"])
             if not isinstance(old, dict) or any(
                 old.get(k) != owner[k] for k in ("version", "root", "device", "inode", "lock_device", "lock_inode")
@@ -321,16 +317,13 @@ def lookup(host: Any, guard: IOGuard, key: str) -> dict[str, Any] | None:
         return dict(row)
 
 
-def _refuse(host, conn, key, reason, decision, cause=None):
-    receipt = host._refusal(conn, key, "file_io_begin", reason, decision, host._lifecycle(conn))
-    conn.commit()  # durable refusal is not erased by transaction error rollback
+def _refuse(host,conn,key,reason,decision,cause=None):
+    receipt=host._refusal(conn,key,'file_io_begin',reason,decision,host._lifecycle(conn))
+    conn.commit() # durable refusal is not erased by transaction error rollback
     from .host_resources import HostAdmissionRefusal
-
-    error = HostAdmissionRefusal(receipt)
-    if cause is not None:
-        raise error from cause
+    error=HostAdmissionRefusal(receipt)
+    if cause is not None:raise error from cause
     raise error
-
 
 def begin(
     host: Any, guard: IOGuard, key: str, disk_bytes: int, *, profile: dict[str, Any] | None = None
@@ -340,18 +333,11 @@ def begin(
     if not isinstance(key, str) or not 1 <= len(key) <= 200:
         raise PersonalError(ErrorCode.INVALID_SCHEMA)
     requested = requested_profile(disk_bytes, profile)
-    try:
-        proof = controller()
-    except (PersonalError, OSError) as primary:
+    try:proof = controller()
+    except (PersonalError,OSError) as primary:
         with host.transaction() as conn:
-            _refuse(
-                host,
-                conn,
-                key,
-                "controller_identity_unproven",
-                dict(phase="controller_identity", policy=host._policy(conn), requested_profile=requested),
-                cause=primary,
-            )
+            _refuse(host,conn,key,'controller_identity_unproven',dict(phase='controller_identity',
+                    policy=host._policy(conn),requested_profile=requested),cause=primary)
 
     def previous(conn: sqlite3.Connection) -> dict[str, Any] | None:
         old = conn.execute("SELECT * FROM file_io WHERE key=?", (key,)).fetchone()
@@ -364,11 +350,7 @@ def begin(
         )
         if original != requested or json.loads(old["owner"]) != owner:
             raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
-        if (
-            old["epoch"] != host.epoch
-            or not _same_controller(json.loads(old["controller"]), proof)
-            or old["state"] != "running"
-        ):
+        if old["epoch"] != host.epoch or not _same_controller(json.loads(old["controller"]), proof) or old["state"] != "running":
             raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         return dict(old)
 
@@ -382,18 +364,9 @@ def begin(
     raw = command(["/bin/ps", "-p", str(proof["pid"]), "-o", "rss="])
     if not raw or not raw.isdigit() or observation(proof) != "live":
         with host.transaction() as conn:
-            _refuse(
-                host,
-                conn,
-                key,
-                "telemetry_unknown",
-                dict(
-                    phase="controller_rss",
-                    policy=host._policy(conn),
-                    requested_profile=requested,
-                    readings=dict(controller_rss_kib=int(raw) if raw and raw.isdigit() else None),
-                ),
-            )
+            _refuse(host,conn,key,'telemetry_unknown',dict(phase='controller_rss',
+                    policy=host._policy(conn),requested_profile=requested,
+                    readings=dict(controller_rss_kib=int(raw) if raw and raw.isdigit() else None)))
     p = requested["profile"]
     demand = {
         "schema_version": 1,
@@ -415,17 +388,12 @@ def begin(
             return old
         existing = conn.execute("SELECT count(*) FROM file_io WHERE state NOT IN('ended','retained')").fetchone()[0]
         if existing:
-            _refuse(
-                host,
-                conn,
-                key,
-                "existing_io",
-                dict(phase="existing_io", existing_io_count=existing, policy=host._policy(conn), demand=demand),
-            )
-        decision = dict(phase="admission")
-        reason = host._availability(conn, demand, sample, decision=decision)
+            _refuse(host,conn,key,'existing_io',dict(phase='existing_io',existing_io_count=existing,
+                    policy=host._policy(conn),demand=demand))
+        decision = dict(phase='admission')
+        reason = host._availability(conn,demand,sample,decision=decision)
         if reason:
-            _refuse(host, conn, key, reason, decision)
+            _refuse(host,conn,key,reason,decision)
         conn.execute(
             "INSERT INTO file_io VALUES(?,?,?,?,?,?,?,?)",
             (
@@ -441,7 +409,6 @@ def begin(
         )
         conn.execute("INSERT INTO file_io_requests VALUES(?,?)", (key, json.dumps(requested)))
     return {"key": key, "state": "running"}
-
 
 def finish(host: Any, guard: IOGuard, key: str, *, handles_closed: bool) -> bool:
     """Called only after close/join; bool is trusted owner input, never HTTP proof."""
@@ -463,62 +430,31 @@ def finish(host: Any, guard: IOGuard, key: str, *, handles_closed: bool) -> bool
         conn.execute("UPDATE file_io SET state='ended',reason='io_handles_closed_joined' WHERE key=?", (key,))
     return True
 
-
-def retain_runtime(host: Any, guard: IOGuard, key: str, *, handles_closed: bool) -> bool:
+def retain_runtime(host: Any,guard: IOGuard,key: str,*,handles_closed: bool)->bool:
     """Positive copy-handle end without freeing the private runtime disk.
 
     Trusted supervisor only, no client receipt, no deletion or new launch.
     Reopen retains the charge until addressed cleanup actually removes files.
     """
-    if handles_closed is not True:
-        return False
-    owner = guard.owner()
-    proof = controller()
-    with host.transaction() as c:
-        row = c.execute("SELECT * FROM file_io WHERE key=?", (key,)).fetchone()
-        if (
-            row is None
-            or row["epoch"] != host.epoch
-            or json.loads(row["owner"]) != owner
-            or not _same_controller(json.loads(row["controller"]), proof)
-            or row["state"] not in {"running", "retained"}
-        ):
-            return False
-        c.execute(
-            "UPDATE file_io SET state='retained',reason='runtime_copy_handles_ended_disk_retained' WHERE key=?", (key,)
-        )
+    if handles_closed is not True:return False
+    owner=guard.owner();proof=controller()
+    with host.transaction()as c:
+        row=c.execute('SELECT * FROM file_io WHERE key=?',(key,)).fetchone()
+        if row is None or row['epoch']!=host.epoch or json.loads(row['owner'])!=owner or not _same_controller(json.loads(row['controller']),proof) or row['state']not in{'running','retained'}:return False
+        c.execute("UPDATE file_io SET state='retained',reason='runtime_copy_handles_ended_disk_retained' WHERE key=?",(key,))
     return True
 
-
-def retire_runtime(host: Any, guard: IOGuard, key: str, cleanup_key: str, *, files_removed: bool) -> bool:
+def retire_runtime(host: Any,guard: IOGuard,key: str,cleanup_key: str,*,files_removed: bool)->bool:
     """Retire closed retained disk only after current owned cleanup removed it."""
-    if files_removed is not True:
-        return False
-    owner = guard.owner()
-    proof = controller()
-    with host.transaction() as c:
-        old = c.execute("SELECT * FROM file_io WHERE key=?", (key,)).fetchone()
-        work = c.execute("SELECT * FROM file_io WHERE key=?", (cleanup_key,)).fetchone()
-        if old is None:
-            return False
-        if old["state"] == "ended":
-            return True
-        if (
-            old["state"] != "retained"
-            or work is None
-            or work["state"] != "running"
-            or work["epoch"] != host.epoch
-            or json.loads(work["owner"]) != owner
-            or not _same_controller(json.loads(work["controller"]), proof)
-        ):
-            return False
-        previous = json.loads(old["owner"])
-        if any(
-            previous.get(k) != owner[k] for k in ("version", "root", "device", "inode", "lock_device", "lock_inode")
-        ):
-            return False
-        c.execute(
-            "UPDATE file_io SET state='ended',reason='retained_runtime_files_removed_by_owned_cleanup' WHERE key=?",
-            (key,),
-        )
+    if files_removed is not True:return False
+    owner=guard.owner();proof=controller()
+    with host.transaction()as c:
+        old=c.execute('SELECT * FROM file_io WHERE key=?',(key,)).fetchone()
+        work=c.execute('SELECT * FROM file_io WHERE key=?',(cleanup_key,)).fetchone()
+        if old is None:return False
+        if old['state']=='ended':return True
+        if old['state']!='retained'or work is None or work['state']!='running'or work['epoch']!=host.epoch or json.loads(work['owner'])!=owner or not _same_controller(json.loads(work['controller']),proof):return False
+        previous=json.loads(old['owner'])
+        if any(previous.get(k)!=owner[k]for k in('version','root','device','inode','lock_device','lock_inode')):return False
+        c.execute("UPDATE file_io SET state='ended',reason='retained_runtime_files_removed_by_owned_cleanup' WHERE key=?",(key,))
     return True

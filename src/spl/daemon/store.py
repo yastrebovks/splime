@@ -64,13 +64,10 @@ class RegistryStore:
 
     def __init__(self, home: Path | None = None):
         from spl.daemon.storage_base import default_home
-
         with core_operation15(home or default_home()):
-            try:
-                self._initialize(home)
+            try:self._initialize(home)
             except BaseException:
-                if "_storage" in self.__dict__:
-                    self._storage.close()
+                if '_storage' in self.__dict__:self._storage.close()
                 raise
 
     def _initialize(self, home: Path | None = None):
@@ -617,13 +614,13 @@ class RegistryStore:
     def get_object_decomposition(self, object_version_id: str) -> dict[str, Any]:
         return self.objects.get_object_decomposition(object_version_id)
 
-    def object_version_exists(self, version_id: str) -> bool:
+    def object_version_exists(self,version_id: str) -> bool:
         return self.objects.object_version_exists(version_id)
 
-    def opaque_source(self, version_id: str, *, max_bytes: int = 32768) -> dict[str, Any]:
-        return self.objects.opaque_source(version_id, max_bytes=max_bytes)
+    def opaque_source(self,version_id: str,*,max_bytes: int=32768) -> dict[str,Any]:
+        return self.objects.opaque_source(version_id,max_bytes=max_bytes)
 
-    def data_references(self, version_id: str | None = None) -> list[dict[str, Any]]:
+    def data_references(self,version_id: str | None=None) -> list[dict[str,Any]]:
         return self.objects.data_references(version_id)
 
     def prepared_validation_facts(

@@ -62,22 +62,22 @@ RUN_TRANSITIONS = {
 
 
 # A cancellation request is distinct from proof that its worker process ended.
-CANONICAL_RUN_STATUSES |= {"cancelling", "cancel_unknown"}
-LOCAL_RUN_STATUSES |= {"cancelling", "cancelled", "cancel_unknown"}
-REMOTE_RUN_STATUSES |= {"cancelling", "cancel_unknown"}
-TERMINAL_RUN_STATUSES |= {"cancel_unknown"}
-ACTIVE_REMOTE_RUN_STATUSES = REMOTE_RUN_STATUSES - TERMINAL_RUN_STATUSES - {"queued", "cancelling"}
-for _state in ("queued", "starting", "preparing_environment", "running"):
-    RUN_TRANSITIONS["local"][_state] |= {"cancelling", "cancelled", "cancel_unknown"}
-RUN_TRANSITIONS["local"]["cancelling"] = frozenset({"cancelled", "cancel_unknown", "succeeded", "failed"})
-RUN_TRANSITIONS["local"]["cancelled"] = frozenset()
-RUN_TRANSITIONS["local"]["cancel_unknown"] = frozenset()
-for _state in ("assigned", "fetching_object", "preparing", "running"):
-    RUN_TRANSITIONS["remote"][_state] |= {"cancelling"}
-RUN_TRANSITIONS["remote"]["queued"] |= {"cancel_unknown"}
-RUN_TRANSITIONS["remote"]["cancelling"] = frozenset({"cancelled", "cancel_unknown"})
-RUN_TRANSITIONS["remote"]["cancel_unknown"] = frozenset({"cancelled"})
-RUN_TRANSITIONS["lease_expired"]["cancelling"] = frozenset({"cancel_unknown"})
+CANONICAL_RUN_STATUSES |= {'cancelling', 'cancel_unknown'}
+LOCAL_RUN_STATUSES |= {'cancelling', 'cancelled', 'cancel_unknown'}
+REMOTE_RUN_STATUSES |= {'cancelling', 'cancel_unknown'}
+TERMINAL_RUN_STATUSES |= {'cancel_unknown'}
+ACTIVE_REMOTE_RUN_STATUSES = REMOTE_RUN_STATUSES - TERMINAL_RUN_STATUSES - {'queued', 'cancelling'}
+for _state in ('queued', 'starting', 'preparing_environment', 'running'):
+    RUN_TRANSITIONS['local'][_state] |= {'cancelling', 'cancelled', 'cancel_unknown'}
+RUN_TRANSITIONS['local']['cancelling'] = frozenset({'cancelled', 'cancel_unknown', 'succeeded', 'failed'})
+RUN_TRANSITIONS['local']['cancelled'] = frozenset()
+RUN_TRANSITIONS['local']['cancel_unknown'] = frozenset()
+for _state in ('assigned', 'fetching_object', 'preparing', 'running'):
+    RUN_TRANSITIONS['remote'][_state] |= {'cancelling'}
+RUN_TRANSITIONS['remote']['queued'] |= {'cancel_unknown'}
+RUN_TRANSITIONS['remote']['cancelling'] = frozenset({'cancelled', 'cancel_unknown'})
+RUN_TRANSITIONS['remote']['cancel_unknown'] = frozenset({'cancelled'})
+RUN_TRANSITIONS['lease_expired']['cancelling'] = frozenset({'cancel_unknown'})
 
 
 def allowed_predecessors(target: str, *, mode: str) -> frozenset[str]:

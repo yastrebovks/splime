@@ -331,28 +331,14 @@ def test_schema3_integrity_rejects_bootstrap_tampering(tmp_path: Path, field: st
 def test_post_release_archive_and_deployer_preserve_base_compatibility(tmp_path):
     from copy import deepcopy
     from tools.deploy_console_release import unpack
-
-    workspace = tmp_path / "workspace"
-    frontend = workspace / "spl-frontend"
-    commit = _create_frontend_repository(frontend)
-    contract = deepcopy(CONTRACT)
-    contract["components"]["console"].update(
-        version=CONTRACT["version"] + ".post1", source_ref="v" + CONTRACT["version"] + ".post1"
-    )
-    built = build_console_artifact(
-        workspace_root=workspace,
-        frontend_root=frontend,
-        contract=contract,
-        output_root=workspace / "artifacts" / "post",
-        source_commit=commit,
-        built_at=BUILT_AT,
-        source_date_epoch=SOURCE_DATE_EPOCH,
-    )
-    assert built.archive_path.name == "splime-console-" + CONTRACT["version"] + ".post1.tar.gz"
-    stage = unpack(
-        built.archive_path, _sha256(built.archive_path), tmp_path / "unpacked", CONTRACT["version"] + ".post1"
-    )
-    payload = json.loads((stage / "build.json").read_text())
-    assert payload["release_id"] == CONTRACT["release_id"]
-    assert payload["version"] == CONTRACT["version"] + ".post1"
-    assert payload["source"]["ref"] == "v" + payload["version"]
+    workspace=tmp_path/'workspace';frontend=workspace/'spl-frontend'
+    commit=_create_frontend_repository(frontend)
+    contract=deepcopy(CONTRACT)
+    contract['components']['console'].update(version=CONTRACT['version']+'.post1',source_ref='v'+CONTRACT['version']+'.post1')
+    built=build_console_artifact(workspace_root=workspace,frontend_root=frontend,contract=contract,output_root=workspace/'artifacts'/'post',source_commit=commit,built_at=BUILT_AT,source_date_epoch=SOURCE_DATE_EPOCH)
+    assert built.archive_path.name=='splime-console-'+CONTRACT['version']+'.post1.tar.gz'
+    stage=unpack(built.archive_path,_sha256(built.archive_path),tmp_path/'unpacked',CONTRACT['version']+'.post1')
+    payload=json.loads((stage/'build.json').read_text())
+    assert payload['release_id']==CONTRACT['release_id']
+    assert payload['version']==CONTRACT['version']+'.post1'
+    assert payload['source']['ref']=='v'+payload['version']

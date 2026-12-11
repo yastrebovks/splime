@@ -320,17 +320,13 @@ def register_object_routes(
                 if confirmation is not None:
                     record["server_publication"] = confirmation
                     if not confirmation["confirmed"]:
-                        return json_response(
-                            {
-                                "error": "The object is stored locally, but server publication was not confirmed. "
-                                "Do not publish again: check client.sync_status() for this publication.",
-                                **confirmation,
-                                "local_object_id": record["id"],
-                                "version_id": record["version_id"],
-                            },
-                            HTTPStatus.GATEWAY_TIMEOUT
-                            if confirmation["code"] == "publication_confirmation_timeout"
-                            else HTTPStatus.CONFLICT,
-                        )
+                        return json_response({
+                            "error": "The object is stored locally, but server publication was not confirmed. "
+                                     "Do not publish again: check client.sync_status() for this publication.",
+                            **confirmation,
+                            "local_object_id": record["id"],
+                            "version_id": record["version_id"],
+                        }, HTTPStatus.GATEWAY_TIMEOUT if confirmation["code"] == "publication_confirmation_timeout"
+                           else HTTPStatus.CONFLICT)
         record["environment_build"] = runtime.prepare_object_environment(record)
         return json_response(record, HTTPStatus.CREATED)

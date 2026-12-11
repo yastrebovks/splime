@@ -107,3 +107,5 @@ class HelperEnvironmentManager(BaseEnvironmentManager):
 
     def _path_refusal_message(self, target: Path) -> str:
         return f"refusing to modify helper environment outside daemon home: {target}"
+
+

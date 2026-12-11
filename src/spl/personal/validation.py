@@ -265,7 +265,6 @@ def _semantic(kind: str, obj: Any, *, _historical_calendar: bool = False) -> Non
                     nominal_seconds(obj["nominal_utc"])
                 return
             from .timezones18 import zone as pinned_zone
-
             zone = pinned_zone(obj["timezone"])
             if obj["kind"] == "once":
                 local = datetime.fromisoformat(obj["local_date"] + "T" + obj["local_time"]).replace(tzinfo=zone, fold=0)

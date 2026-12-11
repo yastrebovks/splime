@@ -330,9 +330,7 @@ def test_v1_concurrent_upgrade_and_question_guards(tmp_path, ids):
             return store.health()
 
     with ThreadPoolExecutor(2) as pool:
-        assert all(
-            v["schema_version"] == SCHEMA_VERSION and v["integrity_check"] == "ok" for v in pool.map(opened, range(2))
-        )
+        assert all(v["schema_version"] == SCHEMA_VERSION and v["integrity_check"] == "ok" for v in pool.map(opened, range(2)))
     with PersonalStore(home, *ids, reserve_bytes=0) as store:
         for sql in (
             "UPDATE questions SET text='replacement' WHERE id=?",

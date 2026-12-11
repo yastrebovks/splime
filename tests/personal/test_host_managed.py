@@ -59,13 +59,7 @@ def _record_starts(monkeypatch, command, *, finish_direct_payload=False):
 
 def test_instant_payload_waits_for_identity_and_host_bind(monkeypatch, tmp_path):
     payload = tmp_path / "payload.json"
-    command = [
-        sys.executable,
-        "-c",
-        "import json,os,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp()})); print('done')",
-        str(payload),
-        RUN_ID,
-    ]
+    command = [sys.executable, "-c", "import json,os,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp()})); print('done')", str(payload), RUN_ID]
     witnesses = []
     observations = []
     observe = host_managed.identity
@@ -101,13 +95,7 @@ def test_instant_payload_waits_for_identity_and_host_bind(monkeypatch, tmp_path)
 @pytest.mark.parametrize("failure", ["identity", "bind"])
 def test_unproven_identity_or_host_binding_never_sends_go(monkeypatch, tmp_path, failure):
     payload = tmp_path / "payload"
-    command = [
-        sys.executable,
-        "-c",
-        "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')",
-        str(payload),
-        RUN_ID,
-    ]
+    command = [sys.executable, "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')", str(payload), RUN_ID]
     observations = []
     bindings = []
     observe = host_managed.identity
@@ -146,13 +134,7 @@ def test_supervisor_must_acknowledge_readiness_before_identity(monkeypatch, tmp_
     monkeypatch.setattr(process_module, "__file__", str(tmp_path / "_process.py"))
     observations = []
     monkeypatch.setattr(host_managed, "identity", lambda *args: observations.append(args))
-    command = [
-        sys.executable,
-        "-c",
-        "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')",
-        str(payload),
-        RUN_ID,
-    ]
+    command = [sys.executable, "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')", str(payload), RUN_ID]
     starts = _record_starts(monkeypatch, command)
     with pytest.raises(RuntimeError, match="supervisor exited before readiness") as refusal:
         _manager(tmp_path, lambda _: pytest.fail("unexpected Host bind")).process(RUN_ID, command, timeout=3)
@@ -164,13 +146,7 @@ def test_supervisor_must_acknowledge_readiness_before_identity(monkeypatch, tmp_
 
 def test_host_binding_uses_original_deadline_without_starting_payload(monkeypatch, tmp_path):
     payload = tmp_path / "payload"
-    command = [
-        sys.executable,
-        "-c",
-        "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')",
-        str(payload),
-        RUN_ID,
-    ]
+    command = [sys.executable, "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('ran')", str(payload), RUN_ID]
     elapsed = 0
     clock = SimpleNamespace(monotonic=lambda: time.monotonic() + elapsed, sleep=time.sleep)
     monkeypatch.setattr(process_module, "time", clock)
@@ -200,20 +176,14 @@ def test_supervisor_identity_stays_live_and_unchanged_while_payload_runs(tmp_pat
             listener.bind(endpoint)
             listener.listen(1)
             listener.settimeout(3)
-            command = [
-                sys.executable,
-                "-c",
-                "import json,os,socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp()}).encode()+b'\\n'); assert s.recv(1)==b'G'; print('done')",
-                endpoint,
-                RUN_ID,
-            ]
+            command = [sys.executable, "-c", "import json,os,socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp()}).encode()+b'\\n'); assert s.recv(1)==b'G'; print('done')", endpoint, RUN_ID]
             with ThreadPoolExecutor(max_workers=1) as executor:
                 result = executor.submit(manager.process, RUN_ID, command, timeout=3)
                 connection, _ = listener.accept()
                 with connection:
                     connection.settimeout(3)
                     actual = json.loads(connection.makefile("rb").readline())
-                    (witness,) = witnesses
+                    witness, = witnesses
                     assert actual["pid"] != witness["pid"]
                     assert actual["pgid"] == witness["pgid"] == witness["pid"]
                     assert dispatch_process.alive(witness)
@@ -227,16 +197,10 @@ def test_supervisor_identity_stays_live_and_unchanged_while_payload_runs(tmp_pat
 
 @pytest.mark.parametrize("termination_signal", [signal.SIGTERM, signal.SIGKILL])
 def test_supervisor_preserves_payload_signal_result(tmp_path, termination_signal):
-    command = [
-        sys.executable,
-        "-c",
-        "import os,sys; os.kill(os.getpid(), int(sys.argv[1]))",
-        str(termination_signal),
-        RUN_ID,
-    ]
+    command = [sys.executable, "-c", "import os,sys; os.kill(os.getpid(), int(sys.argv[1]))", str(termination_signal), RUN_ID]
     witnesses = []
     result = _manager(tmp_path, witnesses.append).process(RUN_ID, command, timeout=3)
     assert result.returncode == -termination_signal
     assert result.stdout == result.stderr == ""
-    (witness,) = witnesses
+    witness, = witnesses
     assert not dispatch_process.alive(witness)

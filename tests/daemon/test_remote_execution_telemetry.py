@@ -178,7 +178,7 @@ def _exercise_remote_job(
     )
     try:
         # This fixture exercises terminal delivery without cancellation.
-        monkeypatch.setattr(runtime, "_server_run_cancellation_state", lambda *_: "running")
+        monkeypatch.setattr(runtime, '_server_run_cancellation_state', lambda *_: 'running')
         runtime._execute_server_job(_job(claim_id), "connection-1")  # noqa: SLF001
         return updates
     finally:

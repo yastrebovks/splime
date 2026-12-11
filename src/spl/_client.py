@@ -1673,16 +1673,10 @@ class SPLClient:
 
     def hardware(self=None, *, rescan=False):
         """Read this client's local machine; this grants no execution rights."""
-        if self is not None and getattr(self, "_personal_home", None) is not None:
+        if self is not None and getattr(self,'_personal_home',None) is not None:
             from spl.personal.local_python.mcp import PersonalClient
-
-            return (
-                PersonalClient(self._personal_home).call("/local-ai/hardware/rescan", {})
-                if rescan
-                else PersonalClient(self._personal_home).call("/local-ai/hardware")
-            )
+            return PersonalClient(self._personal_home).call('/local-ai/hardware/rescan',{}) if rescan else PersonalClient(self._personal_home).call('/local-ai/hardware')
         from spl.hardware import hardware
-
         return hardware(rescan=rescan)
 
     def __init__(
@@ -1730,47 +1724,38 @@ class SPLClient:
     def models(self):
         from spl.model_client import ModelClient
         import sys
-
         if self._embedded_backend is not None:
-            raise ValueError("Owner models are unavailable in embedded public mode.")
-        task = sys.modules.get("splime_task")
-        if task is not None:
-            return task.client.models
+            raise ValueError('Owner models are unavailable in embedded public mode.')
+        task=sys.modules.get('splime_task')
+        if task is not None:return task.client.models
         if self._personal_home is None:
-            raise ValueError("Provide personal_home=/absolute/path and start Personal for this home.")
-        if not hasattr(self, "_model_client"):
-            self._model_client = ModelClient(self._personal_home)
+            raise ValueError('Provide personal_home=/absolute/path and start Personal for this home.')
+        if not hasattr(self,'_model_client'):self._model_client=ModelClient(self._personal_home)
         return self._model_client
 
     @property
     def media(self):
         from spl.model_client import MediaClient
-
-        if self._embedded_backend is not None or self._personal_home is None:
-            raise ValueError("Owner media requires personal_home=/absolute/path.")
-        if not hasattr(self, "_media_client"):
-            self._media_client = MediaClient(transport=self.models.client)
+        if self._embedded_backend is not None or self._personal_home is None:raise ValueError('Owner media requires personal_home=/absolute/path.')
+        if not hasattr(self,'_media_client'):self._media_client=MediaClient(transport=self.models.client)
         return self._media_client
 
     @property
     def personal_usage(self):
         from spl.usage_client import PersonalUsageClient
-
         if self._embedded_backend is not None or self._personal_home is None:
-            raise ValueError("Owner usage controls require personal_home=/absolute/path.")
-        if not hasattr(self, "_personal_usage_client"):
-            self._personal_usage_client = PersonalUsageClient(self._personal_home)
+            raise ValueError('Owner usage controls require personal_home=/absolute/path.')
+        if not hasattr(self,'_personal_usage_client'):self._personal_usage_client=PersonalUsageClient(self._personal_home)
         return self._personal_usage_client
 
     @property
     def agents(self):
         from spl.agent_client import AgentClient
-
         if self._embedded_backend is not None:
-            raise ValueError("Owner agents are unavailable in embedded public mode.")
+            raise ValueError('Owner agents are unavailable in embedded public mode.')
         if self._personal_home is None:
-            raise ValueError("Provide personal_home=/absolute/path and start Personal for this home.")
-        if not hasattr(self, "_agent_client"):
+            raise ValueError('Provide personal_home=/absolute/path and start Personal for this home.')
+        if not hasattr(self, '_agent_client'):
             self._agent_client = AgentClient(self._personal_home)
         return self._agent_client
 
@@ -3297,7 +3282,7 @@ class SPLClient:
 
     def cancel(self, run: RemoteRun) -> dict[str, Any]:
         if not isinstance(run, RemoteRun) or run._client is not self:
-            raise ValueError("Cancel a Run handle belonging to this client.")
+            raise ValueError('Cancel a Run handle belonging to this client.')
         return run.cancel()
 
     def runs(self, *, local: bool = False) -> list[dict[str, Any]]:

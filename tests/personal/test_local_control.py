@@ -84,40 +84,31 @@ async def login(app, auth):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "failure,status,code,retryable",
-    [
-        (TypeError("private-request-marker /private/example"), 500, "internal_error", False),
-        (RuntimeError("private-request-marker /private/example"), 500, "internal_error", False),
-        ("storage_io", 503, "storage_io", True),
-        ("storage_busy", 503, "storage_busy", True),
-    ],
-)
-async def test_http_unknown_errors_are_internal_and_typed_storage_errors_stay_retryable(
-    local, monkeypatch, failure, status, code, retryable
-):
-    from spl.personal.errors import ErrorCode, PersonalError
-
-    service, auth, _, app = local
-    client, headers = await login(app, auth)
-
+@pytest.mark.parametrize('failure,status,code,retryable',[
+    (TypeError('private-request-marker /private/example'),500,'internal_error',False),
+    (RuntimeError('private-request-marker /private/example'),500,'internal_error',False),
+    ('storage_io',503,'storage_io',True),
+    ('storage_busy',503,'storage_busy',True),
+])
+async def test_http_unknown_errors_are_internal_and_typed_storage_errors_stay_retryable(local,monkeypatch,failure,status,code,retryable):
+    from spl.personal.errors import ErrorCode,PersonalError
+    service,auth,_,app=local
+    client,headers=await login(app,auth)
     def fail_preview(body):
-        if isinstance(failure, str):
-            raise PersonalError(ErrorCode(failure))
+        if isinstance(failure,str):raise PersonalError(ErrorCode(failure))
         raise failure
-
     with monkeypatch.context() as patch:
-        patch.setattr(service.hub_recipes, "preview", fail_preview)
-        response = await client.post("/personal/v1/hub/preview", headers=headers, json={})
-    value = await response.get_json()
-    assert response.status_code == status
-    assert value["error"]["code"] == code and value["error"]["message"] == code
-    assert value["error"]["retryable"] is retryable
-    assert value["error"]["correlation_id"]
-    assert "private-request-marker" not in str(value) and "/private/example" not in str(value)
-    assert value["installation_id"] == auth.installation and value["generation"] == auth.generation
+        patch.setattr(service.hub_recipes,'preview',fail_preview)
+        response=await client.post('/personal/v1/hub/preview',headers=headers,json={})
+    value=await response.get_json()
+    assert response.status_code==status
+    assert value['error']['code']==code and value['error']['message']==code
+    assert value['error']['retryable'] is retryable
+    assert value['error']['correlation_id']
+    assert 'private-request-marker' not in str(value) and '/private/example' not in str(value)
+    assert value['installation_id']==auth.installation and value['generation']==auth.generation
     # A failed import does not invalidate the existing owner session.
-    assert (await client.get("/personal/v1/session", headers=headers)).status_code == 200
+    assert (await client.get('/personal/v1/session',headers=headers)).status_code==200
 
 
 @pytest.mark.asyncio
@@ -259,7 +250,6 @@ def test_rotation_preserves_local_session_and_late_logout_family():
         auth.session(rotated)
     assert auth.session(fresh)
 
-
 @pytest.mark.asyncio
 async def test_local_session_survives_long_idle_over_http_and_logout_still_revokes(local):
     service, auth, core, app = local
@@ -267,44 +257,28 @@ async def test_local_session_survives_long_idle_over_http_and_logout_still_revok
     auth.clock = lambda: now[0]
     client, headers = await login(app, auth)
     now[0] = 31 * 24 * 3600
-    response = await client.get("/personal/v1/session", headers=headers)
+    response = await client.get('/personal/v1/session', headers=headers)
     assert response.status_code == 200
-    data = (await response.get_json())["data"]
-    assert data["idle_seconds"] is None and data["absolute_seconds"] is None
-    assert (await client.delete("/personal/v1/session", headers=headers)).status_code == 200
-    assert (await client.get("/personal/v1/session", headers=headers)).status_code == 401
+    data = (await response.get_json())['data']
+    assert data['idle_seconds'] is None and data['absolute_seconds'] is None
+    assert (await client.delete('/personal/v1/session', headers=headers)).status_code == 200
+    assert (await client.get('/personal/v1/session', headers=headers)).status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_import_quota_response_contains_bounded_numeric_storage_details(local, monkeypatch):
-    service, auth, _, app = local
-    client, headers = await login(app, auth)
-    quota = service.host.policy()["limits"]["model_storage_quota_bytes"]
-    monkeypatch.setattr(service.local_ai, "storage_bytes", lambda: quota + 1)
-    response = await client.post(
-        "/personal/v1/local-ai/imports/uploads",
-        headers=headers,
-        json={"operation_id": new_id(), "filename": "fixture.gguf", "bytes": 86, "task": "image.generate"},
-    )
-    assert response.status_code == 409
-    error = (await response.get_json())["error"]
-    assert error["code"] == "model_storage_limit"
-    storage = error["details"]["storage"]
-    assert storage["used_bytes"] == quota + 1 and storage["quota_bytes"] == quota and storage["quota_exceeded"] is True
-    assert storage["staging_bytes"] == 86 and storage["managed_copy_bytes"] == 86
-    assert all(type(value) in {int, bool} for value in storage.values())
-    assert set(storage) == {
-        "used_bytes",
-        "quota_bytes",
-        "existing_staging_bytes",
-        "staging_bytes",
-        "managed_copy_bytes",
-        "free_disk_bytes",
-        "reserve_bytes",
-        "deduplicated_bytes",
-        "quota_exceeded",
-        "disk_exceeded",
-    }
+async def test_import_quota_response_contains_bounded_numeric_storage_details(local,monkeypatch):
+    service,auth,_,app=local
+    client,headers=await login(app,auth)
+    quota=service.host.policy()['limits']['model_storage_quota_bytes']
+    monkeypatch.setattr(service.local_ai,'storage_bytes',lambda:quota+1)
+    response=await client.post('/personal/v1/local-ai/imports/uploads',headers=headers,json={'operation_id':new_id(),'filename':'fixture.gguf','bytes':86,'task':'image.generate'})
+    assert response.status_code==409
+    error=(await response.get_json())['error'];assert error['code']=='model_storage_limit'
+    storage=error['details']['storage']
+    assert storage['used_bytes']==quota+1 and storage['quota_bytes']==quota and storage['quota_exceeded'] is True
+    assert storage['staging_bytes']==86 and storage['managed_copy_bytes']==86
+    assert all(type(value) in {int,bool} for value in storage.values())
+    assert set(storage)=={'used_bytes','quota_bytes','existing_staging_bytes','staging_bytes','managed_copy_bytes','free_disk_bytes','reserve_bytes','deduplicated_bytes','quota_exceeded','disk_exceeded'}
 
 
 @pytest.mark.asyncio

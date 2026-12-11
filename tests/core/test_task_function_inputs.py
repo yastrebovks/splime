@@ -1,5 +1,4 @@
 """Official task forms use files and readable results without altering schemas."""
-
 import os
 from pathlib import Path
 import shutil
@@ -8,10 +7,9 @@ import spl.personal
 
 
 def test_official_function_media_form_and_readable_meeting_notes():
-    node = os.environ.get("SPL_NODE") or shutil.which("node")
-    assert node
-    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
-    script = r"""
+    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
+    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
+    script=r'''
       import assert from 'node:assert/strict';
       const {functionInputSchema,inputFields}=await import(process.argv[1]+'/inputs.js');
       const {readableResult,speakerTimeline}=await import(process.argv[1]+'/task-result.js');
@@ -45,43 +43,33 @@ def test_official_function_media_form_and_readable_meeting_notes():
       assert.equal((stopped.match(/Open stage result/g)||[]).length,1,'An undispatched stage has no saved result');
       assert.ok(!stopped.includes('<h3>Result</h3>'),'A completed child is not final meeting notes');
       screen.retire();
-    """
-    result = subprocess.run(
-        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
-    )
-    assert result.returncode == 0, result.stderr
-
+    '''
+    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
+    assert result.returncode==0,result.stderr
 
 def test_function_handoff_is_persisted_before_navigation():
-    node = os.environ.get("SPL_NODE") or shutil.which("node")
-    assert node
-    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
-    script = """const {PythonScreen}=await import(process.argv[1]+'/python.js');
+    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
+    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
+    script='''const {PythonScreen}=await import(process.argv[1]+'/python.js');
 let saved={revision:0,text:''};const client={session:{installation_id:'home'},isSessionLoss:()=>false,call:async(path,o)=>{if(o?.method==='PUT'){if(o.body.expected_revision!==saved.revision)throw Error('revision');saved={revision:saved.revision+1,text:o.body.text};}return saved;}};
 const h={owner:()=> 'owner',owns:()=>true,render:()=>{}};
 const first=new PythonScreen(client,h);first.solutions=[{id:'notes',input_schema:{properties:{transcript:{type:'object'}},required:[]}}];
 const transcript={segments:[{start:0,end:1,text:'Mira sends the draft by Friday.'}]};
 await first.stageFunctionInputs('notes',{transcript,notes_language:'en'});
 const refreshed=new PythonScreen(client,h);await refreshed.restoreRunDraft();
-if(refreshed.buffer().selected!=='notes'||JSON.stringify(refreshed.buffer().values.transcript)!==JSON.stringify(transcript))throw Error('Handoff lost on refresh');"""
-    result = subprocess.run(
-        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
-    )
-    assert result.returncode == 0, result.stderr
-
+if(refreshed.buffer().selected!=='notes'||JSON.stringify(refreshed.buffer().values.transcript)!==JSON.stringify(transcript))throw Error('Handoff lost on refresh');'''
+    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
+    assert result.returncode==0,result.stderr
 
 def test_nullable_string_paste_and_edit_preserve_crlf():
-    node = os.environ.get("SPL_NODE") or shutil.which("node")
-    assert node
-    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
-    script = """const {PythonScreen}=await import(process.argv[1]+'/python.js');
+    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
+    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
+    script='''const {PythonScreen}=await import(process.argv[1]+'/python.js');
 const screen=new PythonScreen({session:{installation_id:'home'}},{owner:()=> 'owner',owns:()=>true,render:()=>{},route:()=> 'overview'});
 screen.solutions=[{id:'text',input_schema:{properties:{body:{anyOf:[{type:'string'},{type:'null'}],default:null}}}}];screen.select('text');
 const target={tagName:'TEXTAREA',dataset:{argument:'body'},selectionStart:0,selectionEnd:0,value:'',setRangeText(text){this.value=text.replaceAll('\\r\\n','\\n');}};
 let prevented=false;const text='a,b\\r\\n1,2\\r\\n';if(!screen.pasteString({target,clipboardData:{getData:()=>text},preventDefault(){prevented=true;}})||!prevented||screen.buffer().values.body!==text)throw Error('Nullable paste changed');
 target.value='a,b\\n1,3\\n';screen.input(target);clearTimeout(screen.runDraftTimer);
-if(screen.buffer().values.body!=='a,b\\r\\n1,3\\r\\n')throw Error('Nullable edit changed original line endings');"""
-    result = subprocess.run(
-        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
-    )
-    assert result.returncode == 0, result.stderr
+if(screen.buffer().values.body!=='a,b\\r\\n1,3\\r\\n')throw Error('Nullable edit changed original line endings');'''
+    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
+    assert result.returncode==0,result.stderr

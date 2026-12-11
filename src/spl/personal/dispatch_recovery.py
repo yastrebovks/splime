@@ -103,8 +103,7 @@ def completed_result(
     artifact = store.artifact(published[0][0])
     require(store.read_artifact(artifact["id"]) == value_bytes)
     from .task_tools import validate_artifact
-
-    validation = validate_artifact(store, task["id"], raw["result"], artifact)
+    validation = validate_artifact(store, task['id'], raw['result'], artifact)
     return {
         "run_id": d["run_id"],
         "epoch": d["epoch"],

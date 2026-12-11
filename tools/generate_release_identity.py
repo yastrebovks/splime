@@ -391,9 +391,8 @@ def generate(
 
 
 def render_sdk_client_pin(text: str, version: str) -> str:
-    rendered, count = re.subn(r'"splime==[^"]+"', f'"splime=={version}"', text)
-    if count != 1:
-        raise ReleaseChainError("A client must declare exactly one pinned SDK requirement.")
+    rendered,count=re.subn(r'"splime==[^"]+"',f'"splime=={version}"',text)
+    if count!=1:raise ReleaseChainError('A client must declare exactly one pinned SDK requirement.')
     return rendered
 
 
@@ -476,9 +475,8 @@ def _render_text_versions(
     replacements[workspace_root / "spl-server" / "pyproject.toml"].append(
         (r'"splime==[^"]+"', f'"splime=={version}"'),
     )
-    plugin = workspace_root / "spl-plugin" / "pyproject.toml"
-    if plugin.exists():
-        replacements[plugin] = [(r'"splime==[^"]+"', f'"splime=={version}"')]
+    plugin=workspace_root / "spl-plugin" / "pyproject.toml"
+    if plugin.exists():replacements[plugin]=[(r'"splime==[^"]+"', f'"splime=={version}"')]
     cache_identity = f"release={release_id}-schema{contract['server_schema_target']}"
     for relative in ("app.js", "bootstrap/consoleApp.js", "actions/commands.js"):
         replacements[workspace_root / "spl-frontend" / relative] = [
@@ -505,8 +503,7 @@ def _render_text_versions(
             if count == 0:
                 raise ReleaseChainError(f"public version pattern {pattern!r} was not found in {path}")
         rendered_outputs[path] = rendered
-    if plugin.exists():
-        rendered_outputs[plugin] = render_sdk_client_pin(plugin.read_text(encoding="utf-8"), version)
+    if plugin.exists():rendered_outputs[plugin]=render_sdk_client_pin(plugin.read_text(encoding='utf-8'),version)
     return rendered_outputs
 
 

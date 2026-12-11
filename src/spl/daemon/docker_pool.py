@@ -1362,80 +1362,33 @@ class DockerPool:
         except (OSError, subprocess.TimeoutExpired) as exc:
             LOGGER.warning("failed to remove owned Docker container %s: %s", name, exc)
 
-
 # Appended to existing daemon/docker_pool.py; one Docker backend, no resource ledger.
-def docker_source_config(profile, public, *, role, network=None, proxy_ip=None, proxy_private=None):
+def docker_source_config(profile,public,*,role,network=None,proxy_ip=None,proxy_private=None):
     """Closed Engine API counterpart of this pool's hardening for source jobs."""
     from pathlib import Path
-
-    public = Path(public)
-    proxy = role == "proxy"
-    limits = profile["limits"]
-    memory = (128 << 20) if proxy else limits["memory_bytes"]
-    cpu = 250 if proxy else limits["cpu_millicores"]
-    pids = 8 if proxy else limits["processes"]
-    host = {
-        "NetworkMode": "bridge" if proxy or profile["network"]["mode"] == "full" else network or "none",
-        "CapDrop": ["ALL"],
-        "CapAdd": [] if proxy else profile["capabilities"],
-        "SecurityOpt": ["no-new-privileges:true"],
-        "ReadonlyRootfs": True if proxy else profile["read_only"],
-        "Init": True,
-        "Tmpfs": {"/tmp": "rw,nosuid,nodev,size=" + str(min(4 << 30, max(16 << 20, (memory or 512 << 20) // 2)))},
-        "LogConfig": {"Type": "json-file", "Config": {"max-size": "1m", "max-file": "2"}},
-        "Mounts": [],
-    }
-    if memory is not None:
-        host.update(Memory=memory, MemorySwap=memory)
-    if cpu is not None:
-        host["NanoCpus"] = cpu * 1_000_000
-    if pids is not None:
-        host["PidsLimit"] = pids
-
-    def mount(source, target, readonly=True):
-        host["Mounts"].append(
-            {
-                "Type": "bind",
-                "Source": str(source),
-                "Target": target,
-                "ReadOnly": readonly,
-                "BindOptions": {"Propagation": "rprivate"},
-            }
-        )
-
-    env = ["HOME=/tmp", "PYTHONDONTWRITEBYTECODE=1", "PYTHONUNBUFFERED=1", "PYTHONUTF8=1", "XDG_CACHE_HOME=/tmp/.cache"]
+    public=Path(public)
+    proxy=role=='proxy';limits=profile['limits']
+    memory=(128<<20) if proxy else limits['memory_bytes'];cpu=250 if proxy else limits['cpu_millicores'];pids=8 if proxy else limits['processes']
+    host={'NetworkMode':'bridge' if proxy or profile['network']['mode']=='full' else network or 'none',
+          'CapDrop':['ALL'],'CapAdd':[] if proxy else profile['capabilities'],
+          'SecurityOpt':['no-new-privileges:true'],'ReadonlyRootfs':True if proxy else profile['read_only'],
+          'Init':True,'Tmpfs':{'/tmp':'rw,nosuid,nodev,size='+str(min(4<<30,max(16<<20,(memory or 512<<20)//2)))},
+          'LogConfig':{'Type':'json-file','Config':{'max-size':'1m','max-file':'2'}},'Mounts':[]}
+    if memory is not None:host.update(Memory=memory,MemorySwap=memory)
+    if cpu is not None:host['NanoCpus']=cpu*1_000_000
+    if pids is not None:host['PidsLimit']=pids
+    def mount(source,target,readonly=True):host['Mounts'].append({'Type':'bind','Source':str(source),'Target':target,'ReadOnly':readonly,'BindOptions':{'Propagation':'rprivate'}})
+    env=['HOME=/tmp','PYTHONDONTWRITEBYTECODE=1','PYTHONUNBUFFERED=1','PYTHONUTF8=1','XDG_CACHE_HOME=/tmp/.cache']
     if proxy:
-        mount(proxy_private, "/proxy")
-        host["Sysctls"] = {"net.ipv4.ip_forward": "0"}
-        cmd = ["-I", "-B", "/proxy/proxy.py", "/proxy/config.json"]
-        image = __import__("spl.personal.sandbox_profile", fromlist=["BASE_IMAGE"]).BASE_IMAGE
+        mount(proxy_private,'/proxy');host['Sysctls']={'net.ipv4.ip_forward':'0'}
+        cmd=['-I','-B','/proxy/proxy.py','/proxy/config.json'];image=__import__('spl.personal.sandbox_profile',fromlist=['BASE_IMAGE']).BASE_IMAGE
     else:
-        mount(public, "/splime")
-        for item in profile["mounts"]:
-            mount(item["source"], item["target"], item["mode"] == "ro")
-        cmd = ["-I", "-B", "/splime/entry.py"]
-        image = profile["image"]
-        if profile["network"]["mode"] == "allowlist":
-            host["Dns"] = ["127.0.0.1"]
-            uri = "http://" + proxy_ip + ":3128"
-            env += [k + "=" + uri for k in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]]
-            env += [
-                "NO_PROXY=",
-                "no_proxy=",
-                "ALL_PROXY=",
-                "all_proxy=",
-                "SSL_CERT_FILE=/splime/proxy-ca.pem",
-                "REQUESTS_CA_BUNDLE=/splime/proxy-ca.pem",
-            ]
-    return {
-        "Image": image,
-        "Entrypoint": ["python"],
-        "Cmd": cmd,
-        "User": "65532:65532" if proxy or not profile["root"] else "0:0",
-        "WorkingDir": "/tmp",
-        "Env": env,
-        "Healthcheck": {"Test": ["NONE"]},
-        "HostConfig": host,
-        "OpenStdin": False,
-        "Tty": False,
-    }
+        mount(public,'/splime')
+        for item in profile['mounts']:mount(item['source'],item['target'],item['mode']=='ro')
+        cmd=['-I','-B','/splime/entry.py'];image=profile['image']
+        if profile['network']['mode']=='allowlist':
+            host['Dns']=['127.0.0.1'];uri='http://'+proxy_ip+':3128'
+            env += [k+'='+uri for k in ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy']]
+            env += ['NO_PROXY=','no_proxy=','ALL_PROXY=','all_proxy=','SSL_CERT_FILE=/splime/proxy-ca.pem','REQUESTS_CA_BUNDLE=/splime/proxy-ca.pem']
+    return {'Image':image,'Entrypoint':['python'],'Cmd':cmd,'User':'65532:65532' if proxy or not profile['root'] else '0:0',
+            'WorkingDir':'/tmp','Env':env,'Healthcheck':{'Test':['NONE']},'HostConfig':host,'OpenStdin':False,'Tty':False}

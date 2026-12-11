@@ -44,8 +44,7 @@ class PersonalAdmission:
     @contextmanager
     def serial_admission(self) -> Iterator[None]:
         with core_operation15(self.registry.home):
-            with self._serial_admission15():
-                yield
+            with self._serial_admission15():yield
 
     @contextmanager
     def _serial_admission15(self) -> Iterator[None]:
@@ -61,10 +60,10 @@ class PersonalAdmission:
             os.close(fd)
 
     def _check(self, value: dict[str, Any], capability_version: int) -> dict[str, Any]:
-        if type(capability_version) is not int or capability_version not in (1, 2):
+        if type(capability_version) is not int or capability_version not in (1,2):
             raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
         value = document("dispatch_document", value)
-        if value["capability_version"] != capability_version:
+        if value['capability_version'] != capability_version:
             raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
         if (
             value["scope"] != self.scope
@@ -82,7 +81,7 @@ class PersonalAdmission:
             or value["context"]["tool_digests"] != [value["tool_digest"]]
             or value["grant"]["effects"] != "read_selected_write_task"
             or value["grant"]["output_namespace"] != value["output_namespace"]
-            or (value["capability_version"] == 1 and value["grant"]["input_refs"])
+            or (value['capability_version']==1 and value["grant"]["input_refs"])
         ):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         return value
@@ -191,7 +190,7 @@ class PersonalAdmission:
             return result
 
     def cancel(self, value: dict[str, Any]) -> dict[str, Any]:
-        value = self._check(value, value.get("capability_version", 1))
+        value = self._check(value, value.get('capability_version',1))
         hashed = digest(value)
         key = value["key"]
         # The absence check and tombstone insert must serialize with commit B,
@@ -280,9 +279,8 @@ class PersonalAdmission:
         self.fault("control_writer_after_commit")
         return token
 
-    def settle_startup_refusal(
-        self, key: str, hashed: str, proof: dict[str, Any], diagnostic: dict[str, Any] | None
-    ) -> dict[str, Any] | None:
+    def settle_startup_refusal(self, key: str, hashed: str, proof: dict[str, Any],
+                               diagnostic: dict[str, Any] | None) -> dict[str, Any] | None:
         """Non-executing settlement under the caller's correlated Host end fence.
 
         BEGIN IMMEDIATE serializes the no-GO check, control writer and terminal
@@ -297,48 +295,24 @@ class PersonalAdmission:
                 return decode(row["outcome"])
             supervisor = decode(row["supervisor_identity"]) if row["supervisor_identity"] else None
             lineage = proof["lineage"]
-            if (
-                lineage["attempt_id"] != key
-                or lineage["dispatch_digest"] != hashed
-                or lineage["run_id"] != row["run_id"]
-                or row["start_permitted"]
-                or row["child_identity"] is not None
+            if (lineage["attempt_id"] != key or lineage["dispatch_digest"] != hashed
+                or lineage["run_id"] != row["run_id"] or row["start_permitted"] or row["child_identity"] is not None
                 or decode(row["document"])["task_id"] != lineage["task_id"]
-                or (
-                    supervisor is not None
-                    and (
-                        proof["preparation"] is None
-                        or any(
-                            supervisor.get(k) != proof["preparation"].get(k)
-                            for k in ("pid", "start", "pgid", "boot", "nonce", "argv")
-                        )
-                    )
-                )
-            ):
+                or (supervisor is not None and (proof["preparation"] is None or any(
+                    supervisor.get(k) != proof["preparation"].get(k)
+                    for k in ("pid", "start", "pgid", "boot", "nonce", "argv"))))):
                 return None
             token = new_id()
             self.storage._conn.execute(
                 "UPDATE personal_dispatch_inbox SET writer_token=?,writer_epoch=writer_epoch+1 WHERE scope=? AND key=?",
-                (token, self.scoped, key),
-            )
-            outcome = {
-                "run_id": row["run_id"],
-                "epoch": row["accepted_epoch"],
-                "status": "cancelled" if row["cancel_requested"] else "failed",
-                "reason": "cancelled_before_start"
-                if row["cancel_requested"]
-                else diagnostic["primary"]["code"]
-                if diagnostic
-                else "startup_exited_before_GO",
-                "active_ms": 0,
-                "returncode": proof["wait"]["details"]["returncode"],
-                "startup_reconciliation": {
-                    "physical_proof": proof,
-                    "diagnostic": diagnostic,
-                    "core_GO": False,
-                    "preparation_created": True,
-                },
-            }
+                (token, self.scoped, key))
+            outcome = {"run_id": row["run_id"], "epoch": row["accepted_epoch"],
+                       "status": "cancelled" if row["cancel_requested"] else "failed",
+                       "reason": "cancelled_before_start" if row["cancel_requested"] else
+                                 diagnostic["primary"]["code"] if diagnostic else "startup_exited_before_GO",
+                       "active_ms": 0, "returncode": proof["wait"]["details"]["returncode"],
+                       "startup_reconciliation": {"physical_proof": proof, "diagnostic": diagnostic,
+                                                  "core_GO": False, "preparation_created": True}}
             return self.complete(key, hashed, token, outcome)
 
     def observe_startup_unknown(self, key: str, hashed: str) -> dict[str, Any] | None:
@@ -348,14 +322,8 @@ class PersonalAdmission:
             row = self._row(self.storage._conn, key, hashed)
             if row is None or row["outcome"] or row["start_permitted"] or row["child_identity"]:
                 return None
-            outcome = {
-                "run_id": row["run_id"],
-                "epoch": row["accepted_epoch"],
-                "status": "needs_review",
-                "reason": "startup_end_or_receipt_unknown",
-                "active_ms": None,
-                "returncode": None,
-            }
+            outcome = {"run_id": row["run_id"], "epoch": row["accepted_epoch"], "status": "needs_review",
+                       "reason": "startup_end_or_receipt_unknown", "active_ms": None, "returncode": None}
             return self.complete(key, hashed, row["writer_token"], outcome)
 
     def complete(self, key: str, hashed: str, writer: str, outcome: dict[str, Any]) -> dict[str, Any]:

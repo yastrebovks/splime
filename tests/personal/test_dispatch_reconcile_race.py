@@ -1,28 +1,18 @@
 """A worker's exact terminal commit is an idempotent public reconcile read."""
-
 from copy import deepcopy
 
 import pytest
 
 from spl.personal.errors import ErrorCode, PersonalError
 from spl.personal.validation import new_id
-from .test_dispatch04 import accepted, dispatch_service as dispatch_service, http_client
+from .test_dispatch04 import accepted, dispatch_service, http_client
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "case",
-    [
-        "same_commit",
-        "writer_changed",
-        "attempt_changed",
-        "digest_changed",
-        "run_changed",
-        "epoch_changed",
-        "outcome_changed",
-        "still_pending",
-    ],
-)
+@pytest.mark.parametrize("case", [
+    "same_commit", "writer_changed", "attempt_changed", "digest_changed",
+    "run_changed", "epoch_changed", "outcome_changed", "still_pending",
+])
 async def test_http_reconcile_terminal_commit_race(dispatch_service, monkeypatch, case):
     service, version, profile = dispatch_service
     engine = service.engine
@@ -30,14 +20,9 @@ async def test_http_reconcile_terminal_commit_race(dispatch_service, monkeypatch
     assert engine.thread is None
     monkeypatch.setattr(engine, "_spawn", lambda *args, **kwargs: None)
     task = accepted(service, version)
-    service.dispatch_task(
-        task["id"],
-        {
-            "expected_revision": task["revision"],
-            "capability_version": 1,
-            "profile_digest": profile,
-        },
-    )
+    service.dispatch_task(task["id"], {
+        "expected_revision": task["revision"], "capability_version": 1, "profile_digest": profile,
+    })
 
     def interrupt_after_core_commit(phase):
         if phase == "no_start_cancel_after_daemon_commit":
@@ -116,7 +101,5 @@ async def test_http_reconcile_terminal_commit_race(dispatch_service, monkeypatch
         assert service.store.task(task["id"])["revision"] == committed_revisions[0]
     assert len(service.registry.store.list_runs()) == 1
     with service.store.transaction() as connection:
-        assert (
-            connection.execute("SELECT count(*) FROM action_ledger WHERE task_id=?", (task["id"],)).fetchone()[0] == 1
-        )
+        assert connection.execute("SELECT count(*) FROM action_ledger WHERE task_id=?", (task["id"],)).fetchone()[0] == 1
     assert not engine.children

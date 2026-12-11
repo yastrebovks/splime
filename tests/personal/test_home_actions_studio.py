@@ -1,5 +1,4 @@
 """Home shortcuts use saved Studio state without overwriting an owner draft."""
-
 from copy import deepcopy
 import json
 import os
@@ -8,36 +7,23 @@ import subprocess
 
 import pytest
 
-from .test_local_python import python_service as python_service
-from .test_local_control import local as local, login
+from .test_local_python import python_service
+from .test_local_control import local, login
 from .test_studio_presets import text_config
 from spl.personal.validation import new_id
 
 
-ROOT = Path(__file__).parents[2] / "src/spl/personal/console/local"
+ROOT = Path(__file__).parents[2] / 'src/spl/personal/console/local'
 
 
 def node(body):
-    subprocess.run(
-        [
-            os.environ["SPL_NODE"],
-            "--input-type=module",
-            "-e",
-            'import assert from "node:assert/strict";\n'
-            "import {StudioPresets} from "
-            + json.dumps((ROOT / "studio-presets.js").as_uri())
-            + ";\n"
-            + HARNESS
-            + "\n"
-            + body,
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    subprocess.run([os.environ['SPL_NODE'], '--input-type=module', '-e',
+                    'import assert from "node:assert/strict";\n'
+                    'import {StudioPresets} from '+json.dumps((ROOT/'studio-presets.js').as_uri())+';\n'
+                    + HARNESS + '\n' + body], check=True, capture_output=True, text=True)
 
 
-HARNESS = r"""
+HARNESS = r'''
 globalThis.document={documentElement:{lang:'en'},visibilityState:'visible',querySelector:()=>null,querySelectorAll:()=>[]};
 globalThis.location={hash:'#studio/preset/card?from=home'};
 globalThis.history={replaceState:(_a,_b,url)=>location.hash=url};
@@ -68,11 +54,11 @@ const hooks={owner:()=>1,owns:()=>true,render:()=>{},route:()=>location.hash.spl
 const screen=()=>new StudioPresets({client,h:hooks});
 const writes=()=>calls.filter(c=>c.request.method==='POST');
 const runWrites=()=>writes().filter(c=>c.path==='/studio/runs');
-"""
+'''
 
 
 def test_home_saved_choice_keeps_original_draft_and_reloads_isolated_inputs():
-    node(r"""
+    node(r'''
 const original={revision:7,value:{editor:{...copy(card),name:'Draft name',config:{...copy(config),prompt:'Unsaved {{text}}'}},values:{text:'α\r\nβ',removed:'kept in original'},remember:true,pendingSave:{operation_id:'accepted-save'}}};
 records.set('card',copy(original));const s=screen();await s.enter();
 assert.ok(s.homeDraftChoice);assert.equal(s.editor,null);assert.equal(writes().length,0);
@@ -88,11 +74,11 @@ await reloaded.action('run');const accepted=runWrites()[0].request.body;
 assert.equal(accepted.preset_id,'card');assert.equal(accepted.version,2);assert.equal(accepted.configuration,undefined);
 assert.deepEqual(accepted.inputs,{text:'α\r\nβ'});assert.deepEqual(records.get('card'),original);
 s.retire();reloaded.retire();
-""")
+''')
 
 
 def test_home_draft_choice_and_later_save_never_replace_source_record():
-    node(r"""
+    node(r'''
 const original={revision:4,value:{editor:{...copy(card),config:{...copy(config),prompt:'Draft {{text}}'}},values:{text:'retained input'},variantValues:{mask:'media:kept'},remember:true}};
 records.set('card',copy(original));const s=screen();await s.enter();await s.action('home-use-draft');
 const isolated=s.draftId;assert.equal(s.editor.config.prompt,'Draft {{text}}');assert.equal(s.values.text,'retained input');
@@ -101,34 +87,30 @@ const reloaded=screen();await reloaded.enter();assert.equal(reloaded.homeDraftCh
 await reloaded.save();assert.equal(reloaded.draftId,isolated);assert.deepEqual(records.get('card'),original);
 assert.ok(writes().filter(c=>c.path.startsWith('/studio/drafts/')).every(c=>c.path!=='/studio/drafts/card'));
 assert.equal(runWrites().length,0);s.retire();reloaded.retire();
-""")
+''')
 
 
-@pytest.mark.parametrize("kind", ["native", "text", "function", "agent", "workflow"])
+@pytest.mark.parametrize('kind', ['native', 'text', 'function', 'agent', 'workflow'])
 def test_home_opens_latest_saved_config_for_every_kind_and_reuses_inputs(kind):
-    node(
-        "card.config.kind="
-        + json.dumps(kind)
-        + r""";if(card.config.kind==='workflow')card.config.steps=[];
+    node('card.config.kind='+json.dumps(kind)+r''';if(card.config.kind==='workflow')card.config.steps=[];
 records.set('card',{revision:2,value:{editor:copy(card),values:{text:'typed but not run'},remember:true}});
 const original=copy(records.get('card')),s=screen();await s.enter();
 assert.equal(s.homeDraftChoice,null);assert.equal(s.editor.config.kind,card.config.kind);assert.equal(s.values.text,'typed but not run');
 assert.notEqual(s.draftId,'card');assert.deepEqual(records.get('card'),original);assert.equal(runWrites().length,0);
 assert.match(s.homeButton(card),/data-sp="home-pin"/);s.retire();
-"""
-    )
+''')
 
 
 def test_edit_scenario_preserves_normal_existing_editor_behavior():
-    node(r"""
+    node(r'''
 location.hash='#studio/presets/edit/card';records.set('card',{revision:8,value:{editor:{...copy(card),name:'Existing edit'},values:{text:'original input'}}});
 const s=screen();await s.enter();assert.equal(s.editor.name,'Existing edit');assert.equal(s.draftId,'card');
 assert.equal(s.values.text,'original input');assert.equal(s.homeDraftChoice,null);assert.equal(writes().length,0);s.retire();
-""")
+''')
 
 
 def test_home_reload_reviews_new_saved_revision_and_preserves_prior_branch():
-    node(r"""
+    node(r'''
 const s=screen();await s.enter();const branch=s.draftId,original=copy(records.get(branch));
 card.name='New saved name';card.revision++;  // rename keeps config_version unchanged
 const renamed=screen();await renamed.enter();assert.ok(renamed.homeDraftChoice);await renamed.action('home-use-saved');
@@ -137,30 +119,30 @@ const priorId=renamed.draftId,prior=copy(records.get(priorId));card.config.promp
 const changed=screen();await changed.enter();assert.ok(changed.homeDraftChoice);await changed.action('home-use-saved');
 assert.equal(changed.editor.config.prompt,'New saved {{text}}');assert.deepEqual(records.get(priorId),prior);
 assert.equal(runWrites().length,0);s.retire();renamed.retire();changed.retire();
-""")
+''')
 
 
 def test_home_pin_is_separate_from_studio_pin_and_conflict_keeps_inputs():
-    node(r"""
+    node(r'''
 const s=screen();s.editor=copy(card);s.values={text:'do not lose'};s.homeState=copy(home);
 await s.action('home-pin','card');assert.equal(card.pinned,false);assert.equal(s.homeState.actions[0].id,'card');
 assert.match(s.homeButton(card),/Unpin from Home/);await s.action('home-unpin','card');assert.equal(home.actions.length,0);
 assert.ok(writes().every(c=>c.path==='/experience/home'));assert.equal(runWrites().length,0);
 home.revision++;const count=writes().length;await s.action('home-pin','card');
 assert.equal(writes().length,count+1);assert.match(s.homeError,/another tab/);assert.equal(s.values.text,'do not lose');assert.equal(s.editor.name,'Saved');s.retire();
-""")
+''')
 
 
 def test_save_and_pin_saves_configuration_before_shortcut_without_execution():
-    node(r"""
+    node(r'''
 location.hash='#studio/presets/new?draft=new';const s=screen();s.draftId='new';s.draftRevision=0;s.editor=copy(card);s.card=null;s.values={text:'input kept'};s.homeState=copy(home);
 await s.action('save-pin');const saved=writes().findIndex(c=>c.path==='/studio/presets'),pinned=writes().findIndex(c=>c.path==='/experience/home');
 assert.ok(saved>=0&&pinned>saved);assert.equal(runWrites().length,0);assert.equal(s.values.text,'input kept');assert.match(location.hash,/studio\/preset\//);s.retire();
-""")
+''')
 
 
 def test_studio_unpin_undo_restores_exact_order_and_alias_without_preset_mutation():
-    node(r"""
+    node(r'''
 home.actions=[{kind:'internal',id:'chat',name:'Talk'},{kind:'preset',id:'card',name:'My middle action'},{kind:'preset',id:'another',name:null}];
 const original=copy(home.actions),s=screen();s.homeState=copy(home);s.editor=copy(card);s.card=copy(card);s.values={text:'my input'};s.undoId='separate-archive';
 await s.action('home-unpin','card');assert.deepEqual(home.actions,[original[0],original[2]]);
@@ -170,11 +152,11 @@ await s.action('home-undo');assert.deepEqual(home.actions,original);assert.equal
 const last=writes().at(-1);assert.equal(last.request.body.action,'save');assert.equal(last.request.body.expected_revision,expected);
 assert.deepEqual(last.request.body.actions,original);assert.equal(s.values.text,'my input');assert.equal(card.pinned,false);assert.equal(s.undoId,'separate-archive');
 assert.ok(writes().every(c=>c.path==='/experience/home'));assert.equal(runWrites().length,0);s.retire();
-""")
+''')
 
 
 def test_studio_home_undo_conflict_keeps_snapshot_and_local_inputs_without_retry():
-    node(r"""
+    node(r'''
 home.actions=[{kind:'internal',id:'chat',name:null},{kind:'preset',id:'card',name:'Middle'},{kind:'preset',id:'another',name:'Last'}];
 const s=screen();s.homeState=copy(home);s.editor={...copy(card),name:'Unsaved edit'};s.values={text:'α\r\nβ'};
 await s.action('home-unpin','card');const receipt=copy(s.homeUndo),afterRemoval=copy(s.homeState);
@@ -182,76 +164,48 @@ home={revision:home.revision+1,actions:[...home.actions,{kind:'internal',id:'run
 await s.action('home-undo');assert.equal(writes().length,count+1);assert.deepEqual(home,foreign);assert.deepEqual(s.homeUndo,receipt);
 assert.deepEqual(s.homeState,afterRemoval);assert.equal(s.editor.name,'Unsaved edit');assert.equal(s.values.text,'α\r\nβ');assert.match(s.homeError,/another tab/);
 assert.ok(writes().every(c=>c.path==='/experience/home'));assert.equal(runWrites().length,0);s.retire();
-""")
+''')
 
 
 def test_home_archived_and_missing_presets_do_not_run_or_drop_drafts():
-    node(r"""
+    node(r'''
 card.archived=true;const s=screen();await s.enter();assert.match(s.page(),/archived/);await s.action('run');assert.equal(runWrites().length,0);s.retire();
 location.hash='#studio/preset/card?from=home';records.set('card',{revision:9,value:{editor:copy(card),values:{text:'missing input'}}});
 const saved=copy(records.get('card')),originalCall=client.call;client.call=async(path,request)=>{if(path==='/studio/presets/card')throw {status:404,code:'preset_missing'};return originalCall(path,request);};
 const missing=screen();await missing.enter();assert.ok(missing.homeUnavailable);assert.match(missing.page(),/Open existing draft/);
 assert.deepEqual(records.get('card'),saved);assert.equal(runWrites().length,0);missing.retire();
-""")
+''')
 
 
 def test_agent_create_scenario_and_model_review_do_not_bypass_version_approval():
-    node(
-        "const {AgentScreen}=await import("
-        + json.dumps((ROOT / "agents.js").as_uri())
-        + r""");
+    node('const {AgentScreen}=await import('+json.dumps((ROOT/'agents.js').as_uri())+r''');
 const agent=new AgentScreen(client,hooks);agent.current={id:'approved',name:'Agent',version:1,state:'approved',definition:{name:'Agent',model_profile:'exact',instructions:'Instructions',thinking:'off',tools:[],delegates:[],budgets:{tokens:100},max_output_tokens:16}};
 assert.match(agent.detail(),/Create Studio scenario/);assert.match(agent.detail(),/studio\/presets\/new\?agent=approved/);
 const s=screen();s.agents=[agent.current];s.functions=[];s.editor={config:{kind:'agent',fields:[],bindings:{},entity:'approved'}};
 const html=s.stepEditor(s.editor.config,'config');assert.match(html,/new Agent version/);assert.match(html,/#agent\/approved/);assert.ok(!html.includes('data-sp-key="config.profile"'));
 assert.equal(writes().length,0);s.retire();agent.retire();
-"""
-    )
+''')
 
 
 def test_read_only_draft_keeps_accepted_save_correlation_and_revision(python_service):
-    studio = python_service.service.studio
-    entity = new_id()
-    request = {
-        "operation_id": new_id(),
-        "id": new_id(),
-        "expected_revision": 0,
-        "name": "Saved",
-        "config": text_config(),
-    }
-    value = {
-        "editor": {"name": "Untouched draft", "config": text_config()},
-        "values": {"product": "α\r\nβ"},
-        "pendingSave": deepcopy(request),
-    }
-    original = studio.draft(entity, {"expected_revision": 0, "value": value})
-    studio.save(request)
-    assert studio.draft(entity, reconcile=False) == original
-    assert studio.read("studio-draft/" + entity) == original
-    ordinary = studio.draft(entity)
-    assert ordinary["revision"] == original["revision"] + 1 and ordinary["value"]["pendingSave"] is None
-    assert ordinary["value"]["values"] == value["values"]
+    studio=python_service.service.studio;entity=new_id()
+    request={'operation_id':new_id(),'id':new_id(),'expected_revision':0,'name':'Saved','config':text_config()}
+    value={'editor':{'name':'Untouched draft','config':text_config()},'values':{'product':'α\r\nβ'},'pendingSave':deepcopy(request)}
+    original=studio.draft(entity,{'expected_revision':0,'value':value});studio.save(request)
+    assert studio.draft(entity,reconcile=False)==original
+    assert studio.read('studio-draft/'+entity)==original
+    ordinary=studio.draft(entity)
+    assert ordinary['revision']==original['revision']+1 and ordinary['value']['pendingSave'] is None
+    assert ordinary['value']['values']==value['values']
 
 
 @pytest.mark.asyncio
 async def test_read_only_draft_route_stays_authenticated_and_does_not_reconcile(local):
-    s, auth, _, app = local
-    client, headers = await login(app, auth)
-    entity = new_id()
-    request = {
-        "operation_id": new_id(),
-        "id": new_id(),
-        "expected_revision": 0,
-        "name": "Saved",
-        "config": text_config(),
-    }
-    original = s.studio.draft(
-        entity, {"expected_revision": 0, "value": {"pendingSave": request, "values": {"product": "kept"}}}
-    )
-    s.studio.save(request)
-    response = await client.get("/personal/v1/studio/drafts/" + entity + "?read_only=1", headers=headers)
-    assert response.status_code == 200 and (await response.get_json())["data"] == original
-    assert s.studio.read("studio-draft/" + entity) == original
-    anonymous = app.test_client()
-    denied = await anonymous.get("/personal/v1/studio/drafts/" + entity + "?read_only=1")
-    assert denied.status_code in (401, 403)
+    s,auth,_,app=local;client,headers=await login(app,auth);entity=new_id()
+    request={'operation_id':new_id(),'id':new_id(),'expected_revision':0,'name':'Saved','config':text_config()}
+    original=s.studio.draft(entity,{'expected_revision':0,'value':{'pendingSave':request,'values':{'product':'kept'}}});s.studio.save(request)
+    response=await client.get('/personal/v1/studio/drafts/'+entity+'?read_only=1',headers=headers)
+    assert response.status_code==200 and (await response.get_json())['data']==original
+    assert s.studio.read('studio-draft/'+entity)==original
+    anonymous=app.test_client();denied=await anonymous.get('/personal/v1/studio/drafts/'+entity+'?read_only=1')
+    assert denied.status_code in (401,403)

@@ -215,7 +215,7 @@ class EnvRepository(RepositoryBase):
             )
         if cursor.rowcount == 0:
             if expected_creating_updated_at is not None:
-                raise RuntimeError("environment_build_changed_before_no_start_settlement")
+                raise RuntimeError('environment_build_changed_before_no_start_settlement')
             raise KeyError(f"environment build is not found: {spec_hash}")
         record = self.get_environment_build(spec_hash)
         if record is None:

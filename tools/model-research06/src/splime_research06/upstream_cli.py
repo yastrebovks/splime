@@ -5,17 +5,7 @@ import argparse
 import os
 from pathlib import Path
 from .core import Refusal, load_json, encoded, require
-from .upstream_contract import (
-    CONTRACT,
-    checked_plan,
-    envelope,
-    human_view,
-    plan_hash,
-    target_summary,
-    verify_implementation,
-    AUTHORIZATION_RECORD_LIMIT,
-    CONTINUATION_RECORD_LIMIT,
-)
+from .upstream_contract import CONTRACT, checked_plan, envelope, human_view, plan_hash, target_summary, verify_implementation, AUTHORIZATION_RECORD_LIMIT, CONTINUATION_RECORD_LIMIT
 
 
 def publish_receipt(path, receipt):
@@ -121,9 +111,8 @@ def preview(plan):
 
 
 def digest_file(path):
-    from .core import read_regular, digest
-
-    return digest(read_regular(path, 65536))
+    from .core import read_regular,digest
+    return digest(read_regular(path,65536))
 
 
 def draft_artifact(path, value):
@@ -135,14 +124,8 @@ def draft_artifact(path, value):
         os.fsync(stream.fileno())
     require(path.read_bytes() == payload, "DRAFT_READBACK")
     from .core import digest
-
-    return dict(
-        status=value["status"],
-        artifact=str(path),
-        sha256=digest(payload),
-        network_authority=0,
-        grants_created=0,
-    )
+    return dict(status=value["status"], artifact=str(path), sha256=digest(payload),
+                network_authority=0, grants_created=0)
 
 
 def main(argv=None):
@@ -192,56 +175,32 @@ def main(argv=None):
         cont = load_json(args.continuation, CONTINUATION_RECORD_LIMIT) if args.continuation else None
         if cont is not None:
             from .continuation import validate
-
             continuation_hash = validate(plan, cont)
             require(digest_file(args.plan) == cont["base_plan_file_sha256"], "CONTINUATION_BASE_FILE")
         if args.action == "prepare-continuation":
             from .continuation import prepare
-
-            require(
-                args.binding is not None and args.host is not None and args.home is not None,
-                "CONTINUATION_ARGUMENTS",
-            )
-            value = prepare(
-                plan,
-                load_json(args.binding, 65536),
-                args.host,
-                args.home,
-                historical_carry=args.historical_carry,
-                base_file_sha256=digest_file(args.plan),
-            )
+            require(args.binding is not None and args.host is not None and args.home is not None,
+                    "CONTINUATION_ARGUMENTS")
+            value = prepare(plan, load_json(args.binding,65536), args.host, args.home,
+                            historical_carry=args.historical_carry, base_file_sha256=digest_file(args.plan))
             result = draft_artifact(args.output, value)
         elif args.action == "preview-continuation":
             require(cont is not None, "CONTINUATION_REQUIRED")
-            result = dict(
-                status="NOT_AUTHORIZED",
-                continuation=continuation_hash,
-                network_authority=0,
-                contract=CONTRACT,
-                freshness_policy=cont["freshness_policy"],
-                historical_carry=cont["historical_carry"],
-                base_application_debit=cont["snapshot"]["policy"][2],
-                active_check="NOT_RUN_READ_ONLY_PREVIEW",
-            )
+            result = dict(status="NOT_AUTHORIZED", continuation=continuation_hash, network_authority=0,
+                          contract=CONTRACT, freshness_policy=cont["freshness_policy"],
+                          historical_carry=cont["historical_carry"],
+                          base_application_debit=cont["snapshot"]["policy"][2],
+                          active_check="NOT_RUN_READ_ONLY_PREVIEW")
         elif args.action == "proposal":
             from .upstream_approval import grouped
-
             require(args.record is not None, "PROPOSAL_ARGUMENTS")
-            value = grouped(
-                plan,
-                load_json(args.record, 1 << 20)["observations"],
-                args.proposal_phase,
-                continuation=continuation_hash if cont is not None else None,
-            )
-            result = draft_artifact(args.output, value)
+            value = grouped(plan,load_json(args.record,1<<20)["observations"],args.proposal_phase,
+                            continuation=continuation_hash if cont is not None else None)
+            result = draft_artifact(args.output,value)
         elif args.action in ("validate", "preview"):
             result = preview(plan)
         else:
-            record_input = (
-                load_json(args.record, AUTHORIZATION_RECORD_LIMIT)
-                if args.action in ("authorize", "activate") and args.record is not None
-                else None
-            )
+            record_input = load_json(args.record, AUTHORIZATION_RECORD_LIMIT) if args.action in ("authorize", "activate") and args.record is not None else None
             require(
                 all(v is not None and v.is_absolute() for v in (args.root, args.host, args.home)),
                 "OWN_ROOTS_REQUIRED",
@@ -254,49 +213,28 @@ def main(argv=None):
                     blocked=True,
                 )
             if args.action == "activate":
-                require(
-                    cont is not None
-                    and args.record is not None
-                    and args.confirm_continuation_digest == continuation_hash,
-                    "EXPLICIT_CONTINUATION_APPROVAL",
-                    blocked=True,
-                )
+                require(cont is not None and args.record is not None
+                        and args.confirm_continuation_digest == continuation_hash,
+                        "EXPLICIT_CONTINUATION_APPROVAL", blocked=True)
             if cont is not None:
-                require(
-                    str(args.root) == plan["store"]
-                    and str(args.host) == cont["identity"]["host_root"]
-                    and str(args.home) == cont["identity"]["home"],
-                    "CONTINUATION_IDENTITY",
-                )
+                require(str(args.root) == plan["store"] and str(args.host) == cont["identity"]["host_root"]
+                        and str(args.home) == cont["identity"]["home"], "CONTINUATION_IDENTITY")
             if args.action == "activate":
                 from .continuation import activation_permission
-
-                require(
-                    encoded(record_input)
-                    == encoded(activation_permission(cont, record_input.get("approval"))),
-                    "EXPLICIT_CONTINUATION_APPROVAL",
-                    blocked=True,
-                )
+                require(encoded(record_input) == encoded(activation_permission(cont, record_input.get("approval"))),
+                        "EXPLICIT_CONTINUATION_APPROVAL", blocked=True)
             elif cont is not None:
                 from .continuation import active
-
                 active(plan, cont)  # No Host construction/write for an unactivated draft.
             if args.action == "authorize":
                 from .upstream_contract import authorization, REVALIDATION_HEADERS
-
                 resource = next((r for r in plan["resources"] if r["id"] == args.resource), None)
                 require(resource is not None and record_input is not None, "AUTHORIZATION_ARGUMENTS")
-                expected = authorization(
-                    plan,
-                    resource,
-                    record_input.get("phase"),
-                    record_input.get("target"),
-                    observation=record_input.get("observation"),
-                    approval=record_input.get("approval"),
+                expected = authorization(plan, resource, record_input.get("phase"), record_input.get("target"),
+                    observation=record_input.get("observation"),approval=record_input.get("approval"),
                     continuation=continuation_hash if cont is not None else None,
                     prior_attempt=record_input.get("prior_attempt"),
-                    revalidation=record_input.get("request_headers") == REVALIDATION_HEADERS,
-                )
+                    revalidation=record_input.get("request_headers") == REVALIDATION_HEADERS)
                 require(encoded(expected) == encoded(record_input), "AUTHORIZATION_DRIFT")
             from spl.daemon.host_resources import HostAuthority
             from .upstream import ResearchRunner
@@ -304,23 +242,15 @@ def main(argv=None):
             host = HostAuthority(args.host, args.home)
             if args.action == "activate":
                 from .continuation import activate
-
-                result = activate(plan, cont, record_input, host)
+                result = activate(plan,cont,record_input,host)
             else:
-                runner = ResearchRunner(
-                    args.root, host, plan, reopen=args.action != "init", continuation=cont
-                )
+                runner = ResearchRunner(args.root, host, plan, reopen=args.action != "init", continuation=cont)
             if args.action == "activate":
                 pass
             elif args.action == "authorize":
                 from .core import digest
-
-                existed = (
-                    runner.db.execute(
-                        "SELECT 1 FROM authorizations WHERE hash=?", (digest(encoded(record_input)),)
-                    ).fetchone()
-                    is not None
-                )
+                existed = runner.db.execute("SELECT 1 FROM authorizations WHERE hash=?",
+                                            (digest(encoded(record_input)),)).fetchone() is not None
                 result = dict(
                     status="AUTHORIZATION_ALREADY_PRESENT" if existed else "AUTHORIZATION_APPENDED",
                     grant=runner.authorize(args.resource, record_input),

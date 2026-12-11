@@ -9,7 +9,7 @@ name: spl-daemon
 
 services:
   spl-daemon:
-    image: yastrebovks/spl-daemon:0.7.2
+    image: yastrebovks/spl-daemon:0.7.3
     container_name: spl-daemon
     restart: unless-stopped
     init: true

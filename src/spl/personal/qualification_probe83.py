@@ -1,13 +1,11 @@
 """New immutable fixed Core revision; historical81 source remains unchanged."""
-
 import hashlib
-
 try:
-    from .qualification_probe81 import BODY as OLD_BODY, INPUT_SCHEMA, OUTPUT_SCHEMA
-except ImportError:  # pinned guest watchdog input, not an installed package
-    from qualification_probe81 import BODY as OLD_BODY, INPUT_SCHEMA, OUTPUT_SCHEMA
+    from .qualification_probe81 import BODY as OLD_BODY,INPUT_SCHEMA,OUTPUT_SCHEMA
+except ImportError: # pinned guest watchdog input, not an installed package
+    from qualification_probe81 import BODY as OLD_BODY,INPUT_SCHEMA,OUTPUT_SCHEMA
 
-HANG = """if mode == 'hang':
+HANG='''if mode == 'hang':
     signal.signal(signal.SIGTERM,signal.SIG_IGN)
     read_fd,write_fd=os.pipe()
     child=os.fork()
@@ -24,10 +22,7 @@ HANG = """if mode == 'hang':
     with open('/tmp/splime-core-ready83.next','x')as f:json.dump(marker,f);f.flush();os.fsync(f.fileno())
     os.replace('/tmp/splime-core-ready83.next','/tmp/splime-core-ready83.json')
     while True:time.sleep(1)
-"""
-BODY = OLD_BODY[: OLD_BODY.index("if mode == 'hang':")] + HANG + "raise RuntimeError('fixed_probe_mode')\n"
-YAML = (
-    "- !DFunction\n  name: qualify81\n  inputs: [{name: mode, type: str}]\n  outputs: [{name: default, type: dict}]\n  body: |\n"
-    + "".join("    " + line + "\n" for line in BODY.splitlines())
-)
-SOURCE_SHA256 = hashlib.sha256(YAML.encode()).hexdigest()
+'''
+BODY=OLD_BODY[:OLD_BODY.index("if mode == 'hang':")]+HANG+"raise RuntimeError('fixed_probe_mode')\n"
+YAML='- !DFunction\n  name: qualify81\n  inputs: [{name: mode, type: str}]\n  outputs: [{name: default, type: dict}]\n  body: |\n'+''.join('    '+line+'\n'for line in BODY.splitlines())
+SOURCE_SHA256=hashlib.sha256(YAML.encode()).hexdigest()

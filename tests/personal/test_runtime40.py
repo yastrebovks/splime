@@ -377,10 +377,10 @@ def test_reconcile_resident_neighbors_preserved(runtime, tmp_path, state):
     after = s.operation(op)
     capture(tmp_path, "resident-neighbor", dict(expected=state, before=before, after=after, view=view))
     assert before == after and view["slot"]["operation_id"] == parent
-    acknowledgement = s.cancel(op)
-    assert acknowledgement["state"] == ("cancelling" if state == "generating" else "cancelled")
+    acknowledgement=s.cancel(op)
+    assert acknowledgement['state']==('cancelling' if state=='generating' else 'cancelled')
     s.workers[op].join(3)
-    assert not s.workers[op].is_alive() and s.operation(op)["state"] == "cancelled"
+    assert not s.workers[op].is_alive() and s.operation(op)['state']=='cancelled'
 
 
 def test_legacy_preview_cannot_authorize_new_runtime_staging(runtime):

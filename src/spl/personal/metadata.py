@@ -27,9 +27,7 @@ from .validation import (
 
 
 class MetadataStore(FileStore):
-    def put_metadata(
-        self, kind: str, body: dict[str, Any], *, input_refs: list[str] | None = None, _before_commit: Any = None
-    ) -> dict[str, Any]:
+    def put_metadata(self, kind: str, body: dict[str, Any], *, input_refs: list[str] | None = None, _before_commit: Any = None) -> dict[str, Any]:
         if not isinstance(kind, str) or not isinstance(body, dict):
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
         if kind not in {"model", "policy", "solution", "tool", "validator"}:
@@ -90,14 +88,7 @@ class MetadataStore(FileStore):
             ):
                 raise PersonalError(ErrorCode.PIN_MISSING)
         with self.transaction() as conn:
-            if (
-                kind == "solution"
-                and body["state"] != "draft"
-                and conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='solution12_manifests'"
-                ).fetchone()
-                and conn.execute("SELECT 1 FROM solution12_manifests WHERE id=? LIMIT 1", (body["id"],)).fetchone()
-            ):
+            if kind=='solution' and body['state']!='draft' and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='solution12_manifests'").fetchone() and conn.execute('SELECT 1 FROM solution12_manifests WHERE id=? LIMIT 1',(body['id'],)).fetchone():
                 raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
             current = (
                 conn.execute("SELECT max(revision) FROM metadata WHERE kind=? AND id=?", (kind, body["id"])).fetchone()[
@@ -111,8 +102,7 @@ class MetadataStore(FileStore):
             if old:
                 if canonical(decode(old["body"])) != canonical(body):
                     raise PersonalError(ErrorCode.REVISION_CONFLICT)
-                if _before_commit is not None:
-                    _before_commit(conn, True)
+                if _before_commit is not None:_before_commit(conn,True)
                 return self._metadata_view(kind, decode(old["body"]))
             if body["revision"] != next_counter(current):
                 raise PersonalError(ErrorCode.REVISION_CONFLICT, current_revision=current)
@@ -132,8 +122,7 @@ class MetadataStore(FileStore):
                     "INSERT INTO metadata_current VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET revision=excluded.revision",
                     (kind, body["id"], body["revision"]),
                 )
-            if _before_commit is not None:
-                _before_commit(conn, False)
+            if _before_commit is not None:_before_commit(conn,False)
         return body
 
     def metadata(self, kind: str, entity_id: str, revision: int | float) -> dict[str, Any]:
@@ -187,13 +176,12 @@ class MetadataStore(FileStore):
 
     @staticmethod
     def _argument_property(prop: Any) -> None:
-        if isinstance(prop, dict) and "default" in prop:
-            plain = {k: v for k, v in prop.items() if k != "default"}
+        if isinstance(prop, dict) and 'default' in prop:
+            plain = {k: v for k, v in prop.items() if k != 'default'}
             MetadataStore._argument_property(plain)
             from .solution_qualification12 import literal
-
-            literal(prop["default"])
-            if not Draft202012Validator(plain, registry=Registry()).is_valid(prop["default"]):
+            literal(prop['default'])
+            if not Draft202012Validator(plain, registry=Registry()).is_valid(prop['default']):
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
             return
         if not isinstance(prop, dict) or set(prop) - {
@@ -225,13 +213,11 @@ class MetadataStore(FileStore):
 
     def _resolve_context(self, conn: sqlite3.Connection, context: dict[str, Any]) -> str:
         context = validate("execution_context", context)
-        if any(k in context for k in ("resource_profile", "policy_ref", "context_plan_digest")):
-            guard = getattr(self, "context09_guard", None)
-            if guard is None or not all(
-                k in context for k in ("resource_profile", "policy_ref", "context_plan_digest")
-            ):
+        if any(k in context for k in ('resource_profile','policy_ref','context_plan_digest')):
+            guard=getattr(self,'context09_guard',None)
+            if guard is None or not all(k in context for k in ('resource_profile','policy_ref','context_plan_digest')):
                 raise PersonalError(ErrorCode.PIN_MISSING)
-            guard(conn, context)
+            guard(conn,context)
         versions = context["object_version_ids"]
         if not all(self.core_version_exists(v) for v in versions):
             raise PersonalError(ErrorCode.PIN_MISSING)
@@ -254,7 +240,7 @@ class MetadataStore(FileStore):
                 if not matches or (kind == "tool" and any(r["object_version_id"] not in versions for r in matches)):
                     raise PersonalError(ErrorCode.PIN_MISSING)
         ref = context["solution_ref"]
-        managed_solution = ref is not None and getattr(self, "solution12_guard", lambda *_: False)(conn, context)
+        managed_solution = ref is not None and getattr(self,'solution12_guard',lambda *_:False)(conn,context)
         if ref is not None and not managed_solution:
             solution = self._metadata(conn, "solution", ref["id"], ref["revision"])
             if (

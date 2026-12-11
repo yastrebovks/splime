@@ -135,20 +135,16 @@ def register_run_routes(
             HTTPStatus.ACCEPTED,
         )
 
-    @app.post("/runs/<run_id>/cancel")
+    @app.post('/runs/<run_id>/cancel')
     @route_errors
     async def cancel_local_run(run_id: str) -> Any:
         return json_response(await context.run_blocking(runtime.cancel_run, validate_name(run_id)))
 
-    @app.post("/remote-runs/<run_id>/cancel")
+    @app.post('/remote-runs/<run_id>/cancel')
     @route_errors
     async def cancel_remote_run(run_id: str) -> Any:
         credentials = await context.run_blocking(runtime._require_live_server_channel_credentials)
-        return json_response(
-            await context.run_blocking(
-                runtime._server_client_for_credentials(credentials).cancel_remote_run, validate_name(run_id)
-            )
-        )
+        return json_response(await context.run_blocking(runtime._server_client_for_credentials(credentials).cancel_remote_run, validate_name(run_id)))
 
     @app.get("/remote-runs/<run_id>")
     @route_errors

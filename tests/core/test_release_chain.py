@@ -51,18 +51,10 @@ def isolated_release_workspace(tmp_path, monkeypatch):
     """Exercise release tooling using only versioned component-local inputs."""
     workspace = tmp_path / "declaration-inputs"
     shutil.copytree(WORKSPACE_ROOT, workspace)
-    files = [
-        "pyproject.toml",
-        "README.md",
-        "docs/source/conf.py",
-        "release-contract.json",
-        "release-manifest.json",
-        "release/compatibility-matrix.json",
-        "deploy/dockerhub/Dockerfile",
-        "deploy/dockerhub/docker-compose.yml",
-        "deploy/dockerhub/publish.sh",
-        "deploy/dockerhub/README.md",
-    ]
+    files = ["pyproject.toml", "README.md", "docs/source/conf.py",
+             "release-contract.json", "release-manifest.json", "release/compatibility-matrix.json",
+             "deploy/dockerhub/Dockerfile", "deploy/dockerhub/docker-compose.yml",
+             "deploy/dockerhub/publish.sh", "deploy/dockerhub/README.md"]
     for name in files:
         source = SPL_ROOT / name
         if source.is_file():
@@ -99,15 +91,15 @@ def test_old_tracked_commit_identity_cycle_cannot_name_its_final_clean_head(
 
 
 def test_release_generator_preserves_existing_fleet_contract_declarations():
-    contract = deepcopy(load_json(SPL_ROOT / "release-contract.json"))
-    fleet = {"contract": "spl.device_fleet/v1", "mode": "contract_only", "executable": False}
-    offline = {"contract": "spl.device_fleet.offline/v1", "offline_default": False, "executable": False}
-    contract["contracts"].update(device_fleet=fleet, device_fleet_offline=offline)
+    contract = deepcopy(load_json(SPL_ROOT / 'release-contract.json'))
+    fleet = {'contract': 'spl.device_fleet/v1', 'mode': 'contract_only', 'executable': False}
+    offline = {'contract': 'spl.device_fleet.offline/v1', 'offline_default': False, 'executable': False}
+    contract['contracts'].update(device_fleet=fleet, device_fleet_offline=offline)
     identity = server_release_identity(contract)
     manifest = release_manifest(contract)
-    for name, expected in [("device_fleet", fleet), ("device_fleet_offline", offline)]:
-        assert identity["contracts"][name] == expected
-        assert manifest["components"]["server"]["contracts"][name] == expected
+    for name, expected in [('device_fleet', fleet), ('device_fleet_offline', offline)]:
+        assert identity['contracts'][name] == expected
+        assert manifest['components']['server']['contracts'][name] == expected
 
 
 def test_declared_release_contract_is_coherent_but_not_built_evidence(tmp_path: Path) -> None:
@@ -128,9 +120,8 @@ def test_declared_release_contract_is_coherent_but_not_built_evidence(tmp_path: 
     _write_json(published / "spl-server/src/daemon_server/release-identity.json", server_release_identity(contract))
     validate_declared_contract(contract, manifest, workspace_root=published)
     version_file = published / "spl" / "pyproject.toml"
-    version_file.write_text(
-        version_file.read_text().replace(f'version = "{contract["version"]}"', 'version = "0.0.0+drift"')
-    )
+    version_file.write_text(version_file.read_text().replace(
+        f'version = "{contract["version"]}"', 'version = "0.0.0+drift"'))
     with pytest.raises(ReleaseChainError, match="public version source is stale"):
         validate_declared_contract(contract, manifest, workspace_root=published)
     assert manifest["evidence"] == {
@@ -227,7 +218,7 @@ def test_tracked_server_declaration_never_embeds_its_own_commit_or_hashes() -> N
     assert declaration["evidence_state"] == "declared"
 
 
-def test_source_console_declaration_never_embeds_commit_or_bundle_hash() -> None:
+def test_legacy_console_null_projection_never_embeds_commit_or_bundle_hash() -> None:
     contract = deepcopy(load_json(SPL_ROOT / "release-contract.json"))
     contract["components"]["console"]["source_commit"] = "a" * 40
 
@@ -241,42 +232,6 @@ def test_source_console_declaration_never_embeds_commit_or_bundle_hash() -> None
     }
     assert declaration["build"] == {"built_at": None}
     assert declaration["evidence_state"] == "declared"
-
-
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("release_id", "splime-0.0.0"),
-        ("version", "0.0.0"),
-        ("evidence_state", "built"),
-        ("source.commit", "a" * 40),
-        ("build.built_at", "2026-12-11T00:00:00+00:00"),
-    ],
-)
-def test_generator_keeps_source_console_declared_and_rejects_stale_identity(field, value) -> None:
-    contract = load_json(SPL_ROOT / "release-contract.json")
-    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=False, new_declaration=True)
-    identity_path = WORKSPACE_ROOT / "spl-frontend" / "build.json"
-
-    declaration = load_json(identity_path)
-    assert declaration == console_source_identity(contract)
-    assert declaration["release_id"] == contract["release_id"]
-    assert declaration["version"] == contract["components"]["console"]["version"]
-    assert declaration["evidence_state"] == "declared"
-    assert declaration["source"]["commit"] is None
-    assert declaration["build"]["built_at"] is None
-    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
-
-    target = declaration
-    parts = field.split(".")
-    for part in parts[:-1]:
-        target = target[part]
-    target[parts[-1]] = value
-    _write_json(identity_path, declaration)
-    stale_bytes = identity_path.read_bytes()
-    with pytest.raises(ReleaseChainError, match="build.json"):
-        generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
-    assert identity_path.read_bytes() == stale_bytes
 
 
 def test_manifest_projection_allows_evidence_to_mature_but_not_identity_to_drift() -> None:
@@ -1293,3 +1248,39 @@ def test_built_console_identity_rejects_private_or_local_fields(
 
     with pytest.raises(ReleaseChainError, match="non-allowlisted fields"):
         validate_built_evidence(manifest, workspace_root=workspace)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("release_id", "splime-0.0.0"),
+        ("version", "0.0.0"),
+        ("evidence_state", "built"),
+        ("source.commit", "a" * 40),
+        ("build.built_at", "2026-12-11T00:00:00+00:00"),
+    ],
+)
+def test_generator_keeps_source_console_declared_and_rejects_stale_identity(field, value) -> None:
+    contract = load_json(SPL_ROOT / "release-contract.json")
+    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=False, new_declaration=True)
+    identity_path = WORKSPACE_ROOT / "spl-frontend" / "build.json"
+
+    declaration = load_json(identity_path)
+    assert declaration == console_source_identity(contract)
+    assert declaration["release_id"] == contract["release_id"]
+    assert declaration["version"] == contract["components"]["console"]["version"]
+    assert declaration["evidence_state"] == "declared"
+    assert declaration["source"]["commit"] is None
+    assert declaration["build"]["built_at"] is None
+    generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
+
+    target = declaration
+    parts = field.split(".")
+    for part in parts[:-1]:
+        target = target[part]
+    target[parts[-1]] = value
+    _write_json(identity_path, declaration)
+    stale_bytes = identity_path.read_bytes()
+    with pytest.raises(ReleaseChainError, match="build.json"):
+        generate(workspace_root=WORKSPACE_ROOT, contract=contract, check=True)
+    assert identity_path.read_bytes() == stale_bytes

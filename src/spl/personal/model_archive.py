@@ -3,7 +3,6 @@
 No extractall, links, directories supplied by an archive, or repository code.
 The same ModelManager file worker/Host lease owns reader, writer and publication.
 """
-
 from contextlib import contextmanager
 import gzip
 import hashlib
@@ -16,7 +15,6 @@ from .model_catalog import ModelError
 MAX_EXPANDED = 128 << 20
 MAX_MEMBERS = 512
 MAX_TAR_OVERHEAD = 1 << 20
-
 
 class _Info(tarfile.TarInfo):
     def _proc_member(self, archive: Any):
@@ -35,7 +33,6 @@ class _Info(tarfile.TarInfo):
     _proc_gnusparse_01 = _proc_gnusparse_00
     _proc_gnusparse_10 = _proc_gnusparse_00
 
-
 class _Expanded:
     # A borrowed wrapper: underlying OS descriptor has one separate owner.
     def __init__(self, stream: Any):
@@ -49,28 +46,20 @@ class _Expanded:
         self.count += len(b)
         return b
 
-
 @contextmanager
 def _archive(reader: Any, files: Any = None):
     from contextlib import nullcontext
-
     decoder = gzip.GzipFile(fileobj=reader, mode="rb")
-    with _owned(files, decoder, physical=False) if files is not None else decoder:
+    with (_owned(files, decoder, physical=False) if files is not None else decoder):
         archive = tarfile.open(fileobj=_Expanded(decoder), mode="r|", tarinfo=_Info)
-        with _owned(files, archive, physical=False) if files is not None else archive:
+        with (_owned(files, archive, physical=False) if files is not None else archive):
             yield archive
 
 
 def member_path(value: str) -> str:
     p = PurePosixPath(value)
-    if (
-        not value
-        or len(value) > 512
-        or p.is_absolute()
-        or any(c in {"", ".", ".."} for c in value.split("/"))
-        or "\\" in value
-    ):
-        raise ModelError("archive_path_denied")
+    if not value or len(value) > 512 or p.is_absolute() or any(c in {'', '.', '..'} for c in value.split('/')) or '\\' in value:
+        raise ModelError('archive_path_denied')
     return value
 
 
@@ -81,13 +70,13 @@ def inventory(file: Any, files: Any = None) -> list[dict[str, Any]]:
     seen = set()
     with _archive(file, files) as archive:
         for m in archive:
-            name = member_path(m.name.rstrip("/"))
+            name = member_path(m.name.rstrip('/'))
             if name in seen or len(seen) >= MAX_MEMBERS or not (m.isfile() or m.isdir() or m.issym()) or m.size < 0:
-                raise ModelError("archive_member_denied")
+                raise ModelError('archive_member_denied')
             seen.add(name)
             total += m.size
             if total > MAX_EXPANDED:
-                raise ModelError("archive_expansion_limit")
+                raise ModelError('archive_expansion_limit')
             if m.issym():
                 # Metadata only. Never extract/follow an archive symlink on disk.
                 target = member_path(m.linkname)
@@ -96,30 +85,29 @@ def inventory(file: Any, files: Any = None) -> list[dict[str, Any]]:
             if m.isfile():
                 src = archive.extractfile(m)
                 if src is None:
-                    raise ModelError("archive_member_denied")
+                    raise ModelError('archive_member_denied')
                 with src:
-                    h = hashlib.sha256()
-                    count = 0
+                    h = hashlib.sha256(); count = 0
                     while chunk := src.read(65536):
                         count += len(chunk)
                         if count > m.size:
-                            raise ModelError("archive_expansion_limit")
+                            raise ModelError('archive_expansion_limit')
                         h.update(chunk)
-                if count != m.size or any(r["path"] == m.name for r in rows):
-                    raise ModelError("archive_member_denied")
-                rows.append({"path": m.name, "bytes": m.size, "sha256": h.hexdigest(), "mode": m.mode})
-    regular = {r["path"]: r for r in rows}
+                if count != m.size or any(r['path'] == m.name for r in rows):
+                    raise ModelError('archive_member_denied')
+                rows.append({'path': m.name, 'bytes': m.size, 'sha256': h.hexdigest(), 'mode': m.mode})
+    regular = {r['path']: r for r in rows}
     for name in sorted(aliases):
         target = aliases[name]
         chain = {name}
         while target in aliases:
             if target in chain or len(chain) >= 16:
-                raise ModelError("archive_member_denied")
+                raise ModelError('archive_member_denied')
             chain.add(target)
             target = aliases[target]
         if target not in regular:
-            raise ModelError("archive_member_denied")
-        rows.append({**regular[target], "path": name, "archive_target": target, "kind": "data_alias"})
+            raise ModelError('archive_member_denied')
+        rows.append({**regular[target], 'path':name, 'archive_target':target, 'kind':'data_alias'})
     return rows
 
 
@@ -130,9 +118,7 @@ def _owned(files: Any, handle: Any, *, physical: bool = True):
         yield handle
     except BaseException as exc:
         primary = exc
-        files.io_errors.append(
-            {"phase": "archive", "type": type(exc).__name__, "code": getattr(exc, "code", "file_io")}
-        )
+        files.io_errors.append({"phase": "archive", "type": type(exc).__name__, "code": getattr(exc, "code", "file_io")})
         raise
     finally:
         try:
@@ -140,15 +126,13 @@ def _owned(files: Any, handle: Any, *, physical: bool = True):
         except BaseException as exc:
             if physical:
                 files.unknown_handles.append(handle)  # Never repeat ambiguous OS close.
-            files.io_errors.append(
-                {"phase": "archive_close", "type": type(exc).__name__, "code": getattr(exc, "code", "file_io")}
-            )
+            files.io_errors.append({"phase": "archive_close", "type": type(exc).__name__, "code": getattr(exc, "code", "file_io")})
             raise ModelError("file_io_unknown" if physical else "archive_cleanup_failed") from primary
+
 
 
 class _FD:
     """Construct the owner before opening an OS descriptor. No fdopen/bind gap."""
-
     def __init__(self):
         self.fd: int | None = None
 
@@ -157,7 +141,7 @@ class _FD:
             raise ModelError("file_io")
         chunks = bytearray()
         while len(chunks) < n:
-            part = os.read(self.fd, min(65536, n - len(chunks)))
+            part = os.read(self.fd, min(65536, n-len(chunks)))
             if not part:
                 break
             chunks.extend(part)
@@ -182,7 +166,6 @@ class _FD:
             os.close(self.fd)  # SetNone only after known successful close.
             self.fd = None
 
-
 @contextmanager
 def owned_file(files: Any, area: str, name: str, flags: int):
     owner = _FD()  # Failure here cannot leak an FD; none has been opened.
@@ -192,50 +175,41 @@ def owned_file(files: Any, area: str, name: str, flags: int):
 
 
 def extract_member(files: Any, artifact: dict[str, Any], hit: Any) -> None:
-    provenance = artifact["archive_member"]
-    member_path(provenance["path"])
-    parent = provenance["archive"]
+    provenance = artifact['archive_member']
+    member_path(provenance['path'])
+    parent = provenance['archive']
     if not files.verified(parent, seconds=60):
-        raise ModelError("archive_original_unverified")
-    with owned_file(files, "bytes", parent["sha256"], os.O_RDONLY) as reader:
-        aliases = {r["path"] for r in inventory(reader, files) if r.get("kind") == "data_alias"}
-    with owned_file(files, "bytes", parent["sha256"], os.O_RDONLY) as reader:
+        raise ModelError('archive_original_unverified')
+    with owned_file(files, 'bytes', parent['sha256'], os.O_RDONLY) as reader:
+        aliases = {r['path'] for r in inventory(reader, files) if r.get('kind') == 'data_alias'}
+    with owned_file(files, 'bytes', parent['sha256'], os.O_RDONLY) as reader:
         with _archive(reader, files) as archive:
-            seen = set()
-            total = 0
-            selected = False
+            seen = set(); total = 0; selected = False
             for m in archive:
-                member_path(m.name.rstrip("/"))
-                if (
-                    m.name in seen
-                    or len(seen) >= MAX_MEMBERS
-                    or not (m.isfile() or m.isdir() or m.issym() and m.name in aliases)
-                ):
-                    raise ModelError("archive_member_denied")
-                seen.add(m.name)
-                total += m.size
+                member_path(m.name.rstrip('/'))
+                if m.name in seen or len(seen) >= MAX_MEMBERS or not (m.isfile() or m.isdir() or m.issym() and m.name in aliases):
+                    raise ModelError('archive_member_denied')
+                seen.add(m.name); total += m.size
                 if total > MAX_EXPANDED:
-                    raise ModelError("archive_expansion_limit")
-                if m.name != provenance["path"]:
+                    raise ModelError('archive_expansion_limit')
+                if m.name != provenance['path']:
                     continue
-                if not m.isfile() or m.size != artifact["bytes"]:
-                    raise ModelError("archive_member_denied")
+                if not m.isfile() or m.size != artifact['bytes']:
+                    raise ModelError('archive_member_denied')
                 source = archive.extractfile(m)
                 if source is None:
-                    raise ModelError("archive_member_denied")
+                    raise ModelError('archive_member_denied')
                 with _owned(files, source, physical=False):
-                    with owned_file(
-                        files, "staging", artifact["sha256"], os.O_CREAT | os.O_TRUNC | os.O_WRONLY
-                    ) as writer:
+                    with owned_file(files, 'staging', artifact['sha256'], os.O_CREAT | os.O_TRUNC | os.O_WRONLY) as writer:
                         remaining = m.size
                         while remaining:
                             chunk = source.read(min(65536, remaining))
                             if not chunk or writer.write(chunk) != len(chunk):
-                                raise ModelError("file_io")
+                                raise ModelError('file_io')
                             remaining -= len(chunk)
-                            hit("model_archive_chunk")
+                            hit('model_archive_chunk')
                         os.fsync(writer.fileno())
                 selected = True
             if not selected:
-                raise ModelError("archive_member_missing")
+                raise ModelError('archive_member_missing')
     files.promote(artifact)

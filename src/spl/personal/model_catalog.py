@@ -151,25 +151,14 @@ def _validate_catalog(raw: bytes, previous: dict[str, Any] | None = None, *, fix
             for artifact in artifact_rows:
                 if artifact.get("archive_member"):
                     from .model_archive import member_path
-
                     member_path(artifact["archive_member"]["path"])
                     parent = artifact["archive_member"]["archive"]
                     for url in parent["sources"]:
                         metadata_url(url)
-                    if (
-                        artifact["sources"] != parent["sources"]
-                        or artifact["upstream_revision"] != parent["upstream_revision"]
-                        or technical.get("materialization_version") != 2
-                    ):
+                    if artifact["sources"] != parent["sources"] or artifact["upstream_revision"] != parent["upstream_revision"] or technical.get("materialization_version") != 2:
                         raise ModelError("catalog_reference_invalid")
             embedded = technical.get("embedded_metadata")
-            if embedded and (
-                technical.get("materialization_version") != 2
-                or not any(
-                    f["sha256"] == embedded["weights_sha256"] and "weights" in f["roles"] and f["format"] == "gguf"
-                    for f in artifact_rows
-                )
-            ):
+            if embedded and (technical.get("materialization_version") != 2 or not any(f["sha256"] == embedded["weights_sha256"] and "weights" in f["roles"] and f["format"] == "gguf" for f in artifact_rows)):
                 raise ModelError("catalog_reference_invalid")
             for role, field in [
                 ("tokenizer", "tokenizer_digest"),
@@ -231,16 +220,13 @@ class CatalogProvider:
             # predecessor, not invented executable revision1 metadata. This
             # bounded history is trusted package data and uses normal activate.
             with store.transaction() as conn:
-                empty = conn.execute("SELECT 1 FROM model_catalog_current").fetchone() is None
+                empty = conn.execute('SELECT 1 FROM model_catalog_current').fetchone() is None
             if empty and not self.fixture:
                 history_raw = files("spl.personal").joinpath("model-catalog-history.json").read_bytes()
-                if len(history_raw) > 1_048_576:
-                    raise ModelError("catalog_schema_invalid")
-                history = loads(history_raw)
-                if not isinstance(history, list) or not 1 <= len(history) <= 4:
-                    raise ModelError("catalog_schema_invalid")
-                for predecessor in history:
-                    self.activate(canonical(predecessor))
+                if len(history_raw)>1_048_576:raise ModelError("catalog_schema_invalid")
+                history=loads(history_raw)
+                if not isinstance(history,list) or not 1<=len(history)<=4:raise ModelError("catalog_schema_invalid")
+                for predecessor in history:self.activate(canonical(predecessor))
             self.activate(raw)
         except ModelError:
             with store.transaction() as conn:
@@ -320,10 +306,7 @@ class CatalogProvider:
             # Information-only cards never fabricated executable metadata. An
             # immediately preceding, published information revision may now
             # acquire its first technical revision without rewriting history.
-            prior = conn.execute(
-                "SELECT 1 FROM model_catalogs c,json_each(c.body,'$.entries') e WHERE json_extract(e.value,'$.id')=? AND json_extract(e.value,'$.revision')=? AND json_extract(e.value,'$.kind')='information_only' AND json_extract(e.value,'$.technical') IS NULL LIMIT 1",
-                (key[0], key[1] - 1),
-            ).fetchone()
+            prior = conn.execute("SELECT 1 FROM model_catalogs c,json_each(c.body,'$.entries') e WHERE json_extract(e.value,'$.id')=? AND json_extract(e.value,'$.revision')=? AND json_extract(e.value,'$.kind')='information_only' AND json_extract(e.value,'$.technical') IS NULL LIMIT 1",(key[0],key[1]-1)).fetchone()
             if maximum != 0 or key[1] != 2 or not prior:
                 raise ModelError("catalog_reference_invalid")
         conn.execute(
@@ -341,30 +324,21 @@ class CatalogProvider:
             # already installed exact technical pin. Use its retained metadata,
             # never latest or a newly inferred technical revision.
             with self.store.transaction() as conn:
-                row = conn.execute(
-                    "SELECT metadata FROM model_installations WHERE state!='deleted' AND json_extract(metadata,'$.id')=? AND json_extract(metadata,'$.revision')=? ORDER BY created_at DESC LIMIT 1",
-                    (model_id, revision),
-                ).fetchone()
-            if row is None:
-                raise ModelError("catalog_entry_removed")
-            entry = decode(row[0])
+                row=conn.execute("SELECT metadata FROM model_installations WHERE state!='deleted' AND json_extract(metadata,'$.id')=? AND json_extract(metadata,'$.revision')=? ORDER BY created_at DESC LIMIT 1",(model_id,revision)).fetchone()
+            if row is None:raise ModelError("catalog_entry_removed")
+            entry=decode(row[0])
         return deepcopy(entry)
 
     def usable_entries(self) -> list[dict[str, Any]]:
         """Discovery plus exact retained installations; publisher digest stays intact."""
-        entries = self.current()["entries"]
-        keys = {(e["id"], e["revision"]) for e in entries}
-        with self.store.transaction() as conn:
-            rows = conn.execute(
-                "SELECT metadata FROM model_installations WHERE state!='deleted' ORDER BY created_at"
-            ).fetchall()
+        entries=self.current()['entries']
+        keys={(e['id'],e['revision'])for e in entries}
+        with self.store.transaction()as conn:
+            rows=conn.execute("SELECT metadata FROM model_installations WHERE state!='deleted' ORDER BY created_at").fetchall()
         for row in rows:
-            entry = decode(row[0])
-            key = (entry["id"], entry["revision"])
+            entry=decode(row[0]);key=(entry['id'],entry['revision'])
             if key not in keys:
-                entries.append(
-                    {**entry, "removed_from_catalog": True, "discovery_source": "retained_exact_installation"}
-                )
+                entries.append({**entry,'removed_from_catalog':True,'discovery_source':'retained_exact_installation'})
                 keys.add(key)
         return entries
 

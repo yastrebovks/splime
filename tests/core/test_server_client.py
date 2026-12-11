@@ -276,15 +276,12 @@ def test_server_remote_run_collect_reports_unsuccessful_terminal_state() -> None
 
 def test_old_server_running_cancellation_names_required_version(monkeypatch):
     from spl.server_client import ServerClientError
-
-    client = SPLServerClient("test", base_url="http://127.0.0.1:9876")
+    client = SPLServerClient('test', base_url='http://127.0.0.1:9876')
     calls = []
-
     def reject(method, path, payload=None):
         calls.append((method, path))
-        raise ServerClientError(409, "only queued remote runs can be cancelled; current status is running")
-
-    monkeypatch.setattr(client, "_json_request", reject)
-    with pytest.raises(ServerClientError, match="requires spl-server 0.6.0 or newer"):
-        client.cancel_run("running")
-    assert calls == [("POST", "/remote-runs/running/cancel")]
+        raise ServerClientError(409, 'only queued remote runs can be cancelled; current status is running')
+    monkeypatch.setattr(client, '_json_request', reject)
+    with pytest.raises(ServerClientError, match='requires spl-server 0.6.0 or newer'):
+        client.cancel_run('running')
+    assert calls == [('POST', '/remote-runs/running/cancel')]

@@ -113,72 +113,52 @@ def test_marker_json_crash_reconciliation_and_private_identity(env):
     assert "not_collected" == t.status()["coverage"]["history_before_capture"]
 
 
-def test_startup_replays_durable_generation_markers_one_at_a_time_and_acks_once(env, tmp_path):
+def test_startup_replays_durable_generation_markers_one_at_a_time_and_acks_once(env,tmp_path):
     from threading import RLock
     from types import SimpleNamespace
     from spl.personal.local_ai import LocalAI
     from spl.personal.local_service import _reconcile_generation_history
     from spl.personal.native_inference import NativeInference
 
-    db, t = env
-    owner = LocalAI.__new__(LocalAI)
-    owner.root = tmp_path / "generations"
-    owner.root.mkdir()
-    owner.lock = RLock()
-    owner.generations = {}
-    owner.service = SimpleNamespace()
-    records = []
+    db,t=env
+    owner=LocalAI.__new__(LocalAI);owner.root=tmp_path/'generations';owner.root.mkdir()
+    owner.lock=RLock();owner.generations={};owner.service=SimpleNamespace()
+    records=[]
     for _ in range(2):
-        record = {
-            "id": new_id(),
-            "state": "succeeded",
-            "request_end_confirmed": True,
-            "usage_confirmed": True,
-            "input_tokens": 10,
-            "output_tokens": 20,
-            "text": "Private durable response",
-            "model_identity": {"status": "unknown"},
-        }
-        marker(record, t)
-        (owner.root / ("generation-" + record["id"] + ".json")).write_text(json.dumps(record))
+        record={'id':new_id(),'state':'succeeded','request_end_confirmed':True,
+                'usage_confirmed':True,'input_tokens':10,'output_tokens':20,
+                'text':'Private durable response','model_identity':{'status':'unknown'}}
+        marker(record,t)
+        (owner.root/('generation-'+record['id']+'.json')).write_text(json.dumps(record))
         # The process lost its ACK after persisting END. The recovered live
         # lifecycle cache need not retain markers or response payloads.
-        owner.generations[record["id"]] = {
-            k: v for k, v in LocalAI._history_summary(record).items() if k != "telemetry_markers_v1"
-        }
+        owner.generations[record['id']]={k:v for k,v in LocalAI._history_summary(record).items()
+                                         if k!='telemetry_markers_v1'}
         records.append(record)
-    assert not t.preview()["events"]
-    loaded = []
-    read = owner.generation
-
+    assert not t.preview()['events']
+    loaded=[];read=owner.generation
     def read_next(entity):
         if loaded:
-            previous = next(record for record in records if record["id"] == loaded[-1])
+            previous=next(record for record in records if record['id']==loaded[-1])
             with db.transaction() as c:
-                assert all(
-                    c.execute("SELECT 1 FROM telemetry_markers WHERE marker=?", ("json:" + item["id"],)).fetchone()
-                    for item in previous["telemetry_markers_v1"]
-                )
+                assert all(c.execute('SELECT 1 FROM telemetry_markers WHERE marker=?',('json:'+item['id'],)).fetchone()
+                           for item in previous['telemetry_markers_v1'])
         loaded.append(entity)
         return read(entity)
-
-    owner.generation = read_next
-    _reconcile_generation_history(owner, t)
-    assert loaded == [record["id"] for record in records]
-    assert len(t.preview()["events"]) == 4
-    first_events = t.preview()["events"]
-    first_counters = t.status()["counters"]
-    _reconcile_generation_history(owner, t)
-    assert t.preview()["events"] == first_events and t.status()["counters"] == first_counters
-    assert all("telemetry_markers_v1" not in saved for saved in owner.generations.values())
-    assert all(read(record["id"]) == record for record in records)
+    owner.generation=read_next
+    _reconcile_generation_history(owner,t)
+    assert loaded==[record['id'] for record in records]
+    assert len(t.preview()['events'])==4
+    first_events=t.preview()['events'];first_counters=t.status()['counters']
+    _reconcile_generation_history(owner,t)
+    assert t.preview()['events']==first_events and t.status()['counters']==first_counters
+    assert all('telemetry_markers_v1' not in saved for saved in owner.generations.values())
+    assert all(read(record['id'])==record for record in records)
     # The same startup path continues to accept the legacy owner's public
     # generation reader without requiring a LocalAI cache implementation.
-    legacy = NativeInference.__new__(NativeInference)
-    legacy.lock = RLock()
-    legacy.generations = {records[0]["id"]: records[0]}
-    _reconcile_generation_history(legacy, t)
-    assert t.preview()["events"] == first_events and t.status()["counters"] == first_counters
+    legacy=NativeInference.__new__(NativeInference);legacy.lock=RLock();legacy.generations={records[0]['id']:records[0]}
+    _reconcile_generation_history(legacy,t)
+    assert t.preview()['events']==first_events and t.status()['counters']==first_counters
 
 
 def test_strict_canary_unknown_field_and_private_hash(env):
@@ -227,38 +207,36 @@ def test_no_idle_exporter_or_probe(env):
     assert t.worker is None
 
 
-@pytest.mark.parametrize("enabled,expected_delivery", [(True, "pending"), (False, "disabled")])
-def test_configuring_collector_preserves_sharing_and_disabled_delivery(env, enabled, expected_delivery):
-    _, t = env
+@pytest.mark.parametrize('enabled,expected_delivery',[(True,'pending'),(False,'disabled')])
+def test_configuring_collector_preserves_sharing_and_disabled_delivery(env,enabled,expected_delivery):
+    _,t=env
     if not enabled:
-        t.privacy({"enabled": False, "expected_revision": t.status()["revision"]})
-    before = t.status()
-    configured = t.configure({"collector_origin": "https://collector.example"})
-    assert configured["collector_origin"] == "https://collector.example"
-    assert configured["delivery"]["state"] == expected_delivery
-    assert {key: configured[key] for key in ("enabled", "explicit", "revision", "privacy_epoch")} == {
-        key: before[key] for key in ("enabled", "explicit", "revision", "privacy_epoch")
-    }
-    assert configured["delivery"]["pending_count"] == 0 and t.worker is None
+        t.privacy({'enabled':False,'expected_revision':t.status()['revision']})
+    before=t.status()
+    configured=t.configure({'collector_origin':'https://collector.example'})
+    assert configured['collector_origin']=='https://collector.example'
+    assert configured['delivery']['state']==expected_delivery
+    assert {key:configured[key] for key in ('enabled','explicit','revision','privacy_epoch')} == {
+        key:before[key] for key in ('enabled','explicit','revision','privacy_epoch')}
+    assert configured['delivery']['pending_count']==0 and t.worker is None
     assert not t.credentials
 
 
-@pytest.mark.parametrize("delivery_state,expected", [("pending", "disabled"), ("needs_attention", "needs_attention")])
-def test_restart_repairs_only_legacy_off_pending_and_preserves_policy(env, delivery_state, expected):
-    db, t = env
-    t.privacy({"enabled": False, "expected_revision": t.status()["revision"]})
+@pytest.mark.parametrize('delivery_state,expected',[('pending','disabled'),('needs_attention','needs_attention')])
+def test_restart_repairs_only_legacy_off_pending_and_preserves_policy(env,delivery_state,expected):
+    db,t=env
+    t.privacy({'enabled':False,'expected_revision':t.status()['revision']})
     with db.transaction() as c:
-        saved = t._read(c)
-        saved.update(delivery_state=delivery_state, delivery_reason="preserved_reason", fenced=True)
-        t._write(c, saved)
+        saved=t._read(c)
+        saved.update(delivery_state=delivery_state,delivery_reason='preserved_reason',fenced=True)
+        t._write(c,saved)
     t.close()
-    restarted = Telemetry(db, ledger_root=t.ledger_root)
+    restarted=Telemetry(db,ledger_root=t.ledger_root)
     try:
-        with db.transaction() as c:
-            actual = restarted._read(c)
-        assert actual == {**saved, "delivery_state": expected}
-        assert restarted.status()["enabled"] is False
-        assert restarted.status()["delivery"]["pending_count"] == 0 and restarted.worker is None
+        with db.transaction() as c:actual=restarted._read(c)
+        assert actual=={**saved,'delivery_state':expected}
+        assert restarted.status()['enabled'] is False
+        assert restarted.status()['delivery']['pending_count']==0 and restarted.worker is None
     finally:
         restarted.close()
 

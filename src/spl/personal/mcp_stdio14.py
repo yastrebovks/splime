@@ -1,5 +1,4 @@
 """MCP 2025-11-25 stdio profile; execution stays in the shared controller."""
-
 from __future__ import annotations
 
 import argparse
@@ -47,19 +46,7 @@ def _credential(fd: int) -> dict[str, Any]:
     if tail:
         raise PersonalError(ErrorCode.INVALID_SCHEMA)
     value = loads(bytes(frame), max_bytes=4096)
-    closed(
-        value,
-        {
-            "connection_id",
-            "installation_id",
-            "generation",
-            "allocation_key",
-            "nonce",
-            "max_seconds",
-            "home",
-            "credential",
-        },
-    )
+    closed(value, {"connection_id", "installation_id", "generation", "allocation_key", "nonce", "max_seconds", "home", "credential"})
     return value
 
 
@@ -67,15 +54,15 @@ def _go(fd: int) -> None:
     raw = bytearray()
     with selectors.DefaultSelector() as ready:
         ready.register(fd, selectors.EVENT_READ)
-        until = time.monotonic() + 8
-        while len(raw) < 3:
-            if not ready.select(max(0, until - time.monotonic())):
-                raise LocalFailure("mcp_start_timeout", 409)
-            part = os.read(fd, 3 - len(raw))
+        until = time.monotonic()+8
+        while len(raw)<3:
+            if not ready.select(max(0,until-time.monotonic())):
+                raise LocalFailure('mcp_start_timeout',409)
+            part=os.read(fd,3-len(raw))
             if not part:
-                raise LocalFailure("mcp_parent_ended_before_start", 409)
+                raise LocalFailure('mcp_parent_ended_before_start',409)
             raw.extend(part)
-    if raw != b"GO\n":
+    if raw!=b'GO\n':
         raise PersonalError(ErrorCode.SCOPE_DENIED)
 
 
@@ -91,40 +78,19 @@ def main() -> None:
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         private_fd = int(fd_text)
         private = _credential(private_fd)
-        if (
-            private["nonce"] != args.nonce
-            or type(private["max_seconds"]) is not int
-            or not 1 <= private["max_seconds"] <= 900
-        ):
+        if private["nonce"] != args.nonce or type(private["max_seconds"]) is not int or not 1 <= private["max_seconds"] <= 900:
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         home = Path(private["home"])
         _go(private_fd)  # Only after the controller witnessed this exact child.
-        response = bridge_request(
-            home,
-            dict(
-                command="exchange",
-                connection_id=private["connection_id"],
-                generation=private["generation"],
-                credential=private.pop("credential"),
-                allocation_key=private["allocation_key"],
-                child_pid=os.getpid(),
-            ),
-        )
+        response = bridge_request(home, dict(command="exchange", connection_id=private["connection_id"], generation=private["generation"],
+                                            credential=private.pop("credential"), allocation_key=private["allocation_key"], child_pid=os.getpid()))
         remote = Remote(home, response["session"])
         from .mcp_wrapper14 import verify_component
         from .registry_mcp import serve_stdio
-
-        serve_stdio(
-            remote,
-            sys.stdin.buffer,
-            sys.stdout,
-            watch_fd=private_fd,
-            deadline=time.monotonic() + private["max_seconds"],
-            sdk_version=verify_component()["sdk_version"],
-        )
+        serve_stdio(remote, sys.stdin.buffer, sys.stdout, watch_fd=private_fd,
+            deadline=time.monotonic()+private['max_seconds'], sdk_version=verify_component()['sdk_version'])
     except Exception as exc:
         from .mcp_bridge14 import error_code
-
         print("splime_mcp: " + error_code(exc), file=sys.stderr, flush=True)
         raise SystemExit(1) from None
     finally:

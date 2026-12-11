@@ -604,11 +604,8 @@ class SPLServerClient:
             )
         except ServerClientError as exc:
             if exc.status_code == 409 and "only queued remote runs can be cancelled" in str(exc):
-                raise ServerClientError(
-                    409,
-                    "Running-worker cancellation requires spl-server 0.6.0 or newer; "
-                    "this server supports queued cancellation only.",
-                ) from exc
+                raise ServerClientError(409, "Running-worker cancellation requires spl-server 0.6.0 or newer; "
+                                        "this server supports queued cancellation only.") from exc
             raise
 
     def retry_run(self, run_id: str) -> ServerRemoteRun:

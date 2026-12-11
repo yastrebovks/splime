@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-11
+
+- Restore reviewed recipe and historical producer source bytes: these texts are content-addressed inputs, not formatting-only implementation details.
+- Keep the structured Function run-plan error and coherent declared Console identity fixes.
+- Prepare complete functional CI with exact installed SDK/Server packages, absolute interpreter identity, Node prerequisites and explicitly synthetic portable unit fixtures.
+- Align Server installation and migration documentation with the coordinated release.
+
 ## [0.7.2] - 2026-12-11
 
 - Return the intended structured Function run-plan error when model access is unavailable.

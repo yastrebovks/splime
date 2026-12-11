@@ -55,11 +55,7 @@ class RuntimeMaterialization:
         self.host.require_boundary("runtime_materialization.copy")
         record = self.records[op]
         if executable.name not in record["files"]:
-            if (
-                len(record["files"]) >= 17
-                or executable.name != artifact["name"]
-                or executable.name in {".", "..", "tmp"}
-            ):
+            if len(record["files"]) >= 17 or executable.name != artifact["name"] or executable.name in {".", "..", "tmp"}:
                 raise ModelError("runtime_staging_scope_changed")
             record["files"].append(executable.name)
         primary: BaseException | None = None
@@ -102,9 +98,7 @@ class RuntimeMaterialization:
             unknown.extend(self.models.files.unknown_handles)
             record["copy_io"] = "unknown" if unknown else "ended"
             try:
-                record["retained_bytes"] = sum(
-                    (executable.parent / n).stat().st_size for n in record["files"] if (executable.parent / n).exists()
-                )
+                record["retained_bytes"] = sum((executable.parent / n).stat().st_size for n in record["files"] if (executable.parent / n).exists())
             except OSError as exc:
                 record["retained_bytes"] = record["disk_reserved_bytes"]
                 record["cleanup"].append(fact(exc, "staging_stat"))
@@ -123,17 +117,12 @@ class RuntimeMaterialization:
         if op in self.closed:
             return True
         row = host_file_io.lookup(self.host, self.guard, self.key(op))
-        return row is None or row["state"] in {"ended", "retained"}
+        return row is None or row["state"] in {"ended","retained"}
 
-    def retain_closed_runtime(self, op: str) -> None:
-        if (
-            op not in self.closed
-            or not self.io_ended(op)
-            or not host_file_io.retain_runtime(self.host, self.guard, self.key(op), handles_closed=True)
-        ):
-            raise ModelError("runtime_file_io_unknown")
-        self.records[op]["copy_io"] = "ended"
-        self.records[op]["staging"] = "retained_disk_charged"
+    def retain_closed_runtime(self,op: str)->None:
+        if op not in self.closed or not self.io_ended(op)or not host_file_io.retain_runtime(self.host,self.guard,self.key(op),handles_closed=True):raise ModelError('runtime_file_io_unknown')
+        self.records[op]['copy_io']='ended'
+        self.records[op]['staging']='retained_disk_charged'
 
     def cleanup(self, op: str) -> bool:
         if not self.io_ended(op):
@@ -144,16 +133,12 @@ class RuntimeMaterialization:
             original = host_file_io.lookup(self.host, self.guard, self.key(op))
             recovery_key = self.scope + ":cleanup:" + op + ":" + str(self.host.epoch)
             recovery = host_file_io.lookup(self.host, self.guard, recovery_key)
-            if (
-                original
-                and original["state"] in {"ended", "retained"}
-                and (original["state"] == "retained" or directory.exists() or directory.is_symlink())
-            ):
+            if original and original["state"] in {"ended","retained"} and (original['state']=='retained'or directory.exists() or directory.is_symlink()):
                 # Owner-end proves old handles ended; retained files still need
                 # explicit staging accounting until this cleanup has completed.
                 import json
 
-                amount = 0 if original["state"] == "retained" else json.loads(original["demand"])["disk_bytes"]
+                amount = 0 if original['state']=='retained'else json.loads(original["demand"])["disk_bytes"]
                 host_file_io.begin(self.host, self.guard, recovery_key, amount)
                 recovery = host_file_io.lookup(self.host, self.guard, recovery_key)
                 record["copy_io"] = "ended"
@@ -163,10 +148,7 @@ class RuntimeMaterialization:
                     raise ModelError("runtime_staging_scope_changed")
                 children = list(directory.iterdir())
                 names = record.get("files", ["llama-server"])
-                if len(names) > 17 or any(
-                    not isinstance(n, str) or not __import__("re").fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", n)
-                    for n in names
-                ):
+                if len(names) > 17 or any(not isinstance(n, str) or not __import__("re").fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", n) for n in names):
                     raise ModelError("runtime_staging_scope_changed")
                 if len(children) > 18 or any(p.name not in {*names, "tmp"} for p in children):
                     raise ModelError("runtime_staging_scope_changed")
@@ -185,15 +167,9 @@ class RuntimeMaterialization:
             record["retained_bytes"] = 0
             row = host_file_io.lookup(self.host, self.guard, self.key(op))
             if row and row["state"] != "ended":
-                if row["state"] == "retained":
-                    if not host_file_io.retire_runtime(
-                        self.host, self.guard, self.key(op), recovery_key, files_removed=True
-                    ):
-                        return False
-                elif op not in self.closed or not host_file_io.finish(
-                    self.host, self.guard, self.key(op), handles_closed=True
-                ):
-                    return False
+                if row['state']=='retained':
+                    if not host_file_io.retire_runtime(self.host,self.guard,self.key(op),recovery_key,files_removed=True):return False
+                elif op not in self.closed or not host_file_io.finish(self.host,self.guard,self.key(op),handles_closed=True):return False
             if recovery and recovery["state"] != "ended":
                 if not host_file_io.finish(self.host, self.guard, recovery_key, handles_closed=True):
                     return False
