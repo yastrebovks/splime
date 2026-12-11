@@ -3,7 +3,8 @@
 The original pidfd is positive process-end authority even after systemd removes
 its cgroup directory. A missing PID/path/socket alone is never an end proof.
 """
-REMOTE="""import os,sys,json,stat,hashlib,subprocess
+
+REMOTE = """import os,sys,json,stat,hashlib,subprocess
 from pathlib import Path
 g=sys.argv[1];assert g in {'prep81e','prep81f','prep81g','prep82a','prep82b','prep82c','prep83a','prep83b'}
 p=Path('/run/splime81')/g;c=json.loads((p/'config.json').read_bytes());s=json.loads((p/'state.json').read_bytes())
@@ -62,4 +63,7 @@ finally:
   if primary is not None:primary.add_note('independent_cleanup_errors='+json.dumps(errors))
   else:raise RuntimeError('independent_cleanup_errors='+json.dumps(errors))
 """
-def command(d):return d.backend.ssh(d,['sudo','-n','/usr/bin/python3','-c',REMOTE,d.plan['generation']])
+
+
+def command(d):
+    return d.backend.ssh(d, ["sudo", "-n", "/usr/bin/python3", "-c", REMOTE, d.plan["generation"]])

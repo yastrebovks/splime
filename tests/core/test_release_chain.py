@@ -51,10 +51,18 @@ def isolated_release_workspace(tmp_path, monkeypatch):
     """Exercise release tooling using only versioned component-local inputs."""
     workspace = tmp_path / "declaration-inputs"
     shutil.copytree(WORKSPACE_ROOT, workspace)
-    files = ["pyproject.toml", "README.md", "docs/source/conf.py",
-             "release-contract.json", "release-manifest.json", "release/compatibility-matrix.json",
-             "deploy/dockerhub/Dockerfile", "deploy/dockerhub/docker-compose.yml",
-             "deploy/dockerhub/publish.sh", "deploy/dockerhub/README.md"]
+    files = [
+        "pyproject.toml",
+        "README.md",
+        "docs/source/conf.py",
+        "release-contract.json",
+        "release-manifest.json",
+        "release/compatibility-matrix.json",
+        "deploy/dockerhub/Dockerfile",
+        "deploy/dockerhub/docker-compose.yml",
+        "deploy/dockerhub/publish.sh",
+        "deploy/dockerhub/README.md",
+    ]
     for name in files:
         source = SPL_ROOT / name
         if source.is_file():
@@ -91,15 +99,15 @@ def test_old_tracked_commit_identity_cycle_cannot_name_its_final_clean_head(
 
 
 def test_release_generator_preserves_existing_fleet_contract_declarations():
-    contract = deepcopy(load_json(SPL_ROOT / 'release-contract.json'))
-    fleet = {'contract': 'spl.device_fleet/v1', 'mode': 'contract_only', 'executable': False}
-    offline = {'contract': 'spl.device_fleet.offline/v1', 'offline_default': False, 'executable': False}
-    contract['contracts'].update(device_fleet=fleet, device_fleet_offline=offline)
+    contract = deepcopy(load_json(SPL_ROOT / "release-contract.json"))
+    fleet = {"contract": "spl.device_fleet/v1", "mode": "contract_only", "executable": False}
+    offline = {"contract": "spl.device_fleet.offline/v1", "offline_default": False, "executable": False}
+    contract["contracts"].update(device_fleet=fleet, device_fleet_offline=offline)
     identity = server_release_identity(contract)
     manifest = release_manifest(contract)
-    for name, expected in [('device_fleet', fleet), ('device_fleet_offline', offline)]:
-        assert identity['contracts'][name] == expected
-        assert manifest['components']['server']['contracts'][name] == expected
+    for name, expected in [("device_fleet", fleet), ("device_fleet_offline", offline)]:
+        assert identity["contracts"][name] == expected
+        assert manifest["components"]["server"]["contracts"][name] == expected
 
 
 def test_declared_release_contract_is_coherent_but_not_built_evidence(tmp_path: Path) -> None:
@@ -120,8 +128,9 @@ def test_declared_release_contract_is_coherent_but_not_built_evidence(tmp_path: 
     _write_json(published / "spl-server/src/daemon_server/release-identity.json", server_release_identity(contract))
     validate_declared_contract(contract, manifest, workspace_root=published)
     version_file = published / "spl" / "pyproject.toml"
-    version_file.write_text(version_file.read_text().replace(
-        f'version = "{contract["version"]}"', 'version = "0.0.0+drift"'))
+    version_file.write_text(
+        version_file.read_text().replace(f'version = "{contract["version"]}"', 'version = "0.0.0+drift"')
+    )
     with pytest.raises(ReleaseChainError, match="public version source is stale"):
         validate_declared_contract(contract, manifest, workspace_root=published)
     assert manifest["evidence"] == {

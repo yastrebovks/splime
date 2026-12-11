@@ -927,8 +927,9 @@ class DaemonRuntime:
             supervisor_proof=startup_supervisor_proof,
             binding_id=(startup_binding.binding_id if startup_binding is not None else None),
         )
-        self.lifecycle.bind_managed_core(self.store.home,
-            owner_boundary=getattr(daemon_home_lock, '_core_boundary15', None))
+        self.lifecycle.bind_managed_core(
+            self.store.home, owner_boundary=getattr(daemon_home_lock, "_core_boundary15", None)
+        )
         self.callback_capabilities = CallbackCapabilityAuthority(self._callback_run_status)
         self.telemetry_policy = TelemetryPolicy(
             telemetry,
@@ -2016,6 +2017,7 @@ class DaemonRuntime:
 
         advertised = dict(capabilities or {})
         from spl.hardware import hardware
+
         advertised["spl.hardware.v1"] = hardware()
         advertised[RUN_CLAIM_FENCING_CAPABILITY] = RUN_CLAIM_FENCING_VERSION
         advertised[TELEMETRY_POLICY_CAPABILITY] = self.telemetry_policy.status()
@@ -4545,6 +4547,7 @@ class DaemonRuntime:
                 "sync": self.sync_visibility.summary(),
             }
         from spl.fleet import claims_allowed
+
         claim_jobs = claim_jobs and claims_allowed(credentials.get("capabilities") or {})
         credentials = {
             **credentials,
@@ -5446,6 +5449,7 @@ class DaemonRuntime:
         """Run one server job in a background thread."""
 
         from spl.fleet import FleetError, claims_allowed
+
         connection = self.store.get_server_connection(connection_id)
         if not claims_allowed(connection.get("capabilities") or {}):
             raise FleetError("fleet_remote_execution_disabled", 409)
@@ -5509,7 +5513,7 @@ class DaemonRuntime:
 
     def _server_run_cancellation_state(self, connection_id: str, run_id: str) -> str:
         credentials = self.store.get_server_connection_credentials(connection_id)
-        return self._server_client_for_credentials(credentials).get_remote_run(run_id)['status']
+        return self._server_client_for_credentials(credentials).get_remote_run(run_id)["status"]
 
     def _execute_server_job(self, job: dict[str, Any], connection_id: str) -> None:
         """Execute one server-assigned job locally and sync the result back."""
@@ -5538,9 +5542,14 @@ class DaemonRuntime:
 
         try:
             before_start = self._server_run_cancellation_state(connection_id, run_id)
-            if before_start in {'cancelling', 'cancel_unknown'}:
-                self._send_server_run_update(connection_id, run_id=run_id, status='cancelled',
-                    payload={'cancellation': {'exit_confirmed': True, 'process_started': False}}, claim_id=claim_id)
+            if before_start in {"cancelling", "cancel_unknown"}:
+                self._send_server_run_update(
+                    connection_id,
+                    run_id=run_id,
+                    status="cancelled",
+                    payload={"cancellation": {"exit_confirmed": True, "process_started": False}},
+                    claim_id=claim_id,
+                )
                 return
             if runtime_library_claim is not None and runtime_claim is None:
                 raise RuntimePortAdapterContractError(
@@ -5712,9 +5721,9 @@ class DaemonRuntime:
                     # No acknowledgement and no replay while transport is
                     # uncertain. The server's cancellation deadline is separate.
                     return
-                if remote_state in {'cancelling', 'cancel_unknown'}:
+                if remote_state in {"cancelling", "cancel_unknown"}:
                     cancellation_requested = True
-                    self.cancel_run(local_run['id'])
+                    self.cancel_run(local_run["id"])
                     return
                 if not self._send_server_run_update(
                     connection_id,
@@ -5733,19 +5742,36 @@ class DaemonRuntime:
             )
             # A cancellation can race with the final poll. Recheck it after
             # the ordinary worker exit, before emitting a success/failure.
-            if final_state['status'] in {'succeeded', 'failed'}:
+            if final_state["status"] in {"succeeded", "failed"}:
                 try:
-                    cancellation_requested = cancellation_requested or self._server_run_cancellation_state(connection_id, run_id) in {'cancelling', 'cancel_unknown'}
+                    cancellation_requested = cancellation_requested or self._server_run_cancellation_state(
+                        connection_id, run_id
+                    ) in {"cancelling", "cancel_unknown"}
                 except ServerClientError:
                     pass  # The normal terminal report remains durably queued.
-            if final_state['status'] == 'cancelled' or cancellation_requested and final_state['status'] in {'succeeded', 'failed'}:
-                queued = self._send_server_run_update(connection_id, run_id=run_id, status='cancelled',
-                    payload={'cancellation': {'exit_confirmed': True, 'local_run_id': final_state['id']},
-                             'local_run': self._local_run_delivery_proof(final_state)}, claim_id=claim_id)
-                self._mark_remote_local_terminal_queued(final_state, queued=queued,
-                    effective_status='cancelled', outcome_reason='worker-process-end-confirmed')
+            if (
+                final_state["status"] == "cancelled"
+                or cancellation_requested
+                and final_state["status"] in {"succeeded", "failed"}
+            ):
+                queued = self._send_server_run_update(
+                    connection_id,
+                    run_id=run_id,
+                    status="cancelled",
+                    payload={
+                        "cancellation": {"exit_confirmed": True, "local_run_id": final_state["id"]},
+                        "local_run": self._local_run_delivery_proof(final_state),
+                    },
+                    claim_id=claim_id,
+                )
+                self._mark_remote_local_terminal_queued(
+                    final_state,
+                    queued=queued,
+                    effective_status="cancelled",
+                    outcome_reason="worker-process-end-confirmed",
+                )
                 return
-            if final_state['status'] == 'cancel_unknown':
+            if final_state["status"] == "cancel_unknown":
                 return  # Never promote an unproven process/group END.
             if final_state["status"] != "succeeded":
                 manifest_evidence, _ = self._claim_bound_manifest_evidence(
@@ -7291,14 +7317,14 @@ class DaemonRuntime:
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
         state = self.store.get_run(run_id)
-        if state['status'] in {'succeeded', 'failed', 'cancelled', 'cancel_unknown'}:
+        if state["status"] in {"succeeded", "failed", "cancelled", "cancel_unknown"}:
             return state
         with self._run_threads_lock:
             event = self._run_cancellations.get(run_id)
             if event is None:
-                raise RuntimeError('The owning worker process is unavailable; cancellation END is unknown.')
+                raise RuntimeError("The owning worker process is unavailable; cancellation END is unknown.")
             event.set()
-        return self.store.update_run(run_id, status='cancelling')
+        return self.store.update_run(run_id, status="cancelling")
 
     def _start_run_thread(self, run_id: str, report_local_run: bool) -> None:
         thread = threading.Thread(
@@ -7653,8 +7679,14 @@ class DaemonRuntime:
                     try:
                         process_runner = self.host_manager.process if self.host_manager is not None else None
                         completed = (
-                            process_runner(run_id, command, cwd=workdir, env=env, timeout=timeout,
-                                           cancel_event=self._run_cancellations.get(run_id))
+                            process_runner(
+                                run_id,
+                                command,
+                                cwd=workdir,
+                                env=env,
+                                timeout=timeout,
+                                cancel_event=self._run_cancellations.get(run_id),
+                            )
                             if process_runner is not None
                             else run_process_tree(
                                 command,
@@ -7826,9 +7858,15 @@ class DaemonRuntime:
         except ProcessCancelled as exc:
             if not exc.exit_confirmed:
                 self.lifecycle.record_unknown_work()
-            self._update_local_run_terminal(run_id, report_local_run=report_local_run,
-                status='cancelled' if exc.exit_confirmed else 'cancel_unknown', finished_at=utc_now(),
-                error=str(exc), stdout_text=exc.stdout, stderr_text=exc.stderr)
+            self._update_local_run_terminal(
+                run_id,
+                report_local_run=report_local_run,
+                status="cancelled" if exc.exit_confirmed else "cancel_unknown",
+                finished_at=utc_now(),
+                error=str(exc),
+                stdout_text=exc.stdout,
+                stderr_text=exc.stderr,
+            )
         except subprocess.TimeoutExpired as exc:
             stdout = self._subprocess_text(exc.stdout)
             stderr = self._subprocess_text(exc.stderr)
@@ -8989,6 +9027,7 @@ def serve(
 
     home_lock = DaemonHomeLock(home)
     from spl.personal.deployment15 import core_lease_context15
+
     startup_binding, startup_supervisor_proof = load_startup_binding(
         startup_binding_fd,
         home=home_lock.home,

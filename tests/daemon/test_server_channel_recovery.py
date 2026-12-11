@@ -883,13 +883,19 @@ def test_later_batch_failure_keeps_acknowledged_prefix_and_returns_partial_succe
 
 def test_explicit_reconnect_restarts_after_old_heartbeat_end_without_watchdog_delay(tmp_path, monkeypatch):
     """A bounded join must retain the owner's restart request, never duplicate I/O."""
-    monkeypatch.setattr(heartbeat_service_module, 'HEARTBEAT_THREAD_JOIN_SECONDS', .01)
+    monkeypatch.setattr(heartbeat_service_module, "HEARTBEAT_THREAD_JOIN_SECONDS", 0.01)
     store = RegistryStore(tmp_path)
-    connection = store.save_server_connection(server_url='https://splime.io/api', token='machine-token-secret',
-        user_token='user-token-secret', connection=_remote_connection(), heartbeat_interval_seconds=60)
+    connection = store.save_server_connection(
+        server_url="https://splime.io/api",
+        token="machine-token-secret",
+        user_token="user-token-secret",
+        connection=_remote_connection(),
+        heartbeat_interval_seconds=60,
+    )
     entered, release, restarted = threading.Event(), threading.Event(), threading.Event()
     active = maximum = calls = 0
     lock = threading.Lock()
+
     def sync_once(**kwargs):
         nonlocal active, maximum, calls
         with lock:
@@ -903,18 +909,19 @@ def test_explicit_reconnect_restarts_after_old_heartbeat_end_without_watchdog_de
                 assert release.wait(3)
             else:
                 restarted.set()
-            return {'connected': True}
+            return {"connected": True}
         finally:
             with lock:
                 active -= 1
+
     service = HeartbeatService(store, sync_once, watchdog_interval_seconds=300)
     try:
         service.restore_server_heartbeat()
         assert entered.wait(1)
-        service.start_server_heartbeat(connection, token='machine-token-secret')
+        service.start_server_heartbeat(connection, token="machine-token-secret")
         assert not restarted.is_set() and maximum == 1
         release.set()
-        assert restarted.wait(1), 'Explicit restart was lost until the periodic watchdog'
+        assert restarted.wait(1), "Explicit restart was lost until the periodic watchdog"
         assert maximum == 1
     finally:
         release.set()

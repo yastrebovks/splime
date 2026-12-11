@@ -1808,12 +1808,12 @@ def _load_binary_file(path: str) -> bytes:
     return Path(path).read_bytes()
 
 
-
 def _legacy_dataframe_strings(frame):
     # v1 file transports predate pandas 3's implicit str dtype. Normalize only
     # inferred string columns to the established object representation; retain
     # numeric, boolean and date columns. Do not change global pandas options.
     import pandas as pd
+
     for name in frame.columns:
         if isinstance(frame[name].dtype, pd.StringDtype):
             frame[name] = frame[name].astype(object)
@@ -1826,7 +1826,9 @@ def _load_dataframe_json_split(path: str) -> Any:
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(document, dict) or set(document) != {"columns", "index", "data"}:
         raise ValueError("DataFrame JSON-split artifact has an invalid closed shape")
-    return _legacy_dataframe_strings(pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"]))
+    return _legacy_dataframe_strings(
+        pd.DataFrame(data=document["data"], columns=document["columns"], index=document["index"])
+    )
 
 
 def _load_dataframe_csv_semicolon(path: str) -> Any:
@@ -2099,12 +2101,21 @@ def _execute(
         raw_result = target(*args, **kwargs)
     except Exception as exc:
         # Owner diagnostics are execution results, separate from telemetry.
-        user_frames = [frame for frame in traceback.extract_tb(exc.__traceback__)
-                       if Path(frame.filename).resolve() == module_path.resolve()]
-        user_frames = [traceback.FrameSummary(
-            f"<Object {entrypoint}>", frame.lineno, frame.name,
-            lookup_line=False, line=frame.line,
-        ) for frame in user_frames]
+        user_frames = [
+            frame
+            for frame in traceback.extract_tb(exc.__traceback__)
+            if Path(frame.filename).resolve() == module_path.resolve()
+        ]
+        user_frames = [
+            traceback.FrameSummary(
+                f"<Object {entrypoint}>",
+                frame.lineno,
+                frame.name,
+                lookup_line=False,
+                line=frame.line,
+            )
+            for frame in user_frames
+        ]
         detail = f"{type(exc).__qualname__}: {exc}"
         if user_frames:
             detail += "\nTraceback (user code):\n" + "".join(traceback.format_list(user_frames))

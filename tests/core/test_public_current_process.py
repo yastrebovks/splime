@@ -911,43 +911,57 @@ def test_released_0410_lock_keeps_exact_signed_identity():
 
 
 def test_provided_framework_signed_current_process_executes_exact_host(tmp_path):
-    version=metadata.version('splime')
-    env,bundle=fixture(tmp_path,body='from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT\nreturn PUBLIC_EMBEDDED_HOST_CONTRACT',dependencies=[('splime',version)])
-    manifest=env['manifest']
-    manifest['framework_requirements']=[{'requirement':'splime=='+version,'extras':[]}]
-    manifest['required_capabilities'].append('spl.public_provided_framework.v1')
-    env=signed(manifest,bundle)
-    assert verify_public_bundle(env,bundle,registry_url=REGISTRY,trusted_keys=KEYS)==manifest
-    client=cached(tmp_path,env,bundle)
-    assert client.call(REF,trust=True).output=='spl.public_embedded_host.v1'
+    version = metadata.version("splime")
+    env, bundle = fixture(
+        tmp_path,
+        body="from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT\nreturn PUBLIC_EMBEDDED_HOST_CONTRACT",
+        dependencies=[("splime", version)],
+    )
+    manifest = env["manifest"]
+    manifest["framework_requirements"] = [{"requirement": "splime==" + version, "extras": []}]
+    manifest["required_capabilities"].append("spl.public_provided_framework.v1")
+    env = signed(manifest, bundle)
+    assert verify_public_bundle(env, bundle, registry_url=REGISTRY, trusted_keys=KEYS) == manifest
+    client = cached(tmp_path, env, bundle)
+    assert client.call(REF, trust=True).output == "spl.public_embedded_host.v1"
 
 
 def test_provided_framework_signed_mismatch_never_executes_user_source(tmp_path):
-    marker=tmp_path/'must-not-execute'
-    env,bundle=fixture(tmp_path,body=f'from pathlib import Path\nPath({str(marker)!r}).touch()\nreturn 7',dependencies=[('splime','99.0')])
-    manifest=env['manifest'];manifest['framework_requirements']=[{'requirement':'splime==99.0','extras':[]}]
-    manifest['required_capabilities'].append('spl.public_provided_framework.v1')
-    client=cached(tmp_path,signed(manifest,bundle),bundle)
-    with pytest.raises(ClientError,match='public_framework_incompatible.*splime==99.0'):
-        client.call(REF,trust=True)
+    marker = tmp_path / "must-not-execute"
+    env, bundle = fixture(
+        tmp_path,
+        body=f"from pathlib import Path\nPath({str(marker)!r}).touch()\nreturn 7",
+        dependencies=[("splime", "99.0")],
+    )
+    manifest = env["manifest"]
+    manifest["framework_requirements"] = [{"requirement": "splime==99.0", "extras": []}]
+    manifest["required_capabilities"].append("spl.public_provided_framework.v1")
+    client = cached(tmp_path, signed(manifest, bundle), bundle)
+    with pytest.raises(ClientError, match="public_framework_incompatible.*splime==99.0"):
+        client.call(REF, trust=True)
     assert not marker.exists()
 
 
 def test_provided_framework_cannot_relax_the_captured_sdk_requirement(tmp_path):
-    env,bundle=fixture(tmp_path,dependencies=[('splime','99.0')])
-    manifest=env['manifest'];manifest['framework_requirements']=[{'requirement':'splime=='+metadata.version('splime'),'extras':[]}]
-    manifest['required_capabilities'].append('spl.public_provided_framework.v1')
-    with pytest.raises(ClientError,match='public_contract_invalid.*captured'):
-        verify_public_bundle(signed(manifest,bundle),bundle,registry_url=REGISTRY,trusted_keys=KEYS)
+    env, bundle = fixture(tmp_path, dependencies=[("splime", "99.0")])
+    manifest = env["manifest"]
+    manifest["framework_requirements"] = [{"requirement": "splime==" + metadata.version("splime"), "extras": []}]
+    manifest["required_capabilities"].append("spl.public_provided_framework.v1")
+    with pytest.raises(ClientError, match="public_contract_invalid.*captured"):
+        verify_public_bundle(signed(manifest, bundle), bundle, registry_url=REGISTRY, trusted_keys=KEYS)
 
 
-@pytest.mark.parametrize('capability,requirements',[(False,True),(True,False)])
-def test_provided_framework_requires_signed_capability_and_requirements_together(tmp_path,capability,requirements):
-    env,bundle=fixture(tmp_path)
-    if requirements:env['manifest']['framework_requirements']=[{'requirement':'splime=='+metadata.version('splime'),'extras':[]}]
-    if capability:env['manifest']['required_capabilities'].append('spl.public_provided_framework.v1')
-    with pytest.raises(ClientError,match='public_contract_invalid'):
-        verify_public_bundle(signed(env['manifest'],bundle),bundle,registry_url=REGISTRY,trusted_keys=KEYS)
+@pytest.mark.parametrize("capability,requirements", [(False, True), (True, False)])
+def test_provided_framework_requires_signed_capability_and_requirements_together(tmp_path, capability, requirements):
+    env, bundle = fixture(tmp_path)
+    if requirements:
+        env["manifest"]["framework_requirements"] = [
+            {"requirement": "splime==" + metadata.version("splime"), "extras": []}
+        ]
+    if capability:
+        env["manifest"]["required_capabilities"].append("spl.public_provided_framework.v1")
+    with pytest.raises(ClientError, match="public_contract_invalid"):
+        verify_public_bundle(signed(env["manifest"], bundle), bundle, registry_url=REGISTRY, trusted_keys=KEYS)
 
 
 def test_native_pipeline_adapter_artifact(tmp_path, caplog):

@@ -152,19 +152,27 @@ def runtime_lock_document(
         normalized_framework = normalize_framework_requirements(framework_requirements)
         from packaging.requirements import Requirement
         from packaging.utils import canonicalize_name
+
         def constraint_key(raw: str) -> tuple[str, str, str | None]:
             requirement = Requirement(raw)
-            return (canonicalize_name(requirement.name), str(requirement.specifier),
-                    str(requirement.marker) if requirement.marker else None)
+            return (
+                canonicalize_name(requirement.name),
+                str(requirement.specifier),
+                str(requirement.marker) if requirement.marker else None,
+            )
+
         declared = {constraint_key(item["requirement"]) for item in normalized_framework}
         for artifact in normalized_artifacts:
             for evidence in artifact["evaluated_requirements"]:
                 if evidence["included"]:
                     constraint = constraint_key(evidence["requirement"])
                     if constraint[0] == "splime" and constraint not in declared:
-                        raise ValueError("included artifact framework requirement is missing from provided framework constraints")
-        document.update(schema=PROVIDED_FRAMEWORK_LOCK_SCHEMA, schema_version=4,
-                        framework_requirements=normalized_framework)
+                        raise ValueError(
+                            "included artifact framework requirement is missing from provided framework constraints"
+                        )
+        document.update(
+            schema=PROVIDED_FRAMEWORK_LOCK_SCHEMA, schema_version=4, framework_requirements=normalized_framework
+        )
     document["lock_hash"] = hashlib.sha256(_canonical_json(document)).hexdigest()
     return document
 
@@ -268,14 +276,21 @@ def normalize_framework_requirements(value: Any) -> list[dict[str, Any]]:
             requirement = Requirement(item["requirement"])
         except InvalidRequirement as exc:
             raise ValueError("provided framework requirement is invalid") from exc
-        if (canonicalize_name(requirement.name) != "splime" or requirement.url
-                or requirement.extras or item["extras"] or not requirement.specifier):
+        if (
+            canonicalize_name(requirement.name) != "splime"
+            or requirement.url
+            or requirement.extras
+            or item["extras"]
+            or not requirement.specifier
+        ):
             raise ValueError("provided framework must constrain splime without URLs or extras")
     return requirements
 
 
 def validate_framework_requirements(
-    value: Any, *, executor: Any = PUBLIC_EMBEDDED_EXECUTOR,
+    value: Any,
+    *,
+    executor: Any = PUBLIC_EMBEDDED_EXECUTOR,
     framework_identity: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Require every signed SDK constraint against the verified installed host."""
@@ -285,7 +300,7 @@ def validate_framework_requirements(
     requirements = normalize_framework_requirements(value)
     normalized = _executor(executor)
     authority = dict(framework_identity or validate_installed_framework(normalized))
-    if (authority.get("project") != "splime" or authority.get("contract") != normalized["contract"]):
+    if authority.get("project") != "splime" or authority.get("contract") != normalized["contract"]:
         raise ValueError("provided splime framework embedded host contract is incompatible")
     try:
         version = Version(authority.get("version", ""))
@@ -296,7 +311,9 @@ def validate_framework_requirements(
     for item in requirements:
         requirement = Requirement(item["requirement"])
         if version not in requirement.specifier:
-            raise ValueError(f"Provided framework requirement {requirement} is incompatible with installed splime {version}. No code was executed; use a compatible installed SDK.")
+            raise ValueError(
+                f"Provided framework requirement {requirement} is incompatible with installed splime {version}. No code was executed; use a compatible installed SDK."
+            )
     return authority
 
 
@@ -305,9 +322,12 @@ def provided_framework_dependencies(value: Sequence[str]) -> list[dict[str, Any]
     from packaging.requirements import Requirement
     from packaging.utils import canonicalize_name
 
-    return [{"requirement": str(requirement), "extras": []}
-            for raw in value if canonicalize_name((requirement := Requirement(raw)).name) == "splime"
-            and (requirement.marker is None or requirement.marker.evaluate())]
+    return [
+        {"requirement": str(requirement), "extras": []}
+        for raw in value
+        if canonicalize_name((requirement := Requirement(raw)).name) == "splime"
+        and (requirement.marker is None or requirement.marker.evaluate())
+    ]
 
 
 def validate_provided_dependencies(value: Sequence[str]) -> dict[str, str]:
@@ -326,17 +346,23 @@ def validate_provided_dependencies(value: Sequence[str]) -> dict[str, str]:
         if requirement.marker is not None and not requirement.marker.evaluate():
             continue
         if requirement.url or requirement.extras:
-            raise ValueError(f"Provided interpreter dependency {requirement} needs separately verified extras or artifacts. Use an explicitly prepared compatible interpreter; no code was executed.")
+            raise ValueError(
+                f"Provided interpreter dependency {requirement} needs separately verified extras or artifacts. Use an explicitly prepared compatible interpreter; no code was executed."
+            )
         try:
             version = importlib.metadata.version(requirement.name)
         except importlib.metadata.PackageNotFoundError as exc:
-            raise ValueError(f"Provided interpreter is missing {requirement}. Prepare the required package in the interpreter used to launch Personal; no code was executed.") from exc
+            raise ValueError(
+                f"Provided interpreter is missing {requirement}. Prepare the required package in the interpreter used to launch Personal; no code was executed."
+            ) from exc
         try:
             compatible = Version(version) in requirement.specifier
         except InvalidVersion:
             compatible = False
         if not compatible:
-            raise ValueError(f"Provided interpreter requires {requirement}, but has {version}. Prepare a compatible interpreter and relaunch Personal; no code was executed.")
+            raise ValueError(
+                f"Provided interpreter requires {requirement}, but has {version}. Prepare a compatible interpreter and relaunch Personal; no code was executed."
+            )
     return authority
 
 
@@ -575,8 +601,9 @@ def environment_identity(
     validated = validate_runtime_lock(lock)
     authority = dict(framework_identity or validate_installed_framework(validated["executor"]))
     if "framework_requirements" in validated:
-        authority = validate_framework_requirements(validated["framework_requirements"],
-            executor=validated["executor"], framework_identity=authority)
+        authority = validate_framework_requirements(
+            validated["framework_requirements"], executor=validated["executor"], framework_identity=authority
+        )
     return hashlib.sha256(
         _canonical_json(
             {

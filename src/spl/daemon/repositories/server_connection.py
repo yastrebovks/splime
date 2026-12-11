@@ -307,9 +307,12 @@ class ServerConnectionRepository(RepositoryBase):
     def _fleet_history_guard(self, server_url, machine_id, capabilities):
         connection_descriptor(capabilities or {})
         with self._lock:
-            previous = self._conn.execute("SELECT capabilities_json FROM server_connections WHERE server_url=? AND machine_id=?", (server_url.rstrip('/'),machine_id)).fetchall()
+            previous = self._conn.execute(
+                "SELECT capabilities_json FROM server_connections WHERE server_url=? AND machine_id=?",
+                (server_url.rstrip("/"), machine_id),
+            ).fetchall()
             for row in previous:
-                preserve_connection(json_loads(row['capabilities_json'], {}), capabilities or {})
+                preserve_connection(json_loads(row["capabilities_json"], {}), capabilities or {})
 
     def _insert_server_connection_locked(self, values: dict[str, Any]) -> None:
         connection_descriptor(json_loads(values["capabilities_json"], {}))
@@ -404,8 +407,9 @@ class ServerConnectionRepository(RepositoryBase):
             with self._lock, self._conn:
                 if self._conn.in_transaction:
                     from spl.fleet import FleetError
-                    raise FleetError('fleet_connection_write_busy',409)
-                self._conn.execute('BEGIN IMMEDIATE')
+
+                    raise FleetError("fleet_connection_write_busy", 409)
+                self._conn.execute("BEGIN IMMEDIATE")
                 self._fleet_history_guard(server_url, machine_id, connection.get("capabilities") or {})
                 replaced_secret_rows = self._replace_active_server_connections_locked(
                     now,
@@ -496,8 +500,9 @@ class ServerConnectionRepository(RepositoryBase):
             with self._lock, self._conn:
                 if self._conn.in_transaction:
                     from spl.fleet import FleetError
-                    raise FleetError('fleet_connection_write_busy',409)
-                self._conn.execute('BEGIN IMMEDIATE')
+
+                    raise FleetError("fleet_connection_write_busy", 409)
+                self._conn.execute("BEGIN IMMEDIATE")
                 self._fleet_history_guard(server_url, machine_id, capabilities or {})
                 if existing is not None:
                     replaced_secret_rows = [existing]
@@ -604,10 +609,14 @@ class ServerConnectionRepository(RepositoryBase):
         )
         now = utc_now()
         with self._lock, self._conn:
-            existing = self._conn.execute("SELECT capabilities_json FROM server_connections WHERE id=?", (connection_id,)).fetchone()
+            existing = self._conn.execute(
+                "SELECT capabilities_json FROM server_connections WHERE id=?", (connection_id,)
+            ).fetchone()
             if existing is None:
                 raise KeyError("server connection is not found")
-            preserve_connection(json_loads(existing["capabilities_json"], {}), remote_connection.get("capabilities") or {})
+            preserve_connection(
+                json_loads(existing["capabilities_json"], {}), remote_connection.get("capabilities") or {}
+            )
             cursor = self._conn.execute(
                 """
                 UPDATE server_connections
@@ -860,10 +869,14 @@ class ServerConnectionRepository(RepositoryBase):
         interval = normalize_heartbeat_interval(remote_connection.get("heartbeat_interval_seconds"))
         now = utc_now()
         with self._lock, self._conn:
-            existing = self._conn.execute("SELECT capabilities_json FROM server_connections WHERE id=?", (connection_id,)).fetchone()
+            existing = self._conn.execute(
+                "SELECT capabilities_json FROM server_connections WHERE id=?", (connection_id,)
+            ).fetchone()
             if existing is None:
                 raise KeyError("server connection is not found")
-            preserve_connection(json_loads(existing["capabilities_json"], {}), remote_connection.get("capabilities") or {})
+            preserve_connection(
+                json_loads(existing["capabilities_json"], {}), remote_connection.get("capabilities") or {}
+            )
             cursor = self._conn.execute(
                 """
                 UPDATE server_connections
@@ -1022,11 +1035,13 @@ class ServerConnectionRepository(RepositoryBase):
 
     def _server_connection_secret_row(self, row: sqlite3.Row) -> dict[str, Any]:
         record = self._server_connection_row(row)
-        if connection_descriptor(record.get('capabilities') or {}):
+        if connection_descriptor(record.get("capabilities") or {}):
             from spl.personal.restore15 import pending, archived
-            if pending(self.home.parent) or archived(self.home.parent, 'fleet_connection', record['id']):
+
+            if pending(self.home.parent) or archived(self.home.parent, "fleet_connection", record["id"]):
                 from spl.fleet import FleetError
-                raise FleetError('fleet_restored_binding_archived',403)
+
+                raise FleetError("fleet_restored_binding_archived", 403)
         record["token"] = (
             self.secret_store.get(row["token_secret_ref"]) if row["token_secret_ref"] else self._row_value(row, "token")
         )

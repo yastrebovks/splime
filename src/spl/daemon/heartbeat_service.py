@@ -180,8 +180,12 @@ class HeartbeatService:
                 if force:
                     with self._lock:
                         if connection_id not in self._pending_restarts:
-                            waiter = threading.Thread(target=self._restart_after_end,
-                                args=(connection_id, thread), name='spl-heartbeat-restart', daemon=True)
+                            waiter = threading.Thread(
+                                target=self._restart_after_end,
+                                args=(connection_id, thread),
+                                name="spl-heartbeat-restart",
+                                daemon=True,
+                            )
                             self._pending_restarts[connection_id] = waiter
                             waiter.start()
                 return
@@ -204,7 +208,7 @@ class HeartbeatService:
 
     def _restart_after_end(self, connection_id: str, old: threading.Thread) -> None:
         while old.is_alive() and not self._watchdog_stop.is_set():
-            old.join(timeout=.1)
+            old.join(timeout=0.1)
         with self._lifecycle_lock:
             with self._lock:
                 requested = self._pending_restarts.get(connection_id) is threading.current_thread()
@@ -218,7 +222,7 @@ class HeartbeatService:
                 if self._store_closed(exc):
                     return
                 raise
-            if credentials is not None and str(credentials['id']) == connection_id:
+            if credentials is not None and str(credentials["id"]) == connection_id:
                 self._ensure_server_heartbeat_locked(credentials)
 
     def _stop_and_join_all(self, *, except_connection_id: str | None = None) -> None:

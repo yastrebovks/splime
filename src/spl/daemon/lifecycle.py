@@ -235,20 +235,23 @@ class LifecycleController:
 
     def bind_managed_core(self, home, *, owner_boundary=None) -> None:
         with self._condition:
-            if self._works or self._lineages:raise RuntimeError('managed_core_binding_after_admission')
-            self._managed_core_home15=home
-            self._owned_core_boundary15=owner_boundary
+            if self._works or self._lineages:
+                raise RuntimeError("managed_core_binding_after_admission")
+            self._managed_core_home15 = home
+            self._owned_core_boundary15 = owner_boundary
 
     def _retain_core_continuation15(self):
-        boundary=self._owned_core_boundary15 or next(
-            (lineage.core_boundary for lineage in self._lineages.values()
-             if lineage.core_boundary is not None),None)
+        boundary = self._owned_core_boundary15 or next(
+            (lineage.core_boundary for lineage in self._lineages.values() if lineage.core_boundary is not None), None
+        )
         return boundary.retain() if boundary is not None else acquire_core_lease15(self._managed_core_home15)
 
     def _retain_unknown_core15(self) -> None:
-        if self._unknown_core_boundaries15:return
-        boundary=self._retain_core_continuation15()
-        if boundary is not None:self._unknown_core_boundaries15.append(boundary)
+        if self._unknown_core_boundaries15:
+            return
+        boundary = self._retain_core_continuation15()
+        if boundary is not None:
+            self._unknown_core_boundaries15.append(boundary)
 
     @property
     def is_draining(self) -> bool:
@@ -399,8 +402,10 @@ class LifecycleController:
                 )
             lineage.sealed = True
             self._condition.notify_all()
-            try:self._maybe_commit_stop_locked()
-            finally:self._drop_sealed_lineage_if_idle_locked(lineage_id)
+            try:
+                self._maybe_commit_stop_locked()
+            finally:
+                self._drop_sealed_lineage_if_idle_locked(lineage_id)
 
     def record_unknown_work(self) -> None:
         with self._condition:
@@ -570,9 +575,11 @@ class LifecycleController:
                 operation="admit_work",
             )
         if lineage.core_boundary is None:
-            try:lineage.core_boundary=acquire_core_lease15(self._managed_core_home15)
+            try:
+                lineage.core_boundary = acquire_core_lease15(self._managed_core_home15)
             except BaseException:
-                if not any(r.lineage_id==lineage_id for r in self._works.values()):self._lineages.pop(lineage_id,None)
+                if not any(r.lineage_id == lineage_id for r in self._works.values()):
+                    self._lineages.pop(lineage_id, None)
                 raise
         work_id = f"work_{uuid4().hex}"
         self._works[work_id] = _WorkRecord(
@@ -614,11 +621,13 @@ class LifecycleController:
             stack = []
             self._thread_context.lineage_stack = stack
         with self._condition:
-            lineage=self._lineages.get(lease.lineage_id)
-            if lineage is None:raise RuntimeError('managed_core_lineage_missing')
-            context=core_lease_context15(lineage.core_boundary)
+            lineage = self._lineages.get(lease.lineage_id)
+            if lineage is None:
+                raise RuntimeError("managed_core_lineage_missing")
+            context = core_lease_context15(lineage.core_boundary)
             context.__enter__()
-        if not hasattr(self._thread_context,'core_contexts15'):self._thread_context.core_contexts15=[]
+        if not hasattr(self._thread_context, "core_contexts15"):
+            self._thread_context.core_contexts15 = []
         self._thread_context.core_contexts15.append(context)
         stack.append(lease.lineage_id)
 
@@ -626,7 +635,7 @@ class LifecycleController:
         stack = getattr(self._thread_context, "lineage_stack", None)
         if isinstance(stack, list) and stack and stack[-1] == lease.lineage_id:
             stack.pop()
-            self._thread_context.core_contexts15.pop().__exit__(None,None,None)
+            self._thread_context.core_contexts15.pop().__exit__(None, None, None)
 
     def _complete_work(self, lease: LifecycleWorkLease, *, seal_lineage: bool) -> None:
         with self._condition:
@@ -638,8 +647,10 @@ class LifecycleController:
                 if lineage is not None:
                     lineage.sealed = True
             self._condition.notify_all()
-            try:self._maybe_commit_stop_locked()
-            finally:self._drop_sealed_lineage_if_idle_locked(record.lineage_id)
+            try:
+                self._maybe_commit_stop_locked()
+            finally:
+                self._drop_sealed_lineage_if_idle_locked(record.lineage_id)
 
     def _drop_sealed_lineage_if_idle_locked(self, lineage_id: str) -> None:
         lineage = self._lineages.get(lineage_id)
@@ -651,7 +662,8 @@ class LifecycleController:
         if lineage.core_boundary is not None:
             if self._permanent_unknown_work or self._permanent_outcome_unknown:
                 self._unknown_core_boundaries15.append(lineage.core_boundary)
-            else:lineage.core_boundary.release()
+            else:
+                lineage.core_boundary.release()
 
     def _drop_drain_lineages_locked(self) -> None:
         for lineage_id in tuple(self._lineages):
@@ -659,7 +671,7 @@ class LifecycleController:
                 continue
             if any(record.lineage_id == lineage_id for record in self._works.values()):
                 continue
-            self._lineages[lineage_id].sealed=True
+            self._lineages[lineage_id].sealed = True
             self._drop_sealed_lineage_if_idle_locked(lineage_id)
 
     def _blockers_locked(self) -> dict[str, int]:
@@ -765,9 +777,11 @@ class LifecycleController:
         callback = self._exit_callback
         # The self-exit request is a producer too. Keep its ownership until the
         # callback returns, including a late failure after the last lineage.
-        try:exit_boundary=self._retain_core_continuation15()
+        try:
+            exit_boundary = self._retain_core_continuation15()
         except Exception:
-            self._stopping=False;self._exit_requested=False
+            self._stopping = False
+            self._exit_requested = False
             raise
 
         def request_exit() -> None:
@@ -777,26 +791,30 @@ class LifecycleController:
                 # The caller observes the retained child.  There is no signal,
                 # PID, or forced fallback if the in-process trigger fails.
                 with self._condition:
-                    if exit_boundary is not None:self._unknown_core_boundaries15.append(exit_boundary)
+                    if exit_boundary is not None:
+                        self._unknown_core_boundaries15.append(exit_boundary)
                     self._permanent_outcome_unknown += 1
                     self._stopping = False
                     self._exit_requested = False
                     self._condition.notify_all()
                 return
-            if exit_boundary is not None:exit_boundary.release()
+            if exit_boundary is not None:
+                exit_boundary.release()
 
-        thread=None
+        thread = None
         try:
-            thread=threading.Thread(target=request_exit,
-                name="spl-daemon-self-exit-request",daemon=True)
+            thread = threading.Thread(target=request_exit, name="spl-daemon-self-exit-request", daemon=True)
             thread.start()
         except BaseException:
             if thread is None or (thread.ident is None and not thread._started.is_set()):
-                if exit_boundary is not None:exit_boundary.release()
+                if exit_boundary is not None:
+                    exit_boundary.release()
             else:
-                if exit_boundary is not None:self._unknown_core_boundaries15.append(exit_boundary)
-                self._permanent_outcome_unknown+=1
-            self._stopping=False;self._exit_requested=False
+                if exit_boundary is not None:
+                    self._unknown_core_boundaries15.append(exit_boundary)
+                self._permanent_outcome_unknown += 1
+            self._stopping = False
+            self._exit_requested = False
             raise
 
     def _require_control_owner_locked(self, proof: str | None, *, operation: str) -> None:

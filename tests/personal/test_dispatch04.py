@@ -47,14 +47,25 @@ def dispatch_service(tmp_path):
     obj = s.registry.store.register_object("dispatch04", "dispatch04", "test", yaml_text=YAML)
     version = obj["version_id"]
     profile = s.store.configure_profile(s.registry.store.get_object_version(version), result_schema=SCHEMA)
-    s.host.select_execution_profile(dict(
-        schema_version=1, operation_id=new_id(), expected_revision=0,
-        mode="native_admission_monitoring", decision_ref="Synthetic owned dispatch regression",
-    ))
+    s.host.select_execution_profile(
+        dict(
+            schema_version=1,
+            operation_id=new_id(),
+            expected_revision=0,
+            mode="native_admission_monitoring",
+            decision_ref="Synthetic owned dispatch regression",
+        )
+    )
     life = s.host.lifecycle()
-    s.host.mutate("lifecycle", dict(
-        schema_version=1, operation_id=new_id(), expected_revision=life["revision"], action="start",
-    ))
+    s.host.mutate(
+        "lifecycle",
+        dict(
+            schema_version=1,
+            operation_id=new_id(),
+            expected_revision=life["revision"],
+            action="start",
+        ),
+    )
     s.close()
     s = LocalService(home, ids, reserve_bytes=0, dispatch_profile=profile)
     # Stage05 lifecycle starts disabled; trusted fixture explicitly starts execution.
@@ -295,8 +306,12 @@ def test_concurrent_commit_B_cancel_returns_original_receipt(dispatch_service):
     # A second SQL connection shares the one controller; two LocalService
     # controllers for the same home are intentionally refused.
     second_store = DispatchStore(
-        s.store.home, s.store.installation_id, s.store.project_id, s.store.owner_id,
-        core_version_exists=s.registry.exists, reserve_bytes=0,
+        s.store.home,
+        s.store.installation_id,
+        s.store.project_id,
+        s.store.owner_id,
+        core_version_exists=s.registry.exists,
+        reserve_bytes=0,
     )
     second_engine = DispatchEngine(second_store, s.registry.store, profile, host=s.host)
     other = SimpleNamespace(engine=second_engine, close=lambda: (second_engine.close(), second_store.close()))

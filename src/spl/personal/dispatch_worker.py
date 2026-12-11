@@ -146,18 +146,35 @@ def supervise(
     phase = "launch_binding"
     try:
         from .validation import digest, loads, validate
+
         launch = loads(os.environ.get("SPL_PERSONAL_DISPATCH_BINDING", "").encode(), max_bytes=4096)
-        required = {"schema_version", "home", "scope", "task_id", "attempt_id", "run_id", "nonce", "dispatch_digest", "host"}
-        if (not isinstance(launch, dict) or set(launch) != required or launch["schema_version"] != 1
-            or launch["home"] != str(home) or home != home.resolve()
-            or launch["task_id"] != task_id or launch["attempt_id"] != attempt_id or launch["nonce"] != nonce):
+        required = {
+            "schema_version",
+            "home",
+            "scope",
+            "task_id",
+            "attempt_id",
+            "run_id",
+            "nonce",
+            "dispatch_digest",
+            "host",
+        }
+        if (
+            not isinstance(launch, dict)
+            or set(launch) != required
+            or launch["schema_version"] != 1
+            or launch["home"] != str(home)
+            or home != home.resolve()
+            or launch["task_id"] != task_id
+            or launch["attempt_id"] != attempt_id
+            or launch["nonce"] != nonce
+        ):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         binding = json.loads(os.environ["SPL_PERSONAL_HOST_BINDING"])
-        if (launch["host"] != binding or os.environ["SPL_PERSONAL_HOST_ROOT"] != binding["root"]):
+        if launch["host"] != binding or os.environ["SPL_PERSONAL_HOST_ROOT"] != binding["root"]:
             raise PersonalError(ErrorCode.IDENTITY_MISMATCH)
         scope = launch["scope"]
-        if (not isinstance(scope, dict) or set(scope) != {"installation_id", "project_id", "owner_id", "caller_id"}
-            ):
+        if not isinstance(scope, dict) or set(scope) != {"installation_id", "project_id", "owner_id", "caller_id"}:
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         validate("personal_id", scope["caller_id"])
         phase = "store_identity"
@@ -165,31 +182,51 @@ def supervise(
             raise PersonalError(ErrorCode.MISSING_ENTITY)
         host = HostAccess(Path(binding["root"]), binding["authority_id"], binding["epoch"])
         registry = LocalRegistry(home / "core")
-        store = DispatchStore(home, scope["installation_id"], scope["project_id"], scope["owner_id"],
-                              core_version_exists=registry.exists, reserve_bytes=reserve_bytes)
+        store = DispatchStore(
+            home,
+            scope["installation_id"],
+            scope["project_id"],
+            scope["owner_id"],
+            core_version_exists=registry.exists,
+            reserve_bytes=reserve_bytes,
+        )
         from .context_guard import check as context_check
-        store.context09_guard = lambda c,ctx:context_check(store,host,c,ctx)
+
+        store.context09_guard = lambda c, ctx: context_check(store, host, c, ctx)
         d = store.dispatch(task_id, attempt_id)
-        if d is None or d["document"]["scope"] != scope or d["run_id"] != launch["run_id"] or d["digest"] != launch["dispatch_digest"]:
+        if (
+            d is None
+            or d["document"]["scope"] != scope
+            or d["run_id"] != launch["run_id"]
+            or d["digest"] != launch["dispatch_digest"]
+        ):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         admission = PersonalAdmission(registry.store, scope, fault=fault)
         key, hashed = attempt_id, d["digest"]
         row = admission.required(key, hashed)
-        if (row["document"] != d["document"] or row["run_id"] != d["run_id"]
-            or digest(row["document"]) != hashed):
+        if row["document"] != d["document"] or row["run_id"] != d["run_id"] or digest(row["document"]) != hashed:
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         run = registry.store.get_run(d["run_id"])
         run_dir = Path(run["run_dir"])
         marker = read_json(run_dir / "personal-dispatch.json")
-        if (run_dir.resolve() != Path.cwd().resolve() or marker["key"] != key
-            or marker["scope_digest"] != digest(scope) or marker["digest"] != hashed):
+        if (
+            run_dir.resolve() != Path.cwd().resolve()
+            or marker["key"] != key
+            or marker["scope_digest"] != digest(scope)
+            or marker["digest"] != hashed
+        ):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         lease = host.linked(attempt_id)
         preparation = json.loads(lease["prep"]) if lease and lease["prep"] else None
-        if (lease is None or lease["scope"] != "personal:" + scope["installation_id"]
+        if (
+            lease is None
+            or lease["scope"] != "personal:" + scope["installation_id"]
             or json.loads(lease["consumer"]).get("task_id") != task_id
-            or preparation is None or preparation["pid"] != os.getpid() or preparation["nonce"] != nonce
-            or not alive(preparation)):
+            or preparation is None
+            or preparation["pid"] != os.getpid()
+            or preparation["nonce"] != nonce
+            or not alive(preparation)
+        ):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         # Revalidate the authority epoch before claim, even when the caller supplied a binding.
         with host.transaction():
@@ -259,7 +296,9 @@ def supervise(
             err = None
             try:
                 err = os.fdopen(
-                    os.open(run_dir / "personal-stderr.log", os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600),
+                    os.open(
+                        run_dir / "personal-stderr.log", os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
+                    ),
                     "wb",
                 )
                 with host.start_fence(lease["key"], preparation=True, child_bootstrap=True) as bind_child:
@@ -298,9 +337,13 @@ def supervise(
                             child_bound = True
                             break
                         except PersonalError as exc:
-                            if exc.code != ErrorCode.PROCESS_UNCERTAIN or child.poll() is not None or time.monotonic() >= identity_deadline:
+                            if (
+                                exc.code != ErrorCode.PROCESS_UNCERTAIN
+                                or child.poll() is not None
+                                or time.monotonic() >= identity_deadline
+                            ):
                                 raise
-                            time.sleep(.01)
+                            time.sleep(0.01)
             finally:
                 out.close()
                 if err is not None:
@@ -420,7 +463,8 @@ def supervise(
                 fault("supervisor_before_result_publication")
                 artifact = publish_result(store, task_id, raw["result"])
                 from .task_tools import validate_artifact
-                validation = validate_artifact(store, task_id, raw['result'], artifact)
+
+                validation = validate_artifact(store, task_id, raw["result"], artifact)
                 outcome.update(
                     status="succeeded",
                     reason="validated_result",
@@ -460,13 +504,23 @@ def supervise(
     except (PersonalError, OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
         # Only the parent's exact nonce/lineage-correlated wait can authorize settlement.
         # This bounded diagnostic is explanatory and grants no execution capability.
-        diagnostic = {"schema_version": 1, "task_id": task_id, "attempt_id": attempt_id,
-                      "nonce": nonce, "run_id": launch.get("run_id") if isinstance(launch, dict) else None,
-                      "dispatch_digest": launch.get("dispatch_digest") if isinstance(launch, dict) else None,
-                      "pid": os.getpid(), "phase": phase,
-                      "primary": {"type": type(exc).__name__, "code": exc.code.value if isinstance(exc, PersonalError) else "startup_io_failed"},
-                      "child_pid": child.pid if child is not None else None,
-                      "child_bound": child_bound, "cleanup_errors": []}
+        diagnostic = {
+            "schema_version": 1,
+            "task_id": task_id,
+            "attempt_id": attempt_id,
+            "nonce": nonce,
+            "run_id": launch.get("run_id") if isinstance(launch, dict) else None,
+            "dispatch_digest": launch.get("dispatch_digest") if isinstance(launch, dict) else None,
+            "pid": os.getpid(),
+            "phase": phase,
+            "primary": {
+                "type": type(exc).__name__,
+                "code": exc.code.value if isinstance(exc, PersonalError) else "startup_io_failed",
+            },
+            "child_pid": child.pid if child is not None else None,
+            "child_bound": child_bound,
+            "cleanup_errors": [],
+        }
         try:
             mark = read_json(Path.cwd() / "personal-dispatch.json")
             if mark.get("key") == attempt_id:
@@ -485,7 +539,9 @@ def supervise(
                 try:
                     child.stdin.close()
                 except OSError as cleanup:
-                    diagnostic["cleanup_errors"].append({"operation": "unpublished_pipe_close", "type": type(cleanup).__name__})
+                    diagnostic["cleanup_errors"].append(
+                        {"operation": "unpublished_pipe_close", "type": type(cleanup).__name__}
+                    )
             try:
                 try:
                     code = child.wait(timeout=1)
@@ -495,7 +551,9 @@ def supervise(
                 host.record_child_bootstrap_wait(lease["key"], nonce, child.pid, code)
                 ended = True
             except (OSError, subprocess.SubprocessError, PersonalError, sqlite3.Error) as cleanup:
-                diagnostic["cleanup_errors"].append({"operation": "unpublished_child_wait", "type": type(cleanup).__name__})
+                diagnostic["cleanup_errors"].append(
+                    {"operation": "unpublished_child_wait", "type": type(cleanup).__name__}
+                )
         elif child is not None and old_child is not None:
             if pipe is not None:
                 try:

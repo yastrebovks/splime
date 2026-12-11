@@ -34,7 +34,8 @@ class DispatchEngine:
         self.store = store
         self.host = host
         from .context_guard import check
-        self.store.context09_guard = lambda c,ctx:check(self.store,self.host,c,ctx)
+
+        self.store.context09_guard = lambda c, ctx: check(self.store, self.host, c, ctx)
         self.resource_scope = "personal:" + store.installation_id
         self.registry = registry
         self.profile_digest = profile_digest
@@ -59,10 +60,7 @@ class DispatchEngine:
         self.scan_error: str | None = None
         with store.transaction() as conn:
             old_dispatches = [
-                dict(row)
-                for row in conn.execute(
-                    "SELECT task_id,attempt_id FROM dispatches WHERE run_id IS NOT NULL"
-                )
+                dict(row) for row in conn.execute("SELECT task_id,attempt_id FROM dispatches WHERE run_id IS NOT NULL")
             ]
         for old_dispatch in old_dispatches:
             existing = store.dispatch(old_dispatch["task_id"], old_dispatch["attempt_id"])
@@ -73,9 +71,12 @@ class DispatchEngine:
         # Scoped facade over the SAME registry/inbox/serializer. Scope is read
         # only from the immutable canonical dispatch; parent is rechecked by
         # Personal's Task guards before GO, never inferred from caller input.
-        scope=d['document']['scope']
-        if scope==self.scope:return self.admission
-        return PersonalAdmission(self.registry,scope,authorize=self._authorize,before_admit=self._before_admit,fault=self.fault)
+        scope = d["document"]["scope"]
+        if scope == self.scope:
+            return self.admission
+        return PersonalAdmission(
+            self.registry, scope, authorize=self._authorize, before_admit=self._before_admit, fault=self.fault
+        )
 
     def _import_previous(self, d: dict[str, Any]) -> dict[str, Any] | None:
         """Import all known legacy physical work before accepting new work.
@@ -89,20 +90,25 @@ class DispatchEngine:
         old = self._admission_for(d).view(d["attempt_id"], d["digest"])
         if old is not None and old["run_id"] is not None:
             return self.host.import_quarantine(
-                self.resource_scope, "upgrade04:" + d["attempt_id"], d["attempt_id"],
-                old["child_identity"], old["supervisor_identity"],
+                self.resource_scope,
+                "upgrade04:" + d["attempt_id"],
+                d["attempt_id"],
+                old["child_identity"],
+                old["supervisor_identity"],
             )
         return lease
 
     def _authorize(self, value: dict[str, Any]) -> None:
-        if self.store.task(value['task_id'])['context']['route']=='cancel_only':
+        if self.store.task(value["task_id"])["context"]["route"] == "cancel_only":
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         dispatch = self.store.dispatch(value["task_id"], value["attempt_id"])
         if dispatch is None or dispatch["document"] != value or dispatch["digest"] != digest(value):
             raise PersonalError(ErrorCode.SCOPE_DENIED)
-        if self.host.execution_profile()['mode']=='native_admission_monitoring':
+        if self.host.execution_profile()["mode"] == "native_admission_monitoring":
             from .context_guard import check
-            with self.store.transaction() as c:check(self.store,self.host,c,self.store._task(c,value['task_id'])['context'])
+
+            with self.store.transaction() as c:
+                check(self.store, self.host, c, self.store._task(c, value["task_id"])["context"])
         self.store.profile(dispatch["profile_digest"])
 
     def _before_admit(self, value: dict[str, Any]) -> None:
@@ -216,16 +222,21 @@ class DispatchEngine:
                 if child.poll() is not None:
                     self.reap_preparation(key, child)
 
-    def _tool_demand11(self,task_id):
-        value=tool_demand()
+    def _tool_demand11(self, task_id):
+        value = tool_demand()
         from spl.daemon.qualification11 import current
-        trial=current(self.host)
+
+        trial = current(self.host)
         if trial is not None:
-            if trial.get('scope')=='SELECTED_EXACT_PAIR11':
+            if trial.get("scope") == "SELECTED_EXACT_PAIR11":
                 from spl.daemon.parallel_profiles11 import task_member
-                with self.host.transaction()as c:eligible=task_member(self.host,c,task_id,trial)
-            else:eligible=task_id in trial['tasks']
-            if eligible:value['cpu_millicores']=500
+
+                with self.host.transaction() as c:
+                    eligible = task_member(self.host, c, task_id, trial)
+            else:
+                eligible = task_id in trial["tasks"]
+            if eligible:
+                value["cpu_millicores"] = 500
         return value
 
     def execute(
@@ -255,11 +266,25 @@ class DispatchEngine:
             self.store._dispatch_budget(conn, row, profile, retry=prior is not None)
         resource_key = "personal:" + task_id + ":" + (body.get("previous_attempt_id") or "initial")
         consumer = {"task_id": task_id, "body": body, "retry": retry}
-        waiting=self.host.personal_candidate(self.resource_scope,task_id,body.get('previous_attempt_id'))
-        if waiting and waiting['state']in{'queued','reserved'}and waiting['no_start_proven']and waiting['process']is None and waiting['prep']is None and waiting['uncertainty']is None:
-            saved=__import__('json').loads(waiting['consumer']);old_body=saved.get('body')
-            if isinstance(old_body,dict)and saved.get('retry')==retry and {k:v for k,v in old_body.items()if k!='expected_revision'}=={k:v for k,v in body.items()if k!='expected_revision'}:
-                resource_key=waiting['key'];consumer=saved
+        waiting = self.host.personal_candidate(self.resource_scope, task_id, body.get("previous_attempt_id"))
+        if (
+            waiting
+            and waiting["state"] in {"queued", "reserved"}
+            and waiting["no_start_proven"]
+            and waiting["process"] is None
+            and waiting["prep"] is None
+            and waiting["uncertainty"] is None
+        ):
+            saved = __import__("json").loads(waiting["consumer"])
+            old_body = saved.get("body")
+            if (
+                isinstance(old_body, dict)
+                and saved.get("retry") == retry
+                and {k: v for k, v in old_body.items() if k != "expected_revision"}
+                == {k: v for k, v in body.items() if k != "expected_revision"}
+            ):
+                resource_key = waiting["key"]
+                consumer = saved
         try:
             request = self.host.request(
                 self.resource_scope, resource_key, self._tool_demand11(task_id), consumer=consumer, renew=_renew
@@ -323,14 +348,14 @@ class DispatchEngine:
             lease = self.host.request(
                 self.resource_scope,
                 resource_key,
-                self._tool_demand11(d['task_id']),
+                self._tool_demand11(d["task_id"]),
                 consumer={"task_id": d["task_id"], "legacy_attempt_id": d["attempt_id"]},
             )
         elif lease["state"] == "queued" or (renew and lease["state"] == "expired"):
             lease = self.host.request(
                 self.resource_scope,
                 resource_key,
-                self._tool_demand11(d['task_id']),
+                self._tool_demand11(d["task_id"]),
                 consumer=__import__("json").loads(lease["consumer"]),
                 renew=renew,
             )
@@ -363,7 +388,9 @@ class DispatchEngine:
             if d["cancel_requested"]:
                 receipt = self._admission_for(d).cancel(d["document"])
             else:
-                receipt = self._admission_for(d).admit(d["document"], capability_version=d['document']['capability_version'])
+                receipt = self._admission_for(d).admit(
+                    d["document"], capability_version=d["document"]["capability_version"]
+                )
             self.fault("dispatch_after_B_before_C")
             d = self.store.bind_dispatch(task_id, receipt)
             self.fault("dispatch_after_C")
@@ -469,20 +496,26 @@ class DispatchEngine:
                     observation = self._admission_for(d).observe_startup_unknown(d["attempt_id"], d["digest"])
                     if observation is not None:
                         row = self._admission_for(d).required(d["attempt_id"], d["digest"])
-                        self.store.finish_dispatch(d["task_id"], d["attempt_id"],
-                                                   writer_token=row["writer_token"] or "", outcome=observation)
+                        self.store.finish_dispatch(
+                            d["task_id"], d["attempt_id"], writer_token=row["writer_token"] or "", outcome=observation
+                        )
                         return True
                 return False
             from .dispatch_process import read_json
+
             diagnostic = None
-            path = Path(self.registry.get_run(d["run_id"])["run_dir"]) / ("personal-startup-" + proof["owner"]["nonce"] + ".json")
+            path = Path(self.registry.get_run(d["run_id"])["run_dir"]) / (
+                "personal-startup-" + proof["owner"]["nonce"] + ".json"
+            )
             if path.exists():
                 candidate = read_json(path, 4096)
-                if (all(candidate.get(k) == lineage[k] for k in ("task_id", "attempt_id", "run_id", "dispatch_digest"))
+                if (
+                    all(candidate.get(k) == lineage[k] for k in ("task_id", "attempt_id", "run_id", "dispatch_digest"))
                     and candidate.get("nonce") == proof["owner"]["nonce"]
                     and candidate.get("pid") == proof["wait"]["details"]["pid"]
                     and isinstance(candidate.get("primary"), dict)
-                    and isinstance(candidate["primary"].get("code"), str)):
+                    and isinstance(candidate["primary"].get("code"), str)
+                ):
                     diagnostic = candidate
                 else:
                     raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
@@ -490,9 +523,13 @@ class DispatchEngine:
             # intent cannot be missed between reading it and Core finalization.
             with self.store.transaction() as conn:
                 task = self.store._task_row(conn, d["task_id"])
-                if (task["state"] == "cancel_requested" or conn.execute(
-                    "SELECT 1 FROM task_events WHERE task_id=? AND kind='cancel_intent' LIMIT 1", (d["task_id"],)
-                ).fetchone() is not None):
+                if (
+                    task["state"] == "cancel_requested"
+                    or conn.execute(
+                        "SELECT 1 FROM task_events WHERE task_id=? AND kind='cancel_intent' LIMIT 1", (d["task_id"],)
+                    ).fetchone()
+                    is not None
+                ):
                     self._admission_for(d).cancel(d["document"])
                 outcome = self._admission_for(d).settle_startup_refusal(d["attempt_id"], d["digest"], proof, diagnostic)
             if outcome is None:
@@ -556,21 +593,31 @@ class DispatchEngine:
             cmd.append("--observe-only")
         # Cleanup remains inside the same Host gate, including lost bind ACK.
         # The owned supervisor cannot start a Core child while this gate is held.
-        owner = {"task_id": d["task_id"], "attempt_id": d["attempt_id"],
-                 "run_id": d["run_id"], "nonce": nonce}
+        owner = {"task_id": d["task_id"], "attempt_id": d["attempt_id"], "run_id": d["run_id"], "nonce": nonce}
         launch_env = child_environment(run_dir / "tmp", self.host.binding())
-        launch_env["SPL_PERSONAL_DISPATCH_BINDING"] = canonical({
-            "schema_version": 1, "home": str(self.store.home), "scope": d["document"]["scope"],
-            **owner, "dispatch_digest": d["digest"], "host": self.host.binding(),
-        }).decode()
-        with self.host.start_fence(lease["key"], preparation=True, observe_only=recover_only,
-                                   preparation_owner=None if recover_only else owner) as bind_preparation:
+        launch_env["SPL_PERSONAL_DISPATCH_BINDING"] = canonical(
+            {
+                "schema_version": 1,
+                "home": str(self.store.home),
+                "scope": d["document"]["scope"],
+                **owner,
+                "dispatch_digest": d["digest"],
+                "host": self.host.binding(),
+            }
+        ).decode()
+        with self.host.start_fence(
+            lease["key"], preparation=True, observe_only=recover_only, preparation_owner=None if recover_only else owner
+        ) as bind_preparation:
             child = None
             stage = "popen"
             try:
                 child = subprocess.Popen(
-                    cmd, cwd=run_dir, env=launch_env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cmd,
+                    cwd=run_dir,
+                    env=launch_env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                     start_new_session=True,
                 )
                 self.children[d["attempt_id"]] = child
@@ -585,16 +632,25 @@ class DispatchEngine:
                         witness = process_identity(child.pid, nonce)
                         break
                     except PersonalError as exc:
-                        if exc.code != ErrorCode.PROCESS_UNCERTAIN or child.poll() is not None or time.monotonic() >= until:
+                        if (
+                            exc.code != ErrorCode.PROCESS_UNCERTAIN
+                            or child.poll() is not None
+                            or time.monotonic() >= until
+                        ):
                             raise
-                        time.sleep(.01)
+                        time.sleep(0.01)
                 stage = "bind"
                 bind_preparation(witness)
                 if not recover_only:
                     bind_preparation.record("bound", {"pid": child.pid, "observations": observations})
             except BaseException as primary:
-                diagnostic = {"stage": stage, "primary": getattr(getattr(primary, "code", None), "value", type(primary).__name__),
-                              "end": "unknown", "cleanup_errors": [], "gate_held": True}
+                diagnostic = {
+                    "stage": stage,
+                    "primary": getattr(getattr(primary, "code", None), "value", type(primary).__name__),
+                    "end": "unknown",
+                    "cleanup_errors": [],
+                    "gate_held": True,
+                }
                 if child is None and stage == "popen" and isinstance(primary, OSError):
                     diagnostic["end"] = "no_child"
                 elif child is not None:
@@ -627,8 +683,12 @@ class DispatchEngine:
             lease = self.host.linked(d["attempt_id"])
             if row is None or row["run_id"] != d["run_id"] or lease is None:
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
-            lineage = {"task_id": task_id, "attempt_id": d["attempt_id"],
-                       "run_id": d["run_id"], "dispatch_digest": d["digest"]}
+            lineage = {
+                "task_id": task_id,
+                "attempt_id": d["attempt_id"],
+                "run_id": d["run_id"],
+                "dispatch_digest": d["digest"],
+            }
             if checkpoint_id is None:
                 return self.host.checkpoint_preparation(lease["key"], lineage)
             return self.host.recover_preparation_session(lease["key"], checkpoint_id, lineage)
@@ -771,23 +831,30 @@ class DispatchEngine:
         }
 
     def close(self) -> None:
-        from .shutdown86 import scope,remaining
-        with scope(time.monotonic()+24):return self._close86()
+        from .shutdown86 import scope, remaining
+
+        with scope(time.monotonic() + 24):
+            return self._close86()
 
     def _close86(self):
         from .shutdown86 import remaining
-        self.stop.set();errors=[]
+
+        self.stop.set()
+        errors = []
         if self.thread:
             self.thread.join(timeout=remaining(6))
-            if self.thread.is_alive():errors.append(RuntimeError('dispatch_controller_end_unknown'))
-        until=time.monotonic()+remaining(18)
-        for attempt_id,child in list(self.children.items()):
+            if self.thread.is_alive():
+                errors.append(RuntimeError("dispatch_controller_end_unknown"))
+        until = time.monotonic() + remaining(18)
+        for attempt_id, child in list(self.children.items()):
             try:
-                child.wait(timeout=max(0,until-time.monotonic()))
-                if not self.reap_preparation(attempt_id,child):
-                    errors.append(RuntimeError('preparation_wait_receipt_unknown:'+attempt_id))
-            except BaseException as exc:errors.append(exc)
-        if errors:raise BaseExceptionGroup('Dispatch incomplete; durable holds retained',errors)
+                child.wait(timeout=max(0, until - time.monotonic()))
+                if not self.reap_preparation(attempt_id, child):
+                    errors.append(RuntimeError("preparation_wait_receipt_unknown:" + attempt_id))
+            except BaseException as exc:
+                errors.append(exc)
+        if errors:
+            raise BaseExceptionGroup("Dispatch incomplete; durable holds retained", errors)
 
     def reap_preparation(self, attempt_id: str, child: subprocess.Popen[bytes]) -> bool:
         returncode = child.wait(timeout=0)

@@ -28,7 +28,8 @@ class RecordingClient(Client):
         method: str,
         path: str,
         payload: dict[str, Any] | None = None,
-        *, timeout: float | None = None,
+        *,
+        timeout: float | None = None,
     ) -> Any:
         self.timeouts.append(timeout)
         self.requests.append((method, path, payload))
@@ -3258,12 +3259,24 @@ def test_spl_client_draw_pipeline_returns_notebook_widget_for_node_remote() -> N
 
 def test_daemon_client_publication_ack_bounds_transport_timeout():
     client = RecordingClient()
-    client.register_object("score", entrypoint="score", env="default", yaml_text="objects: []\n",
-                           wait_for_server=True, sync_timeout_seconds=7)
+    client.register_object(
+        "score",
+        entrypoint="score",
+        env="default",
+        yaml_text="objects: []\n",
+        wait_for_server=True,
+        sync_timeout_seconds=7,
+    )
     assert client.requests[-1][2]["wait_for_server"] is True
     assert client.requests[-1][2]["sync_timeout_seconds"] == 7
     assert client.timeouts[-1] == 12
     for value in [0, -1, float("inf"), float("nan"), True, 121]:
         with pytest.raises(ValueError, match="sync_timeout_seconds"):
-            client.register_object("score", entrypoint="score", env="default", yaml_text="objects: []\n",
-                                   wait_for_server=True, sync_timeout_seconds=value)
+            client.register_object(
+                "score",
+                entrypoint="score",
+                env="default",
+                yaml_text="objects: []\n",
+                wait_for_server=True,
+                sync_timeout_seconds=value,
+            )

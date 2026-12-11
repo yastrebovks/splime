@@ -202,12 +202,16 @@ def test_owner_and_handle_reads_use_exact_additive_central_paths(monkeypatch) ->
 
 
 def test_old_server_running_cancellation_names_required_version(monkeypatch):
-    client = ServerClient('http://127.0.0.1:9876', 'machine', user_token='user')
+    client = ServerClient("http://127.0.0.1:9876", "machine", user_token="user")
     calls = []
-    def reject(method, path, payload=None, *, auth='machine'):
+
+    def reject(method, path, payload=None, *, auth="machine"):
         calls.append((method, path, auth))
-        raise remote_client.ServerClientError(409, 'only queued remote runs can be cancelled; current status is running')
-    monkeypatch.setattr(client, '_json_request', reject)
-    with pytest.raises(remote_client.ServerClientError, match='requires spl-server 0.6.0 or newer'):
-        client.cancel_remote_run('running')
-    assert calls == [('POST', '/remote-runs/running/cancel', 'user')]
+        raise remote_client.ServerClientError(
+            409, "only queued remote runs can be cancelled; current status is running"
+        )
+
+    monkeypatch.setattr(client, "_json_request", reject)
+    with pytest.raises(remote_client.ServerClientError, match="requires spl-server 0.6.0 or newer"):
+        client.cancel_remote_run("running")
+    assert calls == [("POST", "/remote-runs/running/cancel", "user")]

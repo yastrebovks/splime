@@ -25,9 +25,7 @@ def test_history_file_pin_requires_wire_projection_before_plan_lookup(store):
         with pytest.raises(ModelError, match="^download_envelope_invalid$"):
             manager.approve_plan(plan_id, plan_digest, envelope)
         projected = deepcopy(envelope)
-        projected["history_refs"] = [
-            {key: ref[key] for key in ("path", "sha256")} for ref in envelope["history_refs"]
-        ]
+        projected["history_refs"] = [{key: ref[key] for key in ("path", "sha256")} for ref in envelope["history_refs"]]
         # The valid wire envelope reaches plan lookup; the synthetic plan does
         # not exist. No persisted consent, transfer, or transport is created.
         with pytest.raises(ModelError, match="^plan_missing$"):

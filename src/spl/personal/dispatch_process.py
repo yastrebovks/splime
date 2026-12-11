@@ -23,7 +23,11 @@ from .validation import loads, canonical
 
 def boot_identity() -> str:
     if sys.platform == "darwin":
-        value = subprocess.check_output(["/usr/sbin/sysctl", "-n", "kern.boottime"], timeout=2, env=c_environment()).decode().strip()
+        value = (
+            subprocess.check_output(["/usr/sbin/sysctl", "-n", "kern.boottime"], timeout=2, env=c_environment())
+            .decode()
+            .strip()
+        )
     elif sys.platform.startswith("linux"):
         value = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     else:
@@ -63,8 +67,11 @@ def identity(pid: int, nonce: str) -> dict[str, Any]:
     value = snapshot(pid)
     argv = native_argv(pid)
     after = snapshot(pid)
-    if value is None or argv is None or after is None or any(
-        value[k] != after[k] for k in ("pid", "ppid", "pgid", "start")
+    if (
+        value is None
+        or argv is None
+        or after is None
+        or any(value[k] != after[k] for k in ("pid", "ppid", "pgid", "start"))
     ):
         raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
     witness = {**after, "nonce": nonce, "boot": boot, "argv_version": 2, "argv": argv, "command": " ".join(argv)}
@@ -83,8 +90,18 @@ def _old_argv(command: str, nonce: str, legacy_run_path: bool) -> list[str] | No
     if not argv or any(not v or re.search(r"[\s\"'\\]", v) for v in argv):
         return None
     if legacy_run_path and len(argv) >= 8 and len(argv) % 2 == 0:
-        allowed = {"--input", "--result", "--artifacts-dir", "--module", "--module-name", "--entrypoint",
-                   "--env-spec", "--object-yaml", "--remote-signatures", "--daemon-url"}
+        allowed = {
+            "--input",
+            "--result",
+            "--artifacts-dir",
+            "--module",
+            "--module-name",
+            "--entrypoint",
+            "--env-spec",
+            "--object-yaml",
+            "--remote-signatures",
+            "--daemon-url",
+        }
         flags = argv[2::2]
         if all(v in allowed for v in flags) and len(set(flags)) == len(flags):
             return argv
@@ -92,14 +109,26 @@ def _old_argv(command: str, nonce: str, legacy_run_path: bool) -> list[str] | No
         return None
     if argv[2] == "spl.personal.dispatch_worker":
         if argv[3] == "execute" and len(argv) == 8:
-            return argv if argv[4] == "--run-dir" and Path(argv[5]).is_absolute() and argv[6:] == ["--nonce", nonce] else None
+            return (
+                argv
+                if argv[4] == "--run-dir" and Path(argv[5]).is_absolute() and argv[6:] == ["--nonce", nonce]
+                else None
+            )
         if argv[3] == "supervise" and len(argv) in {14, 15}:
-            return argv if (
-                argv[4] == "--home" and Path(argv[5]).is_absolute()
-                and argv[6] == "--task-id" and argv[8] == "--attempt-id"
-                and argv[10:12] == ["--nonce", nonce] and argv[12] == "--reserve-bytes" and argv[13].isdecimal()
-                and (len(argv) == 14 or argv[14] == "--observe-only")
-            ) else None
+            return (
+                argv
+                if (
+                    argv[4] == "--home"
+                    and Path(argv[5]).is_absolute()
+                    and argv[6] == "--task-id"
+                    and argv[8] == "--attempt-id"
+                    and argv[10:12] == ["--nonce", nonce]
+                    and argv[12] == "--reserve-bytes"
+                    and argv[13].isdecimal()
+                    and (len(argv) == 14 or argv[14] == "--observe-only")
+                )
+                else None
+            )
         return None
     # Established simple module witnesses used by trusted owner controls.
     return argv if re.fullmatch(r"[\w.]+", argv[2]) and argv[3:] in ([nonce], ["--nonce", nonce]) else None
@@ -112,7 +141,11 @@ def process_argv(value: Any, *, legacy_run_path: bool = False) -> list[str] | No
     v1 compatibility is limited to known simple-token layouts, not shell text.
     """
     required = {"pid", "pgid", "ppid", "start", "command", "nonce", "boot"}
-    if not isinstance(value, dict) or not required <= value.keys() or value.keys() - required - {"state", "argv_version", "argv"}:
+    if (
+        not isinstance(value, dict)
+        or not required <= value.keys()
+        or value.keys() - required - {"state", "argv_version", "argv"}
+    ):
         return None
     for field in ("pid", "pgid", "ppid"):
         number = value[field]
@@ -126,7 +159,11 @@ def process_argv(value: Any, *, legacy_run_path: bool = False) -> list[str] | No
             return None
     argv: list[str] | None
     if "argv_version" in value or "argv" in value:
-        if type(value.get("argv_version")) is not int or value["argv_version"] != 2 or not valid_argv(value.get("argv")):
+        if (
+            type(value.get("argv_version")) is not int
+            or value["argv_version"] != 2
+            or not valid_argv(value.get("argv"))
+        ):
             return None
         argv = value["argv"]
         if value["command"] != " ".join(argv):
@@ -144,7 +181,9 @@ def process_argv(value: Any, *, legacy_run_path: bool = False) -> list[str] | No
         script = Path(argv[1])
         directory = script.parent
         if (
-            not script.is_absolute() or directory.name != value["nonce"] or directory.parent.name != "runs"
+            not script.is_absolute()
+            or directory.name != value["nonce"]
+            or directory.parent.name != "runs"
             or script.name not in {"spl_free_runner.py", "worker.py"}
         ):
             return None
@@ -190,7 +229,7 @@ def group_members(pgid: int) -> list[dict[str, Any]]:
     return rows
 
 
-def linux_loopback_listener(pid: int, port: int, *, proc_root: Path = Path('/proc')) -> bool:
+def linux_loopback_listener(pid: int, port: int, *, proc_root: Path = Path("/proc")) -> bool:
     """Match a TCP LISTEN inode to this process's own descriptors.
 
     /proc uses fixed machine fields. A listening port alone never proves
@@ -201,24 +240,24 @@ def linux_loopback_listener(pid: int, port: int, *, proc_root: Path = Path('/pro
     try:
         process = proc_root / str(pid)
         sockets = set()
-        for count, fd in enumerate((process / 'fd').iterdir()):
+        for count, fd in enumerate((process / "fd").iterdir()):
             if count >= 4096:
                 return False
             try:
                 target = os.readlink(fd)
             except FileNotFoundError:
                 continue  # An unrelated descriptor may close during census.
-            match = re.fullmatch(r'socket:\[(\d+)\]', target)
+            match = re.fullmatch(r"socket:\[(\d+)\]", target)
             if match:
                 sockets.add(match[1])
-        with (process / 'net' / 'tcp').open('rb') as stream:
+        with (process / "net" / "tcp").open("rb") as stream:
             raw = stream.read(2 * 1024 * 1024 + 1)
         if len(raw) > 2 * 1024 * 1024:
             return False
-        endpoint = f'0100007F:{port:04X}'
-        for line in raw.decode('ascii').splitlines()[1:]:
+        endpoint = f"0100007F:{port:04X}"
+        for line in raw.decode("ascii").splitlines()[1:]:
             fields = line.split()
-            if len(fields) >= 10 and fields[1] == endpoint and fields[3] == '0A' and fields[9] in sockets:
+            if len(fields) >= 10 and fields[1] == endpoint and fields[3] == "0A" and fields[9] in sockets:
                 return True
     except (OSError, UnicodeError):
         pass

@@ -20,8 +20,13 @@ from spl.personal.validation import new_id
 
 def witness():
     return {
-        "pid": 123, "pgid": 123, "ppid": 99, "start": "known-start", "nonce": "own-nonce",
-        "boot": "known-boot", "command": f"{sys.executable} -m owned.worker own-nonce",
+        "pid": 123,
+        "pgid": 123,
+        "ppid": 99,
+        "start": "known-start",
+        "nonce": "own-nonce",
+        "boot": "known-boot",
+        "command": f"{sys.executable} -m owned.worker own-nonce",
     }
 
 
@@ -35,9 +40,21 @@ def test_malformed_process_operands_refuse_without_raw_exception(bad):
 
 @pytest.mark.parametrize(
     ("field", "bad"),
-    [("pid", True), ("pgid", -1), ("ppid", 2**32), ("start", []), ("boot", None),
-     ("nonce", 42), ("command", 42), ("command", "'unclosed"), ("command", "relative own-nonce"),
-     ("command", "/bin/python foreign"), ("command", "x" * 16385), ("state", []), ("extra", "value")],
+    [
+        ("pid", True),
+        ("pgid", -1),
+        ("ppid", 2**32),
+        ("start", []),
+        ("boot", None),
+        ("nonce", 42),
+        ("command", 42),
+        ("command", "'unclosed"),
+        ("command", "relative own-nonce"),
+        ("command", "/bin/python foreign"),
+        ("command", "x" * 16385),
+        ("state", []),
+        ("extra", "value"),
+    ],
 )
 def test_malformed_nested_process_fields_refuse_both_sides(field, bad):
     valid = witness()
@@ -54,7 +71,10 @@ def test_legacy_import_holds_both_owned_groups_and_complete_end_releases(tmp_pat
             nonce = new_id()
             child = subprocess.Popen(
                 [sys.executable, "-I", "-B", "-c", "import sys;sys.stdin.buffer.read()", nonce],
-                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
             )
             children.append(child)
         # Identity is taken from each exact command created above, never from PID alone.
@@ -104,7 +124,9 @@ def test_missing_legacy_witness_is_not_positive_no_start(tmp_path):
 async def test_static_build_matches_actual_authenticated_assets(tmp_path):
     public = files("spl.personal").joinpath("console")
     manifest = json.loads(public.joinpath("manifest.json").read_bytes())
-    calculated = hashlib.sha256(json.dumps(manifest["files"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    calculated = hashlib.sha256(
+        json.dumps(manifest["files"], sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     assert manifest["build_sha256"] == calculated
     service = LocalService(tmp_path / "service", tuple(new_id() for _ in range(3)), reserve_bytes=0)
     auth = LocalAuth(service.store.installation_id, new_id(), "http://127.0.0.1:18996")
@@ -112,11 +134,14 @@ async def test_static_build_matches_actual_authenticated_assets(tmp_path):
     headers = {"Host": "127.0.0.1:18996", "Origin": auth.origin}
     try:
         exchange = await client.post(
-            "/personal/v1/bootstrap/exchange", headers=headers,
+            "/personal/v1/bootstrap/exchange",
+            headers=headers,
             json={"code": auth.issue_code(), "installation_id": auth.installation, "generation": auth.generation},
         )
         assert exchange.status_code == 200
-        headers.update({"X-CSRF-Token": (await exchange.get_json())["data"]["csrf"], "X-SPL-Generation": auth.generation})
+        headers.update(
+            {"X-CSRF-Token": (await exchange.get_json())["data"]["csrf"], "X-SPL-Generation": auth.generation}
+        )
         caps = await client.get("/personal/v1/capabilities", headers=headers)
         assert caps.status_code == 200
         assert (await caps.get_json())["data"]["static_build"] == calculated

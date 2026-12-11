@@ -3,6 +3,7 @@
 No Host constructor, process, OS-session producer, workload or network is used.
 The producer hook tests exercise the adjacent trusted API, not a live runtime.
 """
+
 from contextlib import contextmanager
 from copy import deepcopy
 import json
@@ -22,11 +23,14 @@ from spl.personal.validation import digest, new_id
 
 
 LEGACY = dict(pid=20202, start="synthetic controller", boot="a" * 64)
-TYPED = dict(**LEGACY, os_session=dict(
-    provider="darwin-kern.bootsessionuuid-v1",
-    session_uuid="055f8330-5b26-4bb8-a9c5-81bebfc7191c",
-    legacy_boot_sha256="a" * 64,
-))
+TYPED = dict(
+    **LEGACY,
+    os_session=dict(
+        provider="darwin-kern.bootsessionuuid-v1",
+        session_uuid="055f8330-5b26-4bb8-a9c5-81bebfc7191c",
+        legacy_boot_sha256="a" * 64,
+    ),
+)
 PAIRS = [(LEGACY, LEGACY), (TYPED, TYPED), (TYPED, LEGACY), (LEGACY, TYPED)]
 STATES = ["running", "unknown", "retained", "unrecognised", None]
 
@@ -111,42 +115,95 @@ def make_case():
         action = op if kind == "context_task_helper" else new_id()
         scope = "context09:" + st.installation_id
         lease = scope + ":" + op
-        result = dict(primary="controlled_failure", physical_end="unknown", process_end="unknown",
-                      io_end="parent_handles_closed" if io_known else "unknown",
-                      diagnostic=dict(physical_io_end_unknown=not io_known))
+        result = dict(
+            primary="controlled_failure",
+            physical_end="unknown",
+            process_end="unknown",
+            io_end="parent_handles_closed" if io_known else "unknown",
+            diagnostic=dict(physical_io_end_unknown=not io_known),
+        )
         manifest = dict(project_id=st.project_id, owner_id=st.owner_id, generation="f" * 64, sources=[])
-        budget = dict(max_actions=12, max_tokens=8192, max_active_ms=600000,
-                      wall_deadline="2026-12-01T00:00:00Z", reserved_actions=0,
-                      used_actions=2, charged_tokens=67, active_ms=60004)
-        st.c.execute("INSERT INTO tasks VALUES(?,1,1,?,?,?,?,?)", (tid, "needs_review", "reconcile",
-                     "process_end_unknown", encode(budget), profile))
+        budget = dict(
+            max_actions=12,
+            max_tokens=8192,
+            max_active_ms=600000,
+            wall_deadline="2026-12-01T00:00:00Z",
+            reserved_actions=0,
+            used_actions=2,
+            charged_tokens=67,
+            active_ms=60004,
+        )
+        st.c.execute(
+            "INSERT INTO tasks VALUES(?,1,1,?,?,?,?,?)",
+            (tid, "needs_review", "reconcile", "process_end_unknown", encode(budget), profile),
+        )
         st.c.execute("INSERT INTO contexts VALUES(?,?)", (profile, encode(dict(context_plan_digest=profile))))
-        st.c.execute("INSERT INTO context09_jobs VALUES(?,?,?,?,?,?,NULL,?)", (op, "d" * 64,
-                     encode(dict(task_id=tid, manifest=manifest)), "unknown", "process_end_unknown", lease, encode(result)))
+        st.c.execute(
+            "INSERT INTO context09_jobs VALUES(?,?,?,?,?,?,NULL,?)",
+            (
+                op,
+                "d" * 64,
+                encode(dict(task_id=tid, manifest=manifest)),
+                "unknown",
+                "process_end_unknown",
+                lease,
+                encode(result),
+            ),
+        )
         receipt = dict(task_id=tid, action_key=action)
         if kind == "context_task_helper":
-            receipt["request"] = dict(kind="task_context", accepted_plan_digest=profile, manifest_digest=manifest["generation"])
+            receipt["request"] = dict(
+                kind="task_context", accepted_plan_digest=profile, manifest_digest=manifest["generation"]
+            )
         st.c.execute("INSERT INTO context09_commands VALUES(?,?,?,?)", (op, kind, "c" * 64, encode(receipt)))
-        hold = digest(dict(context_helper=op, result=result)) if kind == "context_task_helper" else digest(dict(operation_id=op, reason="process_end_unknown", result=result))
+        hold = (
+            digest(dict(context_helper=op, result=result))
+            if kind == "context_task_helper"
+            else digest(dict(operation_id=op, reason="process_end_unknown", result=result))
+        )
         st.c.execute("INSERT INTO holds VALUES(?,?,?,0,NULL)", (new_id(), tid, hold))
         st.c.execute("INSERT INTO action_ledger VALUES(?,?,64,60000,'unknown',NULL,NULL)", (tid, action))
         st.c.execute("INSERT INTO action_ledger VALUES(?,?,3,4,'charged',3,4)", (tid, new_id()))
         host.c.execute("INSERT INTO authority VALUES(1,?)", (str(st.home),))
-        host.c.execute("INSERT INTO allocations VALUES(?,?,?,NULL,?,NULL,NULL,NULL,1,?,'reserved',NULL,?)",
-                       (lease, scope, "b" * 64, json.dumps(owner),
-                        json.dumps(dict(kind="xerj_lexical09", operation_id=op)), host.epoch))
+        host.c.execute(
+            "INSERT INTO allocations VALUES(?,?,?,NULL,?,NULL,NULL,NULL,1,?,'reserved',NULL,?)",
+            (
+                lease,
+                scope,
+                "b" * 64,
+                json.dumps(owner),
+                json.dumps(dict(kind="xerj_lexical09", operation_id=op)),
+                host.epoch,
+            ),
+        )
         if io is not None:
             host.c.execute("INSERT INTO file_io VALUES(?,?)", (io if isinstance(io, str) else json.dumps(io), state))
         policy = ContextPolicy.__new__(ContextPolicy)
         policy.store = st
-        ctx = SimpleNamespace(store=st, host=host, policies=policy,
-                              retrieval=SimpleNamespace(unresolved=True, thread=None, lease=None,
-                                                        witness=None, child=None, cleanup_errors=[]))
+        ctx = SimpleNamespace(
+            store=st,
+            host=host,
+            policies=policy,
+            retrieval=SimpleNamespace(
+                unresolved=True, thread=None, lease=None, witness=None, child=None, cleanup_errors=[]
+            ),
+        )
         reconciliation = ContextReconciliation(ctx)
         with st.transaction() as c:
             binding = reconciliation._binding(c, op)
-        return SimpleNamespace(st=st, host=host, op=op, tid=tid, r=reconciliation, binding=binding,
-                               lease=lease, owner=owner, result=result, budget=budget, ctx=ctx)
+        return SimpleNamespace(
+            st=st,
+            host=host,
+            op=op,
+            tid=tid,
+            r=reconciliation,
+            binding=binding,
+            lease=lease,
+            owner=owner,
+            result=result,
+            budget=budget,
+            ctx=ctx,
+        )
 
     yield make
     for c in opened:
@@ -182,13 +239,23 @@ def test_trusted_hook_does_not_override_nonended_io(make_case, monkeypatch, owne
     refused_without_settlement(f, lambda: f.host.record_context_io_end(f.lease, f.binding, producer))
 
 
-@pytest.mark.parametrize("io", ["null", "{bad", {}, {"pid": True, "start": "x"},
-                              {**LEGACY, "start": None}, {**TYPED, "os_session": {}},
-                              {**LEGACY, "boot": "b" * 64},
-                              {**TYPED, "os_session": {**TYPED["os_session"], "session_uuid": "155f8330-5b26-4bb8-a9c5-81bebfc7191c"}},
-                              {**LEGACY, "pid": 1}, {**LEGACY, "pid": 2**31},
-                              {**LEGACY, "start": "different\u0000birth"},
-                              {**LEGACY, "start": "x" * 129}])
+@pytest.mark.parametrize(
+    "io",
+    [
+        "null",
+        "{bad",
+        {},
+        {"pid": True, "start": "x"},
+        {**LEGACY, "start": None},
+        {**TYPED, "os_session": {}},
+        {**LEGACY, "boot": "b" * 64},
+        {**TYPED, "os_session": {**TYPED["os_session"], "session_uuid": "155f8330-5b26-4bb8-a9c5-81bebfc7191c"}},
+        {**LEGACY, "pid": 1},
+        {**LEGACY, "pid": 2**31},
+        {**LEGACY, "start": "different\u0000birth"},
+        {**LEGACY, "start": "x" * 129},
+    ],
+)
 @pytest.mark.parametrize("api", ["reconcile", "trusted_hook"])
 def test_uncertain_io_is_not_excluded(make_case, monkeypatch, io, api):
     f = make_case(io=io)
@@ -234,10 +301,16 @@ def test_own_unknown_io_still_refuses_without_related_file_io(make_case, kind):
     refused_without_settlement(f, lambda: f.r.reconcile(f.op, command_id=new_id()))
 
 
-@pytest.mark.parametrize("current", [LEGACY, {**TYPED, "start": "different"},
-    {**TYPED, "os_session": {}},
-    {**TYPED, "os_session": {**TYPED["os_session"], "provider": "user"}},
-    {**TYPED, "os_session": {**TYPED["os_session"], "session_uuid": "155f8330-5b26-4bb8-a9c5-81bebfc7191c"}}])
+@pytest.mark.parametrize(
+    "current",
+    [
+        LEGACY,
+        {**TYPED, "start": "different"},
+        {**TYPED, "os_session": {}},
+        {**TYPED, "os_session": {**TYPED["os_session"], "provider": "user"}},
+        {**TYPED, "os_session": {**TYPED["os_session"], "session_uuid": "155f8330-5b26-4bb8-a9c5-81bebfc7191c"}},
+    ],
+)
 def test_possible_relation_never_grants_positive_producer_authority(make_case, monkeypatch, current):
     f = make_case()
     monkeypatch.setattr(hc, "controller_identity", lambda: deepcopy(current))

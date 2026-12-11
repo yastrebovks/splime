@@ -313,8 +313,10 @@ class RunRepository(RepositoryBase):
         object_name, function = split_object_function_ref(object_name, function)
         if object_version_id is not None:
             object_record = self.get_object_version(object_version_id, include_yaml=False)
-            if object_record['kind'] == 'agent':
-                raise ValueError('Run Agent objects through client.agents; ordinary Function execution cannot execute an Agent.')
+            if object_record["kind"] == "agent":
+                raise ValueError(
+                    "Run Agent objects through client.agents; ordinary Function execution cannot execute an Agent."
+                )
         else:
             object_record = self.get_object(
                 object_name,
@@ -323,8 +325,8 @@ class RunRepository(RepositoryBase):
                 owner_id=owner_id,
                 library=library,
             )
-        if object_record['kind'] == 'agent':
-            raise ValueError('Run Agent objects through client.agents; ordinary execution cannot execute an Agent.')
+        if object_record["kind"] == "agent":
+            raise ValueError("Run Agent objects through client.agents; ordinary execution cannot execute an Agent.")
         entrypoint = self._run_entrypoint_for(object_record, function)
         signature = build_signature(object_record, function=function)
         runtime_config = runtime_config_for_run(
@@ -617,7 +619,8 @@ class RunRepository(RepositoryBase):
         """Merge changes into a run row and return the new state."""
 
         run_id = validate_name(run_id)
-        if self._restored15(run_id):raise RuntimeError('restored_core_run_is_read_only_history')
+        if self._restored15(run_id):
+            raise RuntimeError("restored_core_run_is_read_only_history")
         target_status = changes.get("status")
         if target_status is not None and target_status not in LOCAL_RUN_STATUSES:
             raise ValueError(f"unknown local run status: {target_status}")
@@ -1284,7 +1287,8 @@ class RunRepository(RepositoryBase):
     def _write_run_state_file(self, state: dict[str, Any]) -> None:
         """Write a diagnostic state snapshot next to worker files."""
 
-        if self._restored15(state['id']):return
+        if self._restored15(state["id"]):
+            return
         run_dir = state.get("run_dir")
         if run_dir:
             write_json(Path(run_dir) / "state.json", state)
@@ -1315,7 +1319,7 @@ class RunRepository(RepositoryBase):
         return manifest
 
     def _run_list_fields(self, state: dict[str, Any]) -> dict[str, Any]:
-        historical=self._restored15(state['id'])
+        historical = self._restored15(state["id"])
         run_dir = None if historical else _state_run_dir(state)
         manifest = state.get("manifest")
         manifest_summary: dict[str, Any] = {}
@@ -1433,7 +1437,8 @@ class RunRepository(RepositoryBase):
         return False
 
     def _worker_runtime_marker(self, state: dict[str, Any]) -> dict[str, Any]:
-        if self._restored15(state['id']):return {}
+        if self._restored15(state["id"]):
+            return {}
         run_dir = state.get("run_dir")
         if not run_dir:
             return {}
@@ -1455,10 +1460,12 @@ class RunRepository(RepositoryBase):
             result["generated_module_name"] = marker["generated_module_name"]
         return result
 
-    def _restored15(self,run_id):
-        if self.home.name!='core' or not(self.home.parent/'restore15.json').exists():return False
+    def _restored15(self, run_id):
+        if self.home.name != "core" or not (self.home.parent / "restore15.json").exists():
+            return False
         from spl.personal.restore15 import archived
-        return archived(self.home.parent,'core_run',run_id)
+
+        return archived(self.home.parent, "core_run", run_id)
 
 
 def _state_run_dir(state: dict[str, Any]) -> Path | None:

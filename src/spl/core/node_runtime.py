@@ -326,6 +326,7 @@ class DockerNodeRuntime:
 
     def execute_source(self, job, directory, stopped, snapshot):
         from spl.daemon.docker_source import execute_source
+
         return execute_source(job, directory, stopped, snapshot)
 
     def prepare(self, context: NodeRuntimeContext) -> PreparedNodeEnvironment:

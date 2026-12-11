@@ -3,10 +3,16 @@
 No new artifacts, VM or preparation Task. Keep Init=True, immutable original
 recipe and archived old root state. The derived config/profile gets new pins.
 """
+
 import hashlib
 from .qualification_end81 import REMOTE as END
-INIT=dict(path='/opt/splime73/deps/usr/libexec/docker/docker-init',bytes=604336,sha256='0ee8f50ef9acd7e0c8b03f0619c87b21c8162878064c4ea92497e5ff0fb7f76b')
-BODY="""import os,sys,json,hashlib,subprocess,time,socket,stat,select,io,contextlib,grp,pwd,re
+
+INIT = dict(
+    path="/opt/splime73/deps/usr/libexec/docker/docker-init",
+    bytes=604336,
+    sha256="0ee8f50ef9acd7e0c8b03f0619c87b21c8162878064c4ea92497e5ff0fb7f76b",
+)
+BODY = """import os,sys,json,hashlib,subprocess,time,socket,stat,select,io,contextlib,grp,pwd,re
 from pathlib import Path
 g=sys.argv[1];pd=sys.argv[2];new_generation=sys.argv[3];assert g=='prep81e'
 root=Path('/opt/splime-inputs')/g;runtime=Path('/run/splime81')/g
@@ -87,16 +93,31 @@ print(json.dumps({'config':new,'repair81':intent,'image':image,'watchdog':props,
 """
 # Re-evaluate the exact previous positive descriptor proof immediately before any
 # new effect. Both programs are fixed trusted source, never candidate Core text.
-REMOTE="import io,contextlib,json\n"+"capture=io.StringIO()\nwith contextlib.redirect_stdout(capture):\n exec("+repr(END)+",globals())\nold=json.loads(capture.getvalue())\nINIT="+repr(INIT)+"\ndigest=lambda v:__import__('hashlib').sha256(json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()\n"+BODY
-SOURCE_SHA256=hashlib.sha256(REMOTE.encode()).hexdigest()
+REMOTE = (
+    "import io,contextlib,json\n"
+    + "capture=io.StringIO()\nwith contextlib.redirect_stdout(capture):\n exec("
+    + repr(END)
+    + ",globals())\nold=json.loads(capture.getvalue())\nINIT="
+    + repr(INIT)
+    + "\ndigest=lambda v:__import__('hashlib').sha256(json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()\n"
+    + BODY
+)
+SOURCE_SHA256 = hashlib.sha256(REMOTE.encode()).hexdigest()
 # Fixed reviewed source, encoded only to fit the existing native argv witness
 # limit. No caller code is accepted and the physical command pins these bytes.
-import base64,zlib
-COMMAND_SOURCE="exec(__import__('zlib').decompress(__import__('base64').b64decode("+repr(base64.b64encode(zlib.compress(REMOTE.encode(),9)).decode())+")))"
+import base64
+import zlib
+
+COMMAND_SOURCE = (
+    "exec(__import__('zlib').decompress(__import__('base64').b64decode("
+    + repr(base64.b64encode(zlib.compress(REMOTE.encode(), 9)).decode())
+    + ")))"
+)
 
 # Reconcile the addressed new generation after a lost/failed final readback.
 # No service start, file mutation, container create, arm or GO.
-READ_REMOTE="""import os,sys,json,hashlib,subprocess,time,socket,stat
+READ_REMOTE = (
+    """import os,sys,json,hashlib,subprocess,time,socket,stat
 from pathlib import Path
 g,pd,new_generation=sys.argv[1:];assert g=='prep81e'
 runtime=Path('/run/splime81')/g;c=json.loads((runtime/'config.json').read_bytes());intent=json.loads((runtime/'repair81-v1.json').read_bytes())
@@ -115,17 +136,35 @@ w=props('splime-watchdog81-'+g+'.service');assert w['ActiveState']=='active'and 
 p=Path('/proc')/w['MainPID'];wd_birth=(p/'stat').read_text().rsplit(')',1)[1].split()[19];assert p.stat().st_uid==0
 sock=runtime/'watchdog.sock';ss=sock.lstat();assert stat.S_ISSOCK(ss.st_mode)and ss.st_uid==1000 and stat.S_IMODE(ss.st_mode)==0o600
 assert(p/'cmdline').read_bytes().split(b'\\0')[:-1]==[b'/usr/bin/python3',str(source).encode(),b'serve',g.encode()]
-"""+BODY[BODY.index('from http.client import HTTPConnection'):BODY.index("until=time.monotonic()+15")]+"""
+"""
+    + BODY[BODY.index("from http.client import HTTPConnection") : BODY.index("until=time.monotonic()+15")]
+    + """
 info=engine('/info');assert info['ID']==c['daemon_id']and info['ServerVersion']=='27.5.1'
 image=engine('/images/'+c['image']+'/json');assert image['Id']==c['image']
 new=c
-"""+BODY[BODY.index("tcp=socket.create_connection"):BODY.index("props=run(",BODY.index("tcp=socket.create_connection"))]+"""
+"""
+    + BODY[
+        BODY.index("tcp=socket.create_connection") : BODY.index(
+            "props=run(", BODY.index("tcp=socket.create_connection")
+        )
+    ]
+    + """
 assert props('splime-watchdog81-'+g+'.service')==w and props('splime73-'+g)==u and (p/'stat').read_text().rsplit(')',1)[1].split()[19]==wd_birth and (sock.lstat().st_dev,sock.lstat().st_ino)==(ss.st_dev,ss.st_ino)
 print(json.dumps({'config':c,'repair81':intent,'image':image,'watchdog':w,'source_sha256':c['source_sha256'],'ready':False,'scope':'SAME_VM_DERIVED_BOOTSTRAP81','readback_only81':True}))
 """
-READ_SOURCE="INIT="+repr(INIT)+"\n"+READ_REMOTE
+)
+READ_SOURCE = "INIT=" + repr(INIT) + "\n" + READ_REMOTE
 
-BODY2=BODY.replace('repair81-v1.json','repair81-v2.json').replace('daemon-repair81-v1.json','daemon-repair81-v2.json').replace('.closed-01','.closed-02').replace("'kind':'SAME_VM_INIT_PATH_REPAIR81'","'kind':'SAME_VM_INIT_PATH_REPAIR81','repair_revision':2")
-REMOTE2=REMOTE[:-len(BODY)]+BODY2
-SOURCE_SHA256_2=hashlib.sha256(REMOTE2.encode()).hexdigest()
-COMMAND_SOURCE2="exec(__import__('zlib').decompress(__import__('base64').b64decode("+repr(base64.b64encode(zlib.compress(REMOTE2.encode(),9)).decode())+")))"
+BODY2 = (
+    BODY.replace("repair81-v1.json", "repair81-v2.json")
+    .replace("daemon-repair81-v1.json", "daemon-repair81-v2.json")
+    .replace(".closed-01", ".closed-02")
+    .replace("'kind':'SAME_VM_INIT_PATH_REPAIR81'", "'kind':'SAME_VM_INIT_PATH_REPAIR81','repair_revision':2")
+)
+REMOTE2 = REMOTE[: -len(BODY)] + BODY2
+SOURCE_SHA256_2 = hashlib.sha256(REMOTE2.encode()).hexdigest()
+COMMAND_SOURCE2 = (
+    "exec(__import__('zlib').decompress(__import__('base64').b64decode("
+    + repr(base64.b64encode(zlib.compress(REMOTE2.encode(), 9)).decode())
+    + ")))"
+)

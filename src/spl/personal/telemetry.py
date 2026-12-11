@@ -44,7 +44,11 @@ def release_configuration():
     from .telemetry_delivery import collector_origin
 
     origin = collector_origin(value["usage"]["collector_origin"])
-    if value["schema_version"] != 1 or not origin.startswith("https://") or value["usage"]["default_enabled"] is not True:
+    if (
+        value["schema_version"] != 1
+        or not origin.startswith("https://")
+        or value["usage"]["default_enabled"] is not True
+    ):
         raise ValueError("Invalid packaged Personal usage configuration.")
     return value["version"], origin
 
@@ -496,7 +500,9 @@ class Telemetry:
                     409,
                     "This identity is bound to its collector. Reset telemetry identity before changing collector.",
                 )
-            s.update(collector_origin=origin, delivery_state="pending" if s["enabled"] else "disabled", next_attempt_at=0)
+            s.update(
+                collector_origin=origin, delivery_state="pending" if s["enabled"] else "disabled", next_attempt_at=0
+            )
             self._write(c, s)
         self.kick()
         return self.status()

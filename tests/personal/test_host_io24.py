@@ -130,142 +130,167 @@ def test_running_default_row_without_requested_metadata_retries(tmp_path):
 @pytest.fixture
 def file_io_session(monkeypatch):
     from spl.personal import os_session
-    state = {'boot': 'a' * 64}
-    monkeypatch.setattr(io, 'boot_identity', lambda: state['boot'])
-    monkeypatch.setattr(os_session, 'session_witness', lambda: {
-        'provider': 'darwin-kern.bootsessionuuid-v1',
-        'session_uuid': '055f8330-5b26-4bb8-a9c5-81bebfc7191c',
-        'legacy_boot_sha256': state['boot'],
-    })
+
+    state = {"boot": "a" * 64}
+    monkeypatch.setattr(io, "boot_identity", lambda: state["boot"])
+    monkeypatch.setattr(
+        os_session,
+        "session_witness",
+        lambda: {
+            "provider": "darwin-kern.bootsessionuuid-v1",
+            "session_uuid": "055f8330-5b26-4bb8-a9c5-81bebfc7191c",
+            "legacy_boot_sha256": state["boot"],
+        },
+    )
     return state
 
 
 def test_retry_and_finish_across_clock_drift_preserve_controller(tmp_path, file_io_session):
-    home = tmp_path / 'home'; home.mkdir()
-    host = HostAuthority(tmp_path / 'host', home, sample=sample)
+    home = tmp_path / "home"
+    home.mkdir()
+    host = HostAuthority(tmp_path / "host", home, sample=sample)
     allow_controlled_work(host)
-    guard = io.IOGuard(tmp_path / 'control'); assert guard.acquire()
+    guard = io.IOGuard(tmp_path / "control")
+    assert guard.acquire()
     try:
-        io.begin(host, guard, 'clock-drift', 12345)
-        saved = io.lookup(host, guard, 'clock-drift')
-        assert json.loads(saved['controller'])['version'] == 2
-        file_io_session['boot'] = 'b' * 64
+        io.begin(host, guard, "clock-drift", 12345)
+        saved = io.lookup(host, guard, "clock-drift")
+        assert json.loads(saved["controller"])["version"] == 2
+        file_io_session["boot"] = "b" * 64
         with (
-            patch('spl.daemon.host_telemetry.command', side_effect=AssertionError('must not resample')),
-            patch.object(host, 'sample', side_effect=AssertionError('must not resample')),
+            patch("spl.daemon.host_telemetry.command", side_effect=AssertionError("must not resample")),
+            patch.object(host, "sample", side_effect=AssertionError("must not resample")),
         ):
-            assert io.begin(host, guard, 'clock-drift', 12345) == saved
+            assert io.begin(host, guard, "clock-drift", 12345) == saved
         with host.transaction() as c:
             totals = io.totals(c)
-        assert totals['observed_owned_bytes'] > 0 and totals['unknown_observation_allocations'] == 0
-        assert not io.finish(host, guard, 'clock-drift', handles_closed=False)
-        assert io.finish(host, guard, 'clock-drift', handles_closed=True)
-        ended = io.lookup(host, guard, 'clock-drift')
-        assert ended['state'] == 'ended'
-        assert all(ended[k] == saved[k] for k in ('owner', 'controller', 'demand', 'epoch'))
+        assert totals["observed_owned_bytes"] > 0 and totals["unknown_observation_allocations"] == 0
+        assert not io.finish(host, guard, "clock-drift", handles_closed=False)
+        assert io.finish(host, guard, "clock-drift", handles_closed=True)
+        ended = io.lookup(host, guard, "clock-drift")
+        assert ended["state"] == "ended"
+        assert all(ended[k] == saved[k] for k in ("owner", "controller", "demand", "epoch"))
     finally:
-        guard.close(); host.close()
+        guard.close()
+        host.close()
 
 
 def test_retain_and_retire_across_clock_drift_preserve_disk_charge(tmp_path, file_io_session):
-    home = tmp_path / 'home'; home.mkdir()
-    host = HostAuthority(tmp_path / 'host', home, sample=sample)
+    home = tmp_path / "home"
+    home.mkdir()
+    host = HostAuthority(tmp_path / "host", home, sample=sample)
     allow_controlled_work(host)
-    guard = io.IOGuard(tmp_path / 'control'); assert guard.acquire()
+    guard = io.IOGuard(tmp_path / "control")
+    assert guard.acquire()
     try:
-        io.begin(host, guard, 'runtime', 12345)
-        original = io.lookup(host, guard, 'runtime')
-        file_io_session['boot'] = 'b' * 64
-        assert not io.retain_runtime(host, guard, 'runtime', handles_closed=False)
-        assert io.retain_runtime(host, guard, 'runtime', handles_closed=True)
+        io.begin(host, guard, "runtime", 12345)
+        original = io.lookup(host, guard, "runtime")
+        file_io_session["boot"] = "b" * 64
+        assert not io.retain_runtime(host, guard, "runtime", handles_closed=False)
+        assert io.retain_runtime(host, guard, "runtime", handles_closed=True)
         with host.transaction() as c:
-            assert io.totals(c)['disk_bytes'] == 12345
-        io.begin(host, guard, 'cleanup', 0)
-        cleanup = io.lookup(host, guard, 'cleanup')
-        file_io_session['boot'] = 'c' * 64
-        assert not io.retire_runtime(host, guard, 'runtime', 'cleanup', files_removed=False)
-        assert io.retire_runtime(host, guard, 'runtime', 'cleanup', files_removed=True)
-        assert io.finish(host, guard, 'cleanup', handles_closed=True)
-        for key, saved in [('runtime', original), ('cleanup', cleanup)]:
+            assert io.totals(c)["disk_bytes"] == 12345
+        io.begin(host, guard, "cleanup", 0)
+        cleanup = io.lookup(host, guard, "cleanup")
+        file_io_session["boot"] = "c" * 64
+        assert not io.retire_runtime(host, guard, "runtime", "cleanup", files_removed=False)
+        assert io.retire_runtime(host, guard, "runtime", "cleanup", files_removed=True)
+        assert io.finish(host, guard, "cleanup", handles_closed=True)
+        for key, saved in [("runtime", original), ("cleanup", cleanup)]:
             row = io.lookup(host, guard, key)
-            assert row['state'] == 'ended'
-            assert all(row[k] == saved[k] for k in ('owner', 'controller', 'demand', 'epoch'))
+            assert row["state"] == "ended"
+            assert all(row[k] == saved[k] for k in ("owner", "controller", "demand", "epoch"))
     finally:
-        guard.close(); host.close()
+        guard.close()
+        host.close()
 
 
 def test_legacy_running_controller_remains_strict_and_unchanged(tmp_path, file_io_session):
-    home = tmp_path / 'home'; home.mkdir()
-    host = HostAuthority(tmp_path / 'host', home, sample=sample)
+    home = tmp_path / "home"
+    home.mkdir()
+    host = HostAuthority(tmp_path / "host", home, sample=sample)
     allow_controlled_work(host)
-    guard = io.IOGuard(tmp_path / 'control'); assert guard.acquire()
-    legacy = {k: v for k, v in io.controller().items() if k != 'os_session'}
-    legacy['version'] = 1
+    guard = io.IOGuard(tmp_path / "control")
+    assert guard.acquire()
+    legacy = {k: v for k, v in io.controller().items() if k != "os_session"}
+    legacy["version"] = 1
     try:
         # The archived producer emitted this exact v1 shape; do not promote it.
-        with patch.object(io, 'controller', return_value=legacy):
-            io.begin(host, guard, 'legacy-controller', 0)
-        saved = io.lookup(host, guard, 'legacy-controller')
-        file_io_session['boot'] = 'b' * 64
+        with patch.object(io, "controller", return_value=legacy):
+            io.begin(host, guard, "legacy-controller", 0)
+        saved = io.lookup(host, guard, "legacy-controller")
+        file_io_session["boot"] = "b" * 64
         with pytest.raises(PersonalError) as error:
-            io.begin(host, guard, 'legacy-controller', 0)
+            io.begin(host, guard, "legacy-controller", 0)
         assert error.value.code == ErrorCode.PROCESS_UNCERTAIN
-        assert io.observation(legacy) == 'unknown'
-        assert not io.finish(host, guard, 'legacy-controller', handles_closed=True)
-        assert io.lookup(host, guard, 'legacy-controller') == saved
-        file_io_session['boot'] = 'a' * 64
-        assert io.finish(host, guard, 'legacy-controller', handles_closed=True)
-        assert io.lookup(host, guard, 'legacy-controller')['controller'] == saved['controller']
+        assert io.observation(legacy) == "unknown"
+        assert not io.finish(host, guard, "legacy-controller", handles_closed=True)
+        assert io.lookup(host, guard, "legacy-controller") == saved
+        file_io_session["boot"] = "a" * 64
+        assert io.finish(host, guard, "legacy-controller", handles_closed=True)
+        assert io.lookup(host, guard, "legacy-controller")["controller"] == saved["controller"]
     finally:
-        guard.close(); host.close()
+        guard.close()
+        host.close()
 
 
 def test_totals_deduplicates_same_process_across_legacy_clock_values(file_io_session, monkeypatch):
     first = io.controller()
-    file_io_session['boot'] = 'b' * 64
+    file_io_session["boot"] = "b" * 64
     second = io.controller()
     calls = []
+
     def rss(argv):
         calls.append(argv)
         assert len(calls) == 1
-        return '1024'
-    monkeypatch.setattr('spl.daemon.host_telemetry.command', rss)
-    c = sqlite3.connect(':memory:'); c.row_factory = sqlite3.Row
+        return "1024"
+
+    monkeypatch.setattr("spl.daemon.host_telemetry.command", rss)
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
     try:
-        c.execute('CREATE TABLE file_io(controller,demand,state)')
+        c.execute("CREATE TABLE file_io(controller,demand,state)")
         demand = dict(tool_bytes=1024, cpu_millicores=100, processes=1, disk_bytes=7)
         for proof in (first, second):
-            c.execute('INSERT INTO file_io VALUES(?,?,?)', (json.dumps(proof), json.dumps(demand), 'running'))
+            c.execute("INSERT INTO file_io VALUES(?,?,?)", (json.dumps(proof), json.dumps(demand), "running"))
         totals = io.totals(c)
-        assert totals['observed_owned_bytes'] == 1024 * 1024
-        assert totals['reserved_memory_bytes'] == 2048 and totals['disk_bytes'] == 14
-        assert totals['unknown_observation_allocations'] == 0 and len(calls) == 1
+        assert totals["observed_owned_bytes"] == 1024 * 1024
+        assert totals["reserved_memory_bytes"] == 2048 and totals["disk_bytes"] == 14
+        assert totals["unknown_observation_allocations"] == 0 and len(calls) == 1
     finally:
         c.close()
 
 
-@pytest.mark.parametrize('changed', ['pid', 'start', 'argv', 'session', 'malformed'])
+@pytest.mark.parametrize("changed", ["pid", "start", "argv", "session", "malformed"])
 def test_changed_controller_cannot_release_running_io(tmp_path, file_io_session, changed):
-    home = tmp_path / 'home'; home.mkdir()
-    host = HostAuthority(tmp_path / 'host', home, sample=sample)
+    home = tmp_path / "home"
+    home.mkdir()
+    host = HostAuthority(tmp_path / "host", home, sample=sample)
     allow_controlled_work(host)
-    guard = io.IOGuard(tmp_path / 'control'); assert guard.acquire()
+    guard = io.IOGuard(tmp_path / "control")
+    assert guard.acquire()
     try:
-        io.begin(host, guard, 'own-io', 0)
-        saved = io.lookup(host, guard, 'own-io')
+        io.begin(host, guard, "own-io", 0)
+        saved = io.lookup(host, guard, "own-io")
         current = io.controller()
-        if changed == 'pid': current['pid'] += 1
-        elif changed == 'start': current['start'] = 'different birth'
-        elif changed == 'argv': current['argv'] = ['/usr/bin/python', 'another-controller']
-        elif changed == 'session': current['os_session']['session_uuid'] = '155f8330-5b26-4bb8-a9c5-81bebfc7191c'
-        else: current['os_session'] = None
-        with patch.object(io, 'controller', return_value=current):
+        if changed == "pid":
+            current["pid"] += 1
+        elif changed == "start":
+            current["start"] = "different birth"
+        elif changed == "argv":
+            current["argv"] = ["/usr/bin/python", "another-controller"]
+        elif changed == "session":
+            current["os_session"]["session_uuid"] = "155f8330-5b26-4bb8-a9c5-81bebfc7191c"
+        else:
+            current["os_session"] = None
+        with patch.object(io, "controller", return_value=current):
             with pytest.raises(PersonalError) as error:
-                io.begin(host, guard, 'own-io', 0)
+                io.begin(host, guard, "own-io", 0)
             assert error.value.code == ErrorCode.PROCESS_UNCERTAIN
-            assert not io.finish(host, guard, 'own-io', handles_closed=True)
-            assert not io.retain_runtime(host, guard, 'own-io', handles_closed=True)
-        assert io.lookup(host, guard, 'own-io') == saved
-        assert io.finish(host, guard, 'own-io', handles_closed=True)
+            assert not io.finish(host, guard, "own-io", handles_closed=True)
+            assert not io.retain_runtime(host, guard, "own-io", handles_closed=True)
+        assert io.lookup(host, guard, "own-io") == saved
+        assert io.finish(host, guard, "own-io", handles_closed=True)
     finally:
-        guard.close(); host.close()
+        guard.close()
+        host.close()

@@ -25,7 +25,8 @@ from spl.execution_results import PipelineResultNormalizer, collect_artifacts
 from spl.public_contract import CURRENT_PROCESS_CONTRACT, ContractError
 from spl.public_dependencies import inspect_dependencies
 from spl.runtime_environment import (
-    PROVIDED_FRAMEWORK_CAPABILITY, installed_framework_distribution,
+    PROVIDED_FRAMEWORK_CAPABILITY,
+    installed_framework_distribution,
     validate_framework_requirements,
 )
 

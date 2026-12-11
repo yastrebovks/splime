@@ -1,4 +1,5 @@
 """Historical negative accounting equality, modern caps, document-only validation."""
+
 import copy
 import fcntl
 import gzip
@@ -47,8 +48,10 @@ class Repair23(unittest.TestCase):
         self.assertEqual(d["parser_version"], "0.1.0")
         self.assertEqual(d["status"], "FAILED")
         self.assertEqual(d["failures"][0]["code"], "EMITTED_LIMIT")
-        self.assertEqual(d["metrics"]["decompressed_emitted_bytes"],
-                         d["bounds"]["expanded"] + d["bounds"]["tar_overhead"] + d["bounds"]["chunk"])
+        self.assertEqual(
+            d["metrics"]["decompressed_emitted_bytes"],
+            d["bounds"]["expanded"] + d["bounds"]["tar_overhead"] + d["bounds"]["chunk"],
+        )
         before = copy.deepcopy(d)
         validate_result(d)
         p = self.root / "unchanged-old.json"
@@ -85,8 +88,16 @@ class Repair23(unittest.TestCase):
             ("publication", lambda d: d.update(published_job="job-" + "a" * 32)),
             ("observations", lambda d: d.update(observations={"not-a-result": 1})),
             ("known", lambda d: d.update(known=["unexpected"])),
-            ("hash", lambda d: d.update(hash_scope={"observed_sha256": d["input"]["full_sha256"],
-                        "scope": "full-distribution", "full_file_integrity": "MATCHED_CALLER_PIN_NOT_PUBLISHER_TRUST"})),
+            (
+                "hash",
+                lambda d: d.update(
+                    hash_scope={
+                        "observed_sha256": d["input"]["full_sha256"],
+                        "scope": "full-distribution",
+                        "full_file_integrity": "MATCHED_CALLER_PIN_NOT_PUBLISHER_TRUST",
+                    }
+                ),
+            ),
             ("zero-consumed", lambda d: d["metrics"].update(input_consumed_bytes=0)),
             ("too-much-consumed", lambda d: d["metrics"].update(input_consumed_bytes=75)),
             ("no-work", lambda d: d["metrics"].update(parser_steps=0)),
@@ -134,8 +145,10 @@ class Repair23(unittest.TestCase):
                 self.assertEqual(result["failures"][0]["code"], "EMITTED_LIMIT")
                 self.assertIsNone(result["published_job"])
                 m = result["metrics"]
-                self.assertEqual((m["decompressed_emitted_bytes"], m["input_consumed_bytes"], m["output_written_bytes"]),
-                                 (emitted, consumed, written))
+                self.assertEqual(
+                    (m["decompressed_emitted_bytes"], m["input_consumed_bytes"], m["output_written_bytes"]),
+                    (emitted, consumed, written),
+                )
                 self.assertLessEqual(emitted, limits.expanded + limits.tar_overhead)
                 self.assertEqual(m["partial_logical_bytes_before_cleanup"], written)
                 self.assertEqual(m["retained_logical_bytes"], 0)
@@ -180,7 +193,9 @@ class Repair23(unittest.TestCase):
                     d["status"] = status
                     if status == "BLOCKED":
                         d["blockers"] = ["a-diagnostic-is-not-an-observation"]
-                    d["metrics"]["decompressed_emitted_bytes"] = d["bounds"]["expanded"] + d["bounds"]["tar_overhead"] + 1
+                    d["metrics"]["decompressed_emitted_bytes"] = (
+                        d["bounds"]["expanded"] + d["bounds"]["tar_overhead"] + 1
+                    )
                     accounting(d)
                     with self.assertRaisesRegex(Refusal, "RESULT_EMITTED_BOUND"):
                         validate_result(d)
@@ -188,10 +203,12 @@ class Repair23(unittest.TestCase):
     def test_validation_document_only_and_does_not_authenticate_version(self):
         d = self.legacy()
         before = copy.deepcopy(d)
-        with (patch("socket.socket", side_effect=AssertionError("network")),
-              patch("socket.getaddrinfo", side_effect=AssertionError("DNS")),
-              patch("subprocess.Popen", side_effect=AssertionError("execution")),
-              patch("builtins.open", side_effect=AssertionError("payload/host read"))):
+        with (
+            patch("socket.socket", side_effect=AssertionError("network")),
+            patch("socket.getaddrinfo", side_effect=AssertionError("DNS")),
+            patch("subprocess.Popen", side_effect=AssertionError("execution")),
+            patch("builtins.open", side_effect=AssertionError("payload/host read")),
+        ):
             validate_result(d)  # packaged schema uses importlib.resources/io.open
             changed_version = copy.deepcopy(d)
             changed_version["parser_version"] = "0.1.1"

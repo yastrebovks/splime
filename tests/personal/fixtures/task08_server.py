@@ -44,8 +44,12 @@ class Handler(BaseHTTPRequestHandler):
             assert value["nonce"] not in data["prompt"]
             mode = "slow" if mode == "selftest_slow" else "protocol" if mode == "selftest_error" else "normal"
         else:
-            schema=data["json_schema"]["properties"]
-            value = ({k:v["enum"][0] for k,v in schema.items()} if "tool" in schema else {"answer":"SYNTHETIC controlled process answer 4"})
+            schema = data["json_schema"]["properties"]
+            value = (
+                {k: v["enum"][0] for k, v in schema.items()}
+                if "tool" in schema
+                else {"answer": "SYNTHETIC controlled process answer 4"}
+            )
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

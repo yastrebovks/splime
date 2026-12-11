@@ -73,7 +73,8 @@ class DomainStore(MetadataStore):
             )
             conn.execute("INSERT INTO draft_versions VALUES(?,?,?)", (body["id"], body["revision"], encode(body)))
             self._replace_roots(conn, "draft", body["id"], [r["id"] for r in body["payload"]["input_refs"]])
-            if _before_commit is not None:_before_commit(conn,body)
+            if _before_commit is not None:
+                _before_commit(conn, body)
             self._hit("draft_before_commit")
         return body
 
@@ -151,6 +152,7 @@ class DomainStore(MetadataStore):
 
     def task(self, task_id: str) -> dict[str, Any]:
         from .accounting_readback97 import task
+
         return task(self, task_id)
 
     @staticmethod
@@ -258,12 +260,14 @@ class DomainStore(MetadataStore):
         )
 
     def _start_guards(self, conn: sqlite3.Connection, row: sqlite3.Row) -> None:
-        if decode(row['snapshot'])['context']['route']=='cancel_only':
+        if decode(row["snapshot"])["context"]["route"] == "cancel_only":
             raise PersonalError(ErrorCode.SCOPE_DENIED)
         from .fleet_target110 import start_guard
-        start_guard(self,conn,row)
+
+        start_guard(self, conn, row)
         from .restore15 import require_new
-        require_new(self.home,'task',row['id'])
+
+        require_new(self.home, "task", row["id"])
         if self._holds(conn, row["id"]):
             raise PersonalError(ErrorCode.HOLD_ACTIVE)
         budget = decode(row["budget"])
@@ -416,16 +420,18 @@ class DomainStore(MetadataStore):
     def resolve_hold(self, hold_id: str, *, proof: dict[str, Any]) -> None:
         evidence(proof, "authoritative_reconciliation")
         with self.transaction() as conn:
-            self._resolve_hold(conn,hold_id,proof=proof)
+            self._resolve_hold(conn, hold_id, proof=proof)
 
-    def _resolve_hold(self,conn,hold_id: str,*,proof: dict[str,Any]) -> None:
+    def _resolve_hold(self, conn, hold_id: str, *, proof: dict[str, Any]) -> None:
         """Same trusted resolution, optionally in a consumer's writer transaction."""
-        evidence(proof,"authoritative_reconciliation")
-        row=conn.execute("SELECT task_id,resolved,resolution_digest FROM holds WHERE id=?",(hold_id,)).fetchone()
-        if row is None:raise PersonalError(ErrorCode.MISSING_ENTITY)
-        if row[1] and row[2]!=proof['digest']:raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
-        conn.execute('UPDATE holds SET resolved=1,resolution_digest=? WHERE id=?',(proof['digest'],hold_id))
-        conn.execute("DELETE FROM artifact_roots WHERE kind='hold' AND root_id=?",(hold_id,))
+        evidence(proof, "authoritative_reconciliation")
+        row = conn.execute("SELECT task_id,resolved,resolution_digest FROM holds WHERE id=?", (hold_id,)).fetchone()
+        if row is None:
+            raise PersonalError(ErrorCode.MISSING_ENTITY)
+        if row[1] and row[2] != proof["digest"]:
+            raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
+        conn.execute("UPDATE holds SET resolved=1,resolution_digest=? WHERE id=?", (proof["digest"], hold_id))
+        conn.execute("DELETE FROM artifact_roots WHERE kind='hold' AND root_id=?", (hold_id,))
 
     def archive(self, task_id: str, *, archived: bool, expected_revision: int | None = None) -> dict[str, Any]:
         if type(archived) is not bool:
@@ -436,17 +442,24 @@ class DomainStore(MetadataStore):
                 raise PersonalError(ErrorCode.HOLD_ACTIVE)
             old = conn.execute("SELECT archived FROM archives WHERE task_id=?", (task_id,)).fetchone()
             current = bool(old[0]) if old else False
-            event = conn.execute("SELECT revision FROM task_archive_events WHERE task_id=? ORDER BY revision DESC LIMIT 1", (task_id,)).fetchone()
-            revision = event[0] if event else row['revision']
+            event = conn.execute(
+                "SELECT revision FROM task_archive_events WHERE task_id=? ORDER BY revision DESC LIMIT 1", (task_id,)
+            ).fetchone()
+            revision = event[0] if event else row["revision"]
             if expected_revision is not None:
                 integer(expected_revision, minimum=1)
             # Same desired state is a readback after lost ACK, not another edit.
             if current != archived:
                 if expected_revision is not None and revision != expected_revision:
-                    raise PersonalError(ErrorCode.REVISION_CONFLICT,current_revision=revision)
+                    raise PersonalError(ErrorCode.REVISION_CONFLICT, current_revision=revision)
                 revision = next_counter(revision)
-                conn.execute("INSERT INTO task_archive_events VALUES(?,?,?,?)", (task_id,revision,int(archived),utc_now()))
-                conn.execute("INSERT INTO archives VALUES(?,?) ON CONFLICT(task_id) DO UPDATE SET archived=excluded.archived", (task_id,int(archived)))
+                conn.execute(
+                    "INSERT INTO task_archive_events VALUES(?,?,?,?)", (task_id, revision, int(archived), utc_now())
+                )
+                conn.execute(
+                    "INSERT INTO archives VALUES(?,?) ON CONFLICT(task_id) DO UPDATE SET archived=excluded.archived",
+                    (task_id, int(archived)),
+                )
             return {"task_id": task_id, "archived": archived, "revision": revision}
 
     def reconcile_task(
@@ -473,7 +486,13 @@ class DomainStore(MetadataStore):
             return self._task(conn, task_id)
 
     def replan(
-        self, task_id: str, *, expected_revision: int, context: dict[str, Any], summary_digest: str, _before_commit: Any = None
+        self,
+        task_id: str,
+        *,
+        expected_revision: int,
+        context: dict[str, Any],
+        summary_digest: str,
+        _before_commit: Any = None,
     ) -> dict[str, Any]:
         context = validate("execution_context", context)
         with self.transaction() as conn:
@@ -495,7 +514,8 @@ class DomainStore(MetadataStore):
                         raise PersonalError(ErrorCode.SCOPE_DENIED)
                 grant["context"], grant["revision"] = context, next_counter(grant["revision"])
                 conn.execute("UPDATE grants SET body=? WHERE id=?", (encode(grant), grant_row[0]))
-            if _before_commit is not None:_before_commit(conn)
+            if _before_commit is not None:
+                _before_commit(conn)
             self._change(
                 conn,
                 row,
@@ -524,8 +544,9 @@ class DomainStore(MetadataStore):
         budget = decode(row["budget"])
         if timestamp(utc_now()) >= timestamp(budget["wall_deadline"]):
             raise PersonalError(ErrorCode.BUDGET_EXHAUSTED)
-        guard=getattr(self,'campaign11_guard',None)
-        if guard:guard(conn,actions=1,canonical_ms=active_ms,charged_tokens=tokens)
+        guard = getattr(self, "campaign11_guard", None)
+        if guard:
+            guard(conn, actions=1, canonical_ms=active_ms, charged_tokens=tokens)
         conn.execute(
             "INSERT INTO action_ledger VALUES(?,?,?,?, 'reserved',NULL,NULL)", (task_id, action_key, tokens, active_ms)
         )

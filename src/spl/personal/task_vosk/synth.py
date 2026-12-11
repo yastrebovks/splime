@@ -8,14 +8,12 @@ import logging
 
 from .g2p import convert
 
-class Synth:
 
+class Synth:
     def __init__(self, model):
         self.model = model
 
-    def audio_float_to_int16(self,
-        audio: np.ndarray, max_wav_value: float = 32767.0
-    ) -> np.ndarray:
+    def audio_float_to_int16(self, audio: np.ndarray, max_wav_value: float = 32767.0) -> np.ndarray:
         """Normalize audio and convert to int16 range"""
         audio_norm = audio * max_wav_value
         audio_norm = np.clip(audio_norm, -max_wav_value, max_wav_value)
@@ -27,24 +25,24 @@ class Synth:
         bert = self.model.bert_onnx.run(
             None,
             {
-               "input_ids": [tokens.ids],
-               "attention_mask": [tokens.attention_mask],
-               "token_type_ids": [tokens.type_ids],
-            }
+                "input_ids": [tokens.ids],
+                "attention_mask": [tokens.attention_mask],
+                "token_type_ids": [tokens.type_ids],
+            },
         )[0]
 
-
-        pattern = "[-,.?!;:\"]"
+        pattern = '[-,.?!;:"]'
         selected = []
         for i, t in enumerate(tokens.tokens):
-            if t[0] != '#':
+            if t[0] != "#":
                 if not (nopunc and re.match(pattern, t)):
                     selected.append(i)
         bert = bert[selected]
         return bert
 
-
-    def synth_audio(self, text, speaker_id=0, noise_level=None, speech_rate=None, duration_noise_level=None, scale=None):
+    def synth_audio(
+        self, text, speaker_id=0, noise_level=None, speech_rate=None, duration_noise_level=None, scale=None
+    ):
 
         if noise_level is None:
             noise_level = self.model.config["inference"].get("noise_level", 0.8)
@@ -111,19 +109,16 @@ class Synth:
         sid = np.array([speaker_id], dtype=np.int64)
 
         args = {
-                "input": text,
-                "input_lengths": text_lengths,
-                "scales": scales,
-                "sid": sid,
-                "bert": bert_embs,
-                "phone_duration_extra": phone_duration_extra,
+            "input": text,
+            "input_lengths": text_lengths,
+            "scales": scales,
+            "sid": sid,
+            "bert": bert_embs,
+            "phone_duration_extra": phone_duration_extra,
         }
 
         start_time = time.perf_counter()
-        audio = self.model.onnx.run(
-            None,
-            args
-        )[0]
+        audio = self.model.onnx.run(None, args)[0]
         audio = audio.squeeze()
         audio = audio * scale
 
@@ -132,14 +127,17 @@ class Synth:
 
         audio_duration_sec = audio.shape[-1] / 22050
         infer_sec = end_time - start_time
-        real_time_factor = (
-            infer_sec / audio_duration_sec if audio_duration_sec > 0 else 0.0
-        )
+        real_time_factor = infer_sec / audio_duration_sec if audio_duration_sec > 0 else 0.0
 
-        logging.info("Real-time factor: %0.2f (infer=%0.2f sec, audio=%0.2f sec)" % (real_time_factor, infer_sec, audio_duration_sec))
+        logging.info(
+            "Real-time factor: %0.2f (infer=%0.2f sec, audio=%0.2f sec)"
+            % (real_time_factor, infer_sec, audio_duration_sec)
+        )
         return audio
 
-    def synth(self, text, oname, speaker_id=0, noise_level=None, speech_rate=None, duration_noise_level=None, scale=None):
+    def synth(
+        self, text, oname, speaker_id=0, noise_level=None, speech_rate=None, duration_noise_level=None, scale=None
+    ):
 
         audio = self.synth_audio(text, speaker_id, noise_level, speech_rate, duration_noise_level, scale)
 
@@ -150,14 +148,14 @@ class Synth:
             f.writeframes(audio.tobytes())
 
     def g2p(self, text, embeddings):
-        pattern = "([,.?!;:\"() ])"
+        pattern = '([,.?!;:"() ])'
         phonemes = ["^"]
         phone_embeddings = [embeddings[0]]
         word_index = 1
         for word in re.split(pattern, text.lower()):
             if word == "":
                 continue
-            if re.match(pattern, word) or word == '-':
+            if re.match(pattern, word) or word == "-":
                 phonemes.append(word)
                 phone_embeddings.append(embeddings[word_index])
             elif word in self.model.dic:
@@ -186,14 +184,14 @@ class Synth:
         return phoneme_ids, phone_embeddings_is
 
     def g2p_noblank(self, text, embeddings):
-        pattern = "([,.?!;:\"() ])"
+        pattern = '([,.?!;:"() ])'
         phonemes = ["^"]
         phone_embeddings = [embeddings[0]]
         word_index = 1
         for word in re.split(pattern, text.lower()):
             if word == "":
                 continue
-            if re.match(pattern, word) or word == '-':
+            if re.match(pattern, word) or word == "-":
                 phonemes.append(word)
                 phone_embeddings.append(embeddings[word_index])
             elif word in self.model.dic:
@@ -215,14 +213,13 @@ class Synth:
 
         return phoneme_ids, phone_embeddings
 
-
     def g2p_noembed(self, text):
-        pattern = "([,.?!;:\"() ])"
+        pattern = '([,.?!;:"() ])'
         phonemes = ["^"]
         for word in re.split(pattern, text.lower()):
             if word == "":
                 continue
-            if re.match(pattern, word) or word == '-':
+            if re.match(pattern, word) or word == "-":
                 phonemes.append(word)
             elif word in self.model.dic:
                 for p in self.model.dic[word].split():
@@ -248,7 +245,6 @@ class Synth:
 
         return phoneme_ids
 
-
     def add_pos(self, x):
         if len(x) == 1:
             return [x[0] + "_S"]
@@ -263,12 +259,11 @@ class Synth:
                 res.append(p + "_I")
         return res
 
-
     def g2p_multistream(self, text, bert_embeddings, word_pos=False):
         phonemes = [("^", [], 0, 0)]
 
-        pattern = "(\.\.\.|- |[ ,.?!;:\"()])"
-        text = text.replace(" -", "- ") # Unify dash with other punctuations
+        pattern = '(\.\.\.|- |[ ,.?!;:"()])'
+        text = text.replace(" -", "- ")  # Unify dash with other punctuations
 
         in_quote = 0
         cur_punc = []
@@ -278,7 +273,7 @@ class Synth:
             if word == "":
                 continue
 
-            if word == "\"":
+            if word == '"':
                 if in_quote == 1:
                     in_quote = 0
                 else:
@@ -286,7 +281,7 @@ class Synth:
                 continue
 
             if word == "- " or word == "-":
-                cur_punc.append('-')
+                cur_punc.append("-")
                 continue
 
             if re.match(pattern, word) and word != " ":
@@ -294,7 +289,7 @@ class Synth:
                 continue
 
             if word == " ":
-                phonemes.append((' ', cur_punc, in_quote, bert_word_index))
+                phonemes.append((" ", cur_punc, in_quote, bert_word_index))
                 cur_punc = []
                 continue
 
@@ -343,7 +338,15 @@ class Synth:
             else:
                 cur_punc = "_"
 
-            lp_phonemes.append((phoneme_id_map[p[0]], phoneme_id_map[cur_punc], p[2], phoneme_id_map[last_punc], phoneme_id_map[last_sentence_punc]))
+            lp_phonemes.append(
+                (
+                    phoneme_id_map[p[0]],
+                    phoneme_id_map[cur_punc],
+                    p[2],
+                    phoneme_id_map[last_punc],
+                    phoneme_id_map[last_sentence_punc],
+                )
+            )
             if bert_embeddings is not None:
                 phone_bert_embeddings.append(bert_embeddings[p[3]])
         lp_phonemes = list(reversed(lp_phonemes))
@@ -351,12 +354,11 @@ class Synth:
 
         return lp_phonemes, phone_bert_embeddings
 
-
     def g2p_multistream_scales(self, text, bert_embeddings):
         phonemes = [("^", [], 0, 0)]
 
-        pattern = "(\.\.\.|- |[ ,.?!;:\"()_])"
-        text = text.replace(" -", "- ") # Unify dash with other punctuations
+        pattern = '(\.\.\.|- |[ ,.?!;:"()_])'
+        text = text.replace(" -", "- ")  # Unify dash with other punctuations
 
         in_quote = 0
         cur_punc = []
@@ -366,7 +368,7 @@ class Synth:
             if word == "":
                 continue
 
-            if word == "\"":
+            if word == '"':
                 if in_quote == 1:
                     in_quote = 0
                 else:
@@ -374,7 +376,7 @@ class Synth:
                 continue
 
             if word == "- " or word == "-":
-                cur_punc.append('-')
+                cur_punc.append("-")
                 continue
 
             if re.match(pattern, word) and word != " ":
@@ -382,7 +384,7 @@ class Synth:
                 continue
 
             if word == " ":
-                phonemes.append((' ', cur_punc, in_quote, bert_word_index))
+                phonemes.append((" ", cur_punc, in_quote, bert_word_index))
                 cur_punc = []
                 continue
 
@@ -436,7 +438,15 @@ class Synth:
             else:
                 cur_punc = "_"
 
-            lp_phonemes.append((phoneme_id_map[p[0]], phoneme_id_map[cur_punc], p[2], phoneme_id_map[last_punc], phoneme_id_map[last_sentence_punc]))
+            lp_phonemes.append(
+                (
+                    phoneme_id_map[p[0]],
+                    phoneme_id_map[cur_punc],
+                    p[2],
+                    phoneme_id_map[last_punc],
+                    phoneme_id_map[last_sentence_punc],
+                )
+            )
             if bert_embeddings is not None:
                 phone_bert_embeddings.append(bert_embeddings[p[3]])
             phone_duration_extra.append(phone_duration_ext)

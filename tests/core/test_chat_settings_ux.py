@@ -1,4 +1,5 @@
 """Exercise the real JS settings controller; no mirrored implementation."""
+
 import os
 from pathlib import Path
 import shutil
@@ -8,10 +9,10 @@ import spl.personal
 
 
 def test_presets_save_failure_and_queued_metrics():
-    node=os.environ.get('SPL_NODE') or shutil.which('node')
-    assert node,'Provide the existing build-time Node parser with SPL_NODE.'
-    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
-    script=r'''
+    node = os.environ.get("SPL_NODE") or shutil.which("node")
+    assert node, "Provide the existing build-time Node parser with SPL_NODE."
+    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
+    script = r"""
       import assert from 'node:assert/strict';
       const {presetSettings,selectedPreset,settingsPanel}=await import(process.argv[1]+'/chat-settings.js');
       const {ChatScreen}=await import(process.argv[1]+'/chat.js');
@@ -49,15 +50,23 @@ def test_presets_save_failure_and_queued_metrics():
       screen.current.messages[0].state='cancelled';screen.current.messages[0].end_confirmed=false;
       assert.ok(!conversation(screen.current,screen).includes('END confirmed'));
       screen.retire();
-    '''
-    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
-    assert result.returncode==0,result.stderr
+    """
+    result = subprocess.run(
+        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_studio_recorder_fallback_speaker_exports_and_partial_pages():
-    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
-    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
-    subprocess.run([node,'--input-type=module','-e',r'''
+    node = os.environ.get("SPL_NODE") or shutil.which("node")
+    assert node
+    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
+    subprocess.run(
+        [
+            node,
+            "--input-type=module",
+            "-e",
+            r"""
       import assert from 'node:assert/strict';
       const {recorderType,subtitles,resultText,TaskWorkspace}=await import(process.argv[1]+'/task-workspace.js');
       for(const type of ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'])assert.equal(recorderType({isTypeSupported:t=>t===type}),type);
@@ -66,13 +75,20 @@ def test_studio_recorder_fallback_speaker_exports_and_partial_pages():
       assert.match(subtitles(result),/Alex: Approved/);assert.match(resultText(result),/\[00:01\] Alex: Approved/);
       const workspace=new TaskWorkspace({},{});const html=workspace.result({id:'one',task:'ocr.document',state:'partial',phase:'Stopped',end_confirmed:true,completed_units:1,page_previews:[{index:1,media_ref:'one'},{index:2,media_ref:'two'}],result:{pages:[{index:1,text:'First page'}]}});
       assert.match(html,/Partial result/);assert.match(html,/Page 1 · Completed/);assert.match(html,/Page 2 · Not completed/);assert.match(html,/First page/);
-    ''',root],check=True,capture_output=True,text=True)
+    """,
+            root,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_resources_route_renderer_contains_scoped_runtime_and_media_controls():
-    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
-    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
-    script=r'''
+    node = os.environ.get("SPL_NODE") or shutil.which("node")
+    assert node
+    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
+    script = r"""
       import assert from 'node:assert/strict';
       const {resourcesView}=await import(process.argv[1]+'/presentation.js');
       const model={profile_id:'qwen3.5-4b',state:'loaded',placement:'host',slots:[{busy:false}],reservation:{memory_bytes:4096},holders:[]};
@@ -88,15 +104,18 @@ def test_resources_route_renderer_contains_scoped_runtime_and_media_controls():
       model.state='unknown';model.slots[0].busy=false;model.holders=[];
       const unknown=resourcesView(state,{});
       assert.match(unknown,/Status needs checking/);assert.match(unknown,/data-runtime-model-action="unload"[^>]*disabled/);
-    '''
-    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
-    assert result.returncode==0,result.stderr
+    """
+    result = subprocess.run(
+        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_studio_unknown_end_keeps_polling_and_fences_new_effects():
-    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
-    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
-    script=r'''
+    node = os.environ.get("SPL_NODE") or shutil.which("node")
+    assert node
+    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
+    script = r"""
       import assert from 'node:assert/strict';
       const {TaskWorkspace}=await import(process.argv[1]+'/task-workspace.js');
       globalThis.document={visibilityState:'visible'};
@@ -110,6 +129,8 @@ def test_studio_unknown_end_keeps_polling_and_fences_new_effects():
       document.visibilityState='visible';w.current={...w.current,state:'cancelled',end_confirmed:true,phase:'Stopping · waiting for runtime END'};
       const html=w.executor('asr.transcribe');assert.match(html,/<strong>Cancelled<\/strong>/);assert.ok(!html.includes('<strong>Stopping'));
       assert.ok(!html.includes('data-tm="run" disabled'));w.retire();
-    '''
-    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
-    assert result.returncode==0,result.stderr
+    """
+    result = subprocess.run(
+        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr

@@ -7,4 +7,5 @@ def edit_image(
     strength: Annotated[float, {"json_schema": {"type": "number", "minimum": 0, "maximum": 1}}] = 1.0,
 ):
     from splime_task import client
+
     return client.models.images.edit(image, prompt, strength=strength)

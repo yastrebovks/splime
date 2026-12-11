@@ -19,24 +19,42 @@ class NativeArtifacts:
     # Explicit trusted test dependency; no environment or HTTP request can alter it.
     artifact_transport_factory = HTTPTransport
 
-    def _lease_path(self,file):
-        return self.cache / ((('import-'+file['import_id']) if file.get('import_id') else file['sha256'])+'.lease')
+    def _lease_path(self, file):
+        return self.cache / ((("import-" + file["import_id"]) if file.get("import_id") else file["sha256"]) + ".lease")
 
     def _artifact(self, file):
-        if file.get('import_id'):
+        if file.get("import_id"):
             from .validation import validate
-            validate('personal_id',file['import_id'])
+
+            validate("personal_id", file["import_id"])
             from .task_import_facts import SUFFIXES
             import re
-            name=file.get('name','')
-            if not isinstance(name,str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,40}\.(?:gguf|onnx|safetensors|pt|pth|bin|ckpt|txt|json|data|dict|vocab)',name):raise ModelError('import_artifact_invalid')
-            return self.owner.imports.managed(file['import_id'])/file['name']
-        blob=self.cache/'models'/'blobs'/file['sha256']
-        if file.get('format') in {'gguf','ggml','onnx','safetensors','pth','txt','data'} and blob.is_file():return blob
+
+            name = file.get("name", "")
+            if not isinstance(name, str) or not re.fullmatch(
+                r"[a-z][a-z0-9_]{0,40}\.(?:gguf|onnx|safetensors|pt|pth|bin|ckpt|txt|json|data|dict|vocab)", name
+            ):
+                raise ModelError("import_artifact_invalid")
+            return self.owner.imports.managed(file["import_id"]) / file["name"]
+        blob = self.cache / "models" / "blobs" / file["sha256"]
+        if file.get("format") in {"gguf", "ggml", "onnx", "safetensors", "pth", "txt", "data"} and blob.is_file():
+            return blob
         return self._artifact_alias(file)
 
-    def _artifact_alias(self,file):
-        extension = {"gguf":".gguf","ggml":".bin","onnx":".onnx","safetensors":".safetensors","pth":".pth","txt":".txt","data":".data","zip":".zip","tar.bz2":".tar.bz2","whl":".whl","deb":".deb"}.get(file.get("format"),".tar.gz")
+    def _artifact_alias(self, file):
+        extension = {
+            "gguf": ".gguf",
+            "ggml": ".bin",
+            "onnx": ".onnx",
+            "safetensors": ".safetensors",
+            "pth": ".pth",
+            "txt": ".txt",
+            "data": ".data",
+            "zip": ".zip",
+            "tar.bz2": ".tar.bz2",
+            "whl": ".whl",
+            "deb": ".deb",
+        }.get(file.get("format"), ".tar.gz")
         return self.cache / (file["sha256"] + extension)
 
     def _verify(self, file, path):
@@ -44,27 +62,31 @@ class NativeArtifacts:
         # cancellation latency. Never infer verification from file size alone.
         stamp = path.stat()
         signature = (stamp.st_dev, stamp.st_ino, stamp.st_size, stamp.st_mtime_ns)
-        verified = getattr(self, '_verified_artifacts', {})
+        verified = getattr(self, "_verified_artifacts", {})
         if verified.get(str(path)) == signature:
-            return file['sha256']
+            return file["sha256"]
         digest = hashlib.sha256()
         count = 0
         last_reported = 0
-        self._state(state='verifying', verified_bytes=0, verification_total_bytes=file['bytes'],
-                    verification_file=file.get('name', path.name))
-        with path.open('rb') as stream:
+        self._state(
+            state="verifying",
+            verified_bytes=0,
+            verification_total_bytes=file["bytes"],
+            verification_file=file.get("name", path.name),
+        )
+        with path.open("rb") as stream:
             while chunk := stream.read(1 << 20):
                 if self.cancel_download.is_set():
                     return None
                 digest.update(chunk)
                 count += len(chunk)
-                if count == file['bytes'] or time.monotonic() - last_reported >= .1:
+                if count == file["bytes"] or time.monotonic() - last_reported >= 0.1:
                     self._state(verified_bytes=count)
                     last_reported = time.monotonic()
             if self.cancel_download.is_set():
                 return None
         value = digest.hexdigest()
-        if value == file['sha256']:
+        if value == file["sha256"]:
             self._verified_artifacts = {**verified, str(path): signature}
         return value
 
@@ -76,8 +98,8 @@ class NativeArtifacts:
             if weights:
                 self._state(downloaded_bytes=file["bytes"])
             return final
-        if file.get('import_id') and not file.get('sources'):
-            raise ModelError('import_managed_file_missing')
+        if file.get("import_id") and not file.get("sources"):
+            raise ModelError("import_managed_file_missing")
         partial = final.with_suffix(final.suffix + ".part")
         metadata = partial.with_suffix(partial.suffix + ".json")
         offset = partial.stat().st_size if partial.is_file() else 0
@@ -118,9 +140,11 @@ class NativeArtifacts:
                         raise ModelError("download_interrupted")
                     output.write(chunk)
                     offset += len(chunk)
-                    if offset == file["bytes"] or time.monotonic() - last_reported >= .3:
-                        if weights:self._state(downloaded_bytes=offset)
-                        elif getattr(self,'transfer_progress',None):self.transfer_progress(offset,file['bytes'])
+                    if offset == file["bytes"] or time.monotonic() - last_reported >= 0.3:
+                        if weights:
+                            self._state(downloaded_bytes=offset)
+                        elif getattr(self, "transfer_progress", None):
+                            self.transfer_progress(offset, file["bytes"])
                         last_reported = time.monotonic()
                 output.flush()
                 os.fsync(output.fileno())

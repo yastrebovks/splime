@@ -32,13 +32,15 @@ class ModelManager:
         acceptance repeats the check before reserving another transfer.
         """
         with self.store.transaction() as conn:
-            rows = conn.execute("SELECT DISTINCT t.sha256,t.bytes FROM model_transfers t LEFT JOIN model_interests i ON i.sha256=t.sha256 LEFT JOIN model_download_operations o ON o.id=i.operation_id WHERE t.state!='verified' AND ((i.active=1 AND o.state NOT IN('completed','failed','cancelled','rejected')) OR t.io_key IS NOT NULL)").fetchall()
-        reserved = {row['sha256']: row['bytes'] for row in rows}
+            rows = conn.execute(
+                "SELECT DISTINCT t.sha256,t.bytes FROM model_transfers t LEFT JOIN model_interests i ON i.sha256=t.sha256 LEFT JOIN model_download_operations o ON o.id=i.operation_id WHERE t.state!='verified' AND ((i.active=1 AND o.state NOT IN('completed','failed','cancelled','rejected')) OR t.io_key IS NOT NULL)"
+            ).fetchall()
+        reserved = {row["sha256"]: row["bytes"] for row in rows}
         for artifact in files:
-            if not artifact['cached']:
-                if artifact['sha256'] in reserved and reserved[artifact['sha256']] != artifact['bytes']:
-                    raise ModelError('artifact_size_conflict')
-                reserved[artifact['sha256']] = artifact['bytes']
+            if not artifact["cached"]:
+                if artifact["sha256"] in reserved and reserved[artifact["sha256"]] != artifact["bytes"]:
+                    raise ModelError("artifact_size_conflict")
+                reserved[artifact["sha256"]] = artifact["bytes"]
         return self.files.storage_bytes(reservations=reserved)
 
     def __init__(
@@ -103,7 +105,9 @@ class ModelManager:
                     "SELECT * FROM model_transfers WHERE state NOT IN('verified','failed')"
                 ).fetchall():
                     from .restore15 import archived
-                    if archived(self.store.home,'transfer',row['sha256']):continue
+
+                    if archived(self.store.home, "transfer", row["sha256"]):
+                        continue
                     if row["io_key"] and physical.get(row["io_key"]) != "ended":
                         conn.execute(
                             "UPDATE model_transfers SET state='unknown',reason='io_end_unknown' WHERE sha256=?",
@@ -116,14 +120,18 @@ class ModelManager:
                         )
                 for row in conn.execute("SELECT * FROM model_publications").fetchall():
                     from .restore15 import archived
-                    if archived(self.store.home,'download',row['operation_id']):continue
+
+                    if archived(self.store.home, "download", row["operation_id"]):
+                        continue
                     if physical.get(row["io_key"]) == "ended":
                         conn.execute("DELETE FROM model_publications WHERE operation_id=?", (row["operation_id"],))
                 for row in conn.execute(
                     "SELECT id,state FROM model_download_operations WHERE state IN('accepted','downloading','verifying')"
                 ).fetchall():
                     from .restore15 import archived
-                    if not archived(self.store.home,'download',row['id']):self._state(conn, row["id"], "paused", "restart_requires_explicit_resume")
+
+                    if not archived(self.store.home, "download", row["id"]):
+                        self._state(conn, row["id"], "paused", "restart_requires_explicit_resume")
                 self._settle(conn)
         finally:
             pass  # Manager guard is held for its entire lifetime, including idle.
@@ -143,51 +151,78 @@ class ModelManager:
     def _carry(self) -> int:
         with self.store.transaction() as conn:
             row = conn.execute("SELECT body FROM model_download_envelope WHERE id=1").fetchone()
-            history=conn.execute('SELECT body FROM context09_network_history ORDER BY id DESC LIMIT 1').fetchone()
-        return max(int(decode(row[0])["historical_carry_bytes"]) if row else 0,int(decode(history[0])['lifetime']) if history else 0)
+            history = conn.execute("SELECT body FROM context09_network_history ORDER BY id DESC LIMIT 1").fetchone()
+        return max(
+            int(decode(row[0])["historical_carry_bytes"]) if row else 0,
+            int(decode(history[0])["lifetime"]) if history else 0,
+        )
 
     def approve_plan(self, plan_id: str, hashed: str, envelope: dict[str, Any]) -> dict[str, Any]:
         from .model_consent import approve
+
         return approve(self, plan_id, hashed, envelope)
 
     def approve_attempt(self, plan_id: str, hashed: str, sha256: str, authorization: dict[str, Any]) -> dict[str, Any]:
         from .model_consent import approve_attempt
+
         return approve_attempt(self, plan_id, hashed, sha256, authorization)
 
-    def _bounds83(self,conn,sha,plan_id=None):
+    def _bounds83(self, conn, sha, plan_id=None):
         if plan_id is not None:
-            rows=conn.execute('SELECT body FROM model_download_plans WHERE id=?',(plan_id,)).fetchall()
+            rows = conn.execute("SELECT body FROM model_download_plans WHERE id=?", (plan_id,)).fetchall()
         else:
-            rows=conn.execute("SELECT p.body FROM model_download_plans p JOIN model_download_operations o ON o.plan_id=p.id JOIN model_interests i ON i.operation_id=o.id WHERE i.sha256=? AND i.active=1 AND o.state IN('accepted','downloading','verifying')",(sha,)).fetchall()
-        values=[decode(r[0]).get('transfer_bounds83')for r in rows]
-        bounds=[b for b in values if b is not None]
-        if bounds and(len(bounds)!=len(values)or any(b!=bounds[0]or b['sha256']!=sha for b in bounds)):raise ModelError('exact_transfer_scope_conflict')
-        return bounds[0]if bounds else None
+            rows = conn.execute(
+                "SELECT p.body FROM model_download_plans p JOIN model_download_operations o ON o.plan_id=p.id JOIN model_interests i ON i.operation_id=o.id WHERE i.sha256=? AND i.active=1 AND o.state IN('accepted','downloading','verifying')",
+                (sha,),
+            ).fetchall()
+        values = [decode(r[0]).get("transfer_bounds83") for r in rows]
+        bounds = [b for b in values if b is not None]
+        if bounds and (len(bounds) != len(values) or any(b != bounds[0] or b["sha256"] != sha for b in bounds)):
+            raise ModelError("exact_transfer_scope_conflict")
+        return bounds[0] if bounds else None
 
     def _attempt_limit(self, conn: Any, sha: str, plan_id: str | None = None) -> int:
-        bounded=self._bounds83(conn,sha,plan_id)
+        bounded = self._bounds83(conn, sha, plan_id)
         if plan_id is not None:
-            active=self._bounds83(conn,sha)
-            if active is not None and active!=bounded:raise ModelError('exact_transfer_scope_conflict')
-        if bounded is not None:return bounded['max_attempts']
+            active = self._bounds83(conn, sha)
+            if active is not None and active != bounded:
+                raise ModelError("exact_transfer_scope_conflict")
+        if bounded is not None:
+            return bounded["max_attempts"]
         row = conn.execute("SELECT plan_id,body FROM model_transfer_attempt_grants WHERE sha256=?", (sha,)).fetchone()
         if row is None:
             return MAX_ATTEMPTS
         if plan_id is not None:
-            eligible = row['plan_id'] == plan_id
+            eligible = row["plan_id"] == plan_id
         else:
-            eligible = conn.execute("SELECT 1 FROM model_interests i JOIN model_download_operations o ON o.id=i.operation_id WHERE i.sha256=? AND i.active=1 AND o.plan_id=? AND o.state IN('accepted','downloading','verifying')", (sha,row['plan_id'])).fetchone() is not None
+            eligible = (
+                conn.execute(
+                    "SELECT 1 FROM model_interests i JOIN model_download_operations o ON o.id=i.operation_id WHERE i.sha256=? AND i.active=1 AND o.plan_id=? AND o.state IN('accepted','downloading','verifying')",
+                    (sha, row["plan_id"]),
+                ).fetchone()
+                is not None
+            )
         return MAX_ATTEMPTS + 1 if eligible else MAX_ATTEMPTS
 
     def _explicit_retry_allowed(self, conn: Any, transfer: Any, plan_id: str) -> bool:
-        limit = self._attempt_limit(conn, transfer['sha256'], plan_id)
-        return transfer['attempts'] < limit and ((self._bounds83(conn,transfer['sha256'],plan_id)is not None and transfer['io_key']is None and transfer['reason']in{'transfer_io','response_truncated'})or transfer['reason'] == 'source_expiry_unknown_or_stale' or limit == MAX_ATTEMPTS + 1 and transfer['reason'] in {'transfer_retry_exhausted','transfer_io','response_truncated'})
+        limit = self._attempt_limit(conn, transfer["sha256"], plan_id)
+        return transfer["attempts"] < limit and (
+            (
+                self._bounds83(conn, transfer["sha256"], plan_id) is not None
+                and transfer["io_key"] is None
+                and transfer["reason"] in {"transfer_io", "response_truncated"}
+            )
+            or transfer["reason"] == "source_expiry_unknown_or_stale"
+            or limit == MAX_ATTEMPTS + 1
+            and transfer["reason"] in {"transfer_retry_exhausted", "transfer_io", "response_truncated"}
+        )
 
     def source_facts(self, operation_id: str) -> dict[str, Any]:
         self.host.require_boundary("model_downloads.source_facts")
         import hashlib
         from .model_archive import inventory
         from .model_facts import gguf
+
         with self.lock, self.file_lock:
             with self.store.transaction() as conn:
                 receipt = self._view(conn, operation_id)
@@ -196,44 +231,82 @@ class ModelManager:
             if receipt["state"] != "completed" or not plan.get("source_artifacts_only"):
                 raise ModelError("source_artifacts_unverified")
             key = "model-facts:" + new_id()
-            host_file_io.begin(self.host, self.guard, key, 65536,
-                               profile={"version":1,"incremental_bytes":64<<20,"cpu_millicores":100,"processes":1,"scope":"model-facts-v1"})
+            host_file_io.begin(
+                self.host,
+                self.guard,
+                key,
+                65536,
+                profile={
+                    "version": 1,
+                    "incremental_bytes": 64 << 20,
+                    "cpu_millicores": 100,
+                    "processes": 1,
+                    "scope": "model-facts-v1",
+                },
+            )
             try:
-                result = {"schema_version":1,"operation_id":operation_id,"runtime_self_test":"NOT_RUN", "files":[]}
+                result = {
+                    "schema_version": 1,
+                    "operation_id": operation_id,
+                    "runtime_self_test": "NOT_RUN",
+                    "files": [],
+                }
                 for artifact in plan["files"]:
                     if not self.files.verified(artifact, seconds=60):
                         raise ModelError("artifact_hash_mismatch")
                     from .model_archive import owned_file
+
                     with owned_file(self.files, "bytes", artifact["sha256"], os.O_RDONLY) as reader:
-                        fact = gguf(reader) if artifact["format"] == "gguf" else {"members":inventory(reader, self.files)}
-                    result["files"].append({"artifact":artifact,"facts":fact})
+                        fact = (
+                            gguf(reader) if artifact["format"] == "gguf" else {"members": inventory(reader, self.files)}
+                        )
+                    result["files"].append({"artifact": artifact, "facts": fact})
                 return result
             finally:
                 if not self._finish_closed_io(key):
                     raise ModelError("file_io_unknown")
 
     def candidate_plan(self, profile_id: str, revision: int) -> dict[str, Any]:
-        entry = next((e for e in self.catalog.current()["entries"] if (e["id"], e["revision"]) == (profile_id, revision)), None)
+        entry = next(
+            (e for e in self.catalog.current()["entries"] if (e["id"], e["revision"]) == (profile_id, revision)), None
+        )
         if not entry or entry["kind"] != "information_only" or not entry["candidate"]:
             raise ModelError("candidate_unavailable")
         c = entry["candidate"]
         dist = c["runtime_distribution"]
         if not dist or not dist["sha256"] or not dist["bytes"]:
             raise ModelError("candidate_unavailable")
-        archive = {"name": "runtime-distribution.tar.gz", "roles": ["config"], "sha256": dist["sha256"],
-                   "bytes": dist["bytes"], "format": "raw", "upstream_revision": dist["source_revision"], "sources": [dist["url"]]}
+        archive = {
+            "name": "runtime-distribution.tar.gz",
+            "roles": ["config"],
+            "sha256": dist["sha256"],
+            "bytes": dist["bytes"],
+            "format": "raw",
+            "upstream_revision": dist["source_revision"],
+            "sources": [dist["url"]],
+        }
         return self._make_plan(entry, {}, None, artifacts=[*c["files"], archive], bootstrap=True)
 
-    def exact_source_plan83(self,profile_id,revision,bounds):
+    def exact_source_plan83(self, profile_id, revision, bounds):
         """Trusted local operator only: exact candidate bytes, no runtime download.
 
         Approval still uses the existing immutable consent/lifetime ledger. No
         HTTP route or ambient source grant is created by this preview.
         """
-        self.host.require_boundary('model_downloads.exact_source_plan83')
-        entry=next((e for e in self.catalog.current()['entries']if(e['id'],e['revision'])==(profile_id,revision)),None)
-        if not entry or entry['kind']!='information_only'or not entry['candidate']or len(entry['candidate']['files'])!=1:raise ModelError('candidate_unavailable')
-        return self._make_plan(entry,{},None,artifacts=entry['candidate']['files'],bootstrap=True,transfer_bounds83=bounds)
+        self.host.require_boundary("model_downloads.exact_source_plan83")
+        entry = next(
+            (e for e in self.catalog.current()["entries"] if (e["id"], e["revision"]) == (profile_id, revision)), None
+        )
+        if (
+            not entry
+            or entry["kind"] != "information_only"
+            or not entry["candidate"]
+            or len(entry["candidate"]["files"]) != 1
+        ):
+            raise ModelError("candidate_unavailable")
+        return self._make_plan(
+            entry, {}, None, artifacts=entry["candidate"]["files"], bootstrap=True, transfer_bounds83=bounds
+        )
 
     def plan(
         self, model_id: str, revision: int, settings: dict[str, Any], return_context: dict[str, Any] | None = None
@@ -243,50 +316,89 @@ class ModelManager:
         if return_context is not None:
             self._return_context(return_context)
         parents: dict[str, dict[str, Any]] = {}
-        for artifact in entry['technical']['files']:
-            if not artifact.get('archive_member'):
+        for artifact in entry["technical"]["files"]:
+            if not artifact.get("archive_member"):
                 continue
-            parent = artifact['archive_member']['archive']
-            sha = parent['sha256']
+            parent = artifact["archive_member"]["archive"]
+            sha = parent["sha256"]
             if sha in parents and any(parents[sha][k] != parent[k] for k in parent):
-                raise ModelError('archive_parent_conflict')
-            parents[sha] = {**parent, 'name':'archive-'+sha[:16]+'.tar.gz', 'roles':['config'], 'format':'raw'}
+                raise ModelError("archive_parent_conflict")
+            parents[sha] = {**parent, "name": "archive-" + sha[:16] + ".tar.gz", "roles": ["config"], "format": "raw"}
         # Parent bytes have their own normal allowance/interest and are verified
         # before derived files. A fresh home must not rely on bootstrap leftovers.
-        artifacts = [*parents.values(), *entry['technical']['files']]
+        artifacts = [*parents.values(), *entry["technical"]["files"]]
         return self._make_plan(entry, settings, return_context, artifacts=artifacts)
 
     @contextmanager
     def verification_io(self, *, existing_key: str | None = None):
         """Bounded reader CPU/RSS in the existing Host I/O ledger, never a new allocator."""
-        self.host.require_boundary('model09.verify')
+        self.host.require_boundary("model09.verify")
         with self.file_lock:
-            if not self.guard.locked and not self.guard.acquire():raise ModelError('model_files_busy')
+            if not self.guard.locked and not self.guard.acquire():
+                raise ModelError("model_files_busy")
             if existing_key is not None:
-                row=host_file_io.lookup(self.host,self.guard,existing_key)
-                if not row or row['state']!='running' or self.files.unknown_handles:raise ModelError('io_end_unknown')
+                row = host_file_io.lookup(self.host, self.guard, existing_key)
+                if not row or row["state"] != "running" or self.files.unknown_handles:
+                    raise ModelError("io_end_unknown")
                 yield existing_key
                 return
-            key='model09-verify:'+new_id()
-            host_file_io.begin(self.host,self.guard,key,65536)
-            primary=None
-            try:yield key
-            except BaseException as exc:primary=exc;raise
+            key = "model09-verify:" + new_id()
+            host_file_io.begin(self.host, self.guard, key, 65536)
+            primary = None
+            try:
+                yield key
+            except BaseException as exc:
+                primary = exc
+                raise
             finally:
                 try:
-                    ended=host_file_io.finish(self.host,self.guard,key,handles_closed=not self.files.unknown_handles and not getattr(primary,'physical_io_end_unknown',False))
-                    if not ended:raise ModelError('io_end_unknown')
+                    ended = host_file_io.finish(
+                        self.host,
+                        self.guard,
+                        key,
+                        handles_closed=not self.files.unknown_handles
+                        and not getattr(primary, "physical_io_end_unknown", False),
+                    )
+                    if not ended:
+                        raise ModelError("io_end_unknown")
                 except BaseException as cleanup:
                     if primary is not None:
-                        error=BaseExceptionGroup('Verification and I/O cleanup errors',[primary,cleanup]);error.physical_io_end_unknown=True;raise error
-                    cleanup.physical_io_end_unknown=True
+                        error = BaseExceptionGroup("Verification and I/O cleanup errors", [primary, cleanup])
+                        error.physical_io_end_unknown = True
+                        raise error
+                    cleanup.physical_io_end_unknown = True
                     raise
 
-    def _make_plan(self, entry: dict[str, Any], settings: dict[str, Any], return_context: Any, *, artifacts: list[dict[str, Any]], bootstrap: bool = False, transfer_bounds83: dict | None = None) -> dict[str, Any]:
+    def _make_plan(
+        self,
+        entry: dict[str, Any],
+        settings: dict[str, Any],
+        return_context: Any,
+        *,
+        artifacts: list[dict[str, Any]],
+        bootstrap: bool = False,
+        transfer_bounds83: dict | None = None,
+    ) -> dict[str, Any]:
         with self.verification_io():
-            return self._make_plan_verified(entry,settings,return_context,artifacts=artifacts,bootstrap=bootstrap,transfer_bounds83=transfer_bounds83)
+            return self._make_plan_verified(
+                entry,
+                settings,
+                return_context,
+                artifacts=artifacts,
+                bootstrap=bootstrap,
+                transfer_bounds83=transfer_bounds83,
+            )
 
-    def _make_plan_verified(self, entry: dict[str, Any], settings: dict[str, Any], return_context: Any, *, artifacts: list[dict[str, Any]], bootstrap: bool = False, transfer_bounds83: dict | None = None) -> dict[str, Any]:
+    def _make_plan_verified(
+        self,
+        entry: dict[str, Any],
+        settings: dict[str, Any],
+        return_context: Any,
+        *,
+        artifacts: list[dict[str, Any]],
+        bootstrap: bool = False,
+        transfer_bounds83: dict | None = None,
+    ) -> dict[str, Any]:
         self.host.require_boundary("model_downloads._make_plan")
         policy = self.host.policy()
         download_policy = self.policy()
@@ -299,18 +411,38 @@ class ModelManager:
         allowances = {
             f["sha256"]: 0
             if f["cached"]
-            else 0 if f.get("archive_member") else f["bytes"] * MAX_ATTEMPTS + 2 * HEADER_LIMIT * (MAX_REDIRECTS + 1) * MAX_ATTEMPTS
+            else 0
+            if f.get("archive_member")
+            else f["bytes"] * MAX_ATTEMPTS + 2 * HEADER_LIMIT * (MAX_REDIRECTS + 1) * MAX_ATTEMPTS
             for f in known
         }
         if transfer_bounds83 is not None:
-            bound=transfer_bounds83
-            if set(bound)!={'sha256','max_attempts','application_cap','authorization_digest'}or type(bound['max_attempts'])is not int or bound['max_attempts']not in(1,2)or type(bound['application_cap'])is not int or not 0<bound['application_cap']<=771751936 or not re.fullmatch('[a-f0-9]{64}',bound['authorization_digest']):raise ModelError('exact_transfer_bound_invalid')
-            if not any(f['sha256']==bound['sha256']for f in known)or set(missing)-{bound['sha256']}or(missing and missing[bound['sha256']]+2*HEADER_LIMIT*(MAX_REDIRECTS+1)>bound['application_cap']):raise ModelError('exact_transfer_bound_invalid')
-            if missing:allowances[bound['sha256']]=bound['application_cap']
+            bound = transfer_bounds83
+            if (
+                set(bound) != {"sha256", "max_attempts", "application_cap", "authorization_digest"}
+                or type(bound["max_attempts"]) is not int
+                or bound["max_attempts"] not in (1, 2)
+                or type(bound["application_cap"]) is not int
+                or not 0 < bound["application_cap"] <= 771751936
+                or not re.fullmatch("[a-f0-9]{64}", bound["authorization_digest"])
+            ):
+                raise ModelError("exact_transfer_bound_invalid")
+            if (
+                not any(f["sha256"] == bound["sha256"] for f in known)
+                or set(missing) - {bound["sha256"]}
+                or (
+                    missing
+                    and missing[bound["sha256"]] + 2 * HEADER_LIMIT * (MAX_REDIRECTS + 1) > bound["application_cap"]
+                )
+            ):
+                raise ModelError("exact_transfer_bound_invalid")
+            if missing:
+                allowances[bound["sha256"]] = bound["application_cap"]
         network = sum(allowances.values())
         peak = sum(missing.values()) + 65536
         from .launch_options import preferences
-        quota = preferences(policy['limits'])['model_storage_quota_bytes']
+
+        quota = preferences(policy["limits"])["model_storage_quota_bytes"]
         quota_exceeded = self._projected_storage(known) > quota
         body = {
             "schema_version": 1,
@@ -338,11 +470,14 @@ class ModelManager:
             "fixture": self.transport.fixture,
             "authorizes_execution": False,
             "network_budget_method": "application bytes read + bounded request/response header credit, retries included; excludes unread socket/kernel bytes and TLS/TCP/DNS framing; not a wire-traffic hard cap",
-            "blocked_reason": "model_storage_quota" if quota_exceeded else "download_budget_disabled"
+            "blocked_reason": "model_storage_quota"
+            if quota_exceeded
+            else "download_budget_disabled"
             if network > download_policy["network_limit"] - download_policy["network_debited"]
             else None,
         }
-        if transfer_bounds83 is not None:body['transfer_bounds83']=deepcopy(transfer_bounds83)
+        if transfer_bounds83 is not None:
+            body["transfer_bounds83"] = deepcopy(transfer_bounds83)
         from .model_assessment import assessment
 
         body["assessment"] = assessment(self.host, entry)
@@ -384,11 +519,14 @@ class ModelManager:
                 plan = self._plan(conn, plan_id, hashed)
                 if not close_unaccepted:
                     from .restore15 import archived
+
                     # Content is reusable; the copied transport owner is not.
                     # Until a distinct transfer-attempt rebind is supported,
                     # refuse before acceptance or rewriting its debit/IO row.
-                    if any(not f['cached'] and archived(self.store.home,'transfer',f['sha256']) for f in plan['files']):
-                        raise ModelError('restored_transfer_requires_explicit_rebind_unsupported')
+                    if any(
+                        not f["cached"] and archived(self.store.home, "transfer", f["sha256"]) for f in plan["files"]
+                    ):
+                        raise ModelError("restored_transfer_requires_explicit_rebind_unsupported")
             if not close_unaccepted:
                 if not self.guard.locked and not self.guard.acquire():
                     raise ModelError("model_files_busy")
@@ -403,14 +541,18 @@ class ModelManager:
                 if any(self.files.verified(f) != f["cached"] for f in plan["files"]):
                     raise ModelError("plan_changed")
                 from .launch_options import preferences
-                if self._projected_storage(plan['files']) > preferences(policy['limits'])['model_storage_quota_bytes']:
-                    raise ModelError('model_storage_quota')
+
+                if self._projected_storage(plan["files"]) > preferences(policy["limits"])["model_storage_quota_bytes"]:
+                    raise ModelError("model_storage_quota")
                 self.files.free(plan["peak_extra_disk_bytes"], plan["disk_reserve_bytes"])
             with self.store.transaction() as conn:
                 budget = conn.execute("SELECT * FROM model_download_policy WHERE id=1").fetchone()
                 consent = conn.execute("SELECT * FROM model_download_consents WHERE plan_id=?", (plan_id,)).fetchone()
-                if not close_unaccepted and not self.transport.fixture and plan["network_budget_bytes"] and (
-                    not consent or consent["digest"] != hashed or consent["policy_revision"] != budget["revision"]
+                if (
+                    not close_unaccepted
+                    and not self.transport.fixture
+                    and plan["network_budget_bytes"]
+                    and (not consent or consent["digest"] != hashed or consent["policy_revision"] != budget["revision"])
                 ):
                     raise ModelError("download_consent_required")
                 approved_revision = consent["policy_revision"] if consent else plan["download_policy_revision"]
@@ -456,10 +598,17 @@ class ModelManager:
                             )
                         ):
                             raise ModelError("shared_source_changed")
-                        if transfer and transfer["state"] == "failed" and not artifact["cached"] and not (
-                            self._explicit_retry_allowed(conn, transfer, plan_id)
+                        if (
+                            transfer
+                            and transfer["state"] == "failed"
+                            and not artifact["cached"]
+                            and not (self._explicit_retry_allowed(conn, transfer, plan_id))
                         ):
-                            raise ModelError("transfer_retry_exhausted" if transfer["attempts"] >= MAX_ATTEMPTS else "transfer_requires_new_source")
+                            raise ModelError(
+                                "transfer_retry_exhausted"
+                                if transfer["attempts"] >= MAX_ATTEMPTS
+                                else "transfer_requires_new_source"
+                            )
                         if artifact["cached"]:
                             # A zero-byte plan grants publication, never a new
                             # interest in an old transport's remaining budget.
@@ -482,7 +631,8 @@ class ModelManager:
                             )
                         elif transfer["io_key"] is None and (
                             transfer["state"] == "paused"
-                            or transfer["state"] == "verified" and not artifact["cached"]
+                            or transfer["state"] == "verified"
+                            and not artifact["cached"]
                             or transfer["state"] == "failed"
                             and self._explicit_retry_allowed(conn, transfer, plan_id)
                         ):
@@ -543,7 +693,7 @@ class ModelManager:
         # never acquire file_lock/admission while holding the Personal SQL writer:
         # the coordinator owns file_lock -> SQL. Current readiness is a separate
         # explicit verification outside this transaction.
-        current_files = 'unknown' if installed and installed[0]=='verified' else 'absent' 
+        current_files = "unknown" if installed and installed[0] == "verified" else "absent"
         return {
             "schema_version": 1,
             "operation_id": operation_id,
@@ -562,7 +712,8 @@ class ModelManager:
             "return_context": plan["return_context"],
             "files_verified": current_files == "verified",
             "files_verified_at_completion": row["state"] == "completed" and not plan.get("source_artifacts_only"),
-            "source_artifacts_verified_at_completion": row["state"] == "completed" and plan.get("source_artifacts_only", False),
+            "source_artifacts_verified_at_completion": row["state"] == "completed"
+            and plan.get("source_artifacts_only", False),
             "current_file_state": current_files,
             "runtime_state": "unavailable",
             "runtime_self_test": "NOT_RUN",
@@ -611,7 +762,8 @@ class ModelManager:
                         raise ModelError("idempotency_conflict")
                     return decode(old["result"])  # type: ignore[no-any-return]
             from .restore15 import require_new
-            require_new(self.store.home,'download',operation_id)
+
+            require_new(self.store.home, "download", operation_id)
             if action == "resume" and not self.guard.locked and not self.guard.acquire():
                 raise ModelError("model_files_busy")
             if self.guard.locked:
@@ -665,20 +817,25 @@ class ModelManager:
         with self.store.transaction() as conn:
             for row in conn.execute("SELECT sha256,io_key FROM model_transfers WHERE io_key IS NOT NULL").fetchall():
                 from .restore15 import archived
-                if archived(self.store.home,'transfer',row['sha256']):continue
+
+                if archived(self.store.home, "transfer", row["sha256"]):
+                    continue
                 if row["io_key"] in ended:
                     conn.execute(
                         "UPDATE model_transfers SET state='paused',reason='explicit_reobserved_end',io_key=NULL WHERE sha256=?",
                         (row["sha256"],),
                     )
             for row in conn.execute("SELECT operation_id,io_key FROM model_publications").fetchall():
-                if archived(self.store.home,'download',row['operation_id']):continue
+                if archived(self.store.home, "download", row["operation_id"]):
+                    continue
                 if row["io_key"] in ended:
                     conn.execute("DELETE FROM model_publications WHERE operation_id=?", (row["operation_id"],))
 
     def _active(self, conn: sqlite3.Connection, sha: str) -> bool:
         from .restore15 import archived
-        if archived(self.store.home,'transfer',sha):return False
+
+        if archived(self.store.home, "transfer", sha):
+            return False
         return bool(
             conn.execute(
                 "SELECT 1 FROM model_interests i JOIN model_download_operations o ON o.id=i.operation_id WHERE i.sha256=? AND i.active=1 AND o.state IN('accepted','downloading','verifying') LIMIT 1",
@@ -691,7 +848,9 @@ class ModelManager:
             "SELECT * FROM model_download_operations WHERE state NOT IN('completed','failed','cancelled','rejected')"
         ).fetchall():
             from .restore15 import archived
-            if archived(self.store.home,'download',op['id']):continue
+
+            if archived(self.store.home, "download", op["id"]):
+                continue
             transfers = [
                 dict(r)
                 for r in conn.execute(
@@ -747,20 +906,24 @@ class ModelManager:
 
     def _transfer(self, sha: str) -> None:
         from .restore15 import require_new
-        require_new(self.store.home,'transfer',sha)
+
+        require_new(self.store.home, "transfer", sha)
         self.host.require_boundary("model_downloads._transfer")
         deadline = time.monotonic() + 600
         with self.store.transaction() as conn:
             row = dict(conn.execute("SELECT * FROM model_transfers WHERE sha256=?", (sha,)).fetchone())
         artifact = decode(row["file"])
+
         def observe(value: dict[str, Any]) -> None:
             with self.store.transaction() as conn:
                 conn.execute("INSERT INTO model_http_events(sha256,body) VALUES(?,?)", (sha, encode(value)))
+
         self.transport.observer = observe
         if self.files.verified(artifact):
             return
         if artifact.get("archive_member"):
             from .model_archive import extract_member
+
             extract_member(self.files, artifact, self.store._hit)
             with self.store.transaction() as conn:
                 conn.execute("UPDATE model_transfers SET offset=bytes WHERE sha256=?", (sha,))
@@ -839,11 +1002,14 @@ class ModelManager:
                         if not chunk:
                             raise ModelError("response_truncated")
                 except ModelError as exc:
-                    with self.store.transaction()as conn:bounded83=self._bounds83(conn,sha)
+                    with self.store.transaction() as conn:
+                        bounded83 = self._bounds83(conn, sha)
                     if bounded83 is not None or exc.code not in {"response_truncated", "transfer_io"}:
                         raise  # An addressed retry needs explicit continuation after proven I/O end.
                     with self.store.transaction() as conn:
-                        exhausted = conn.execute("SELECT attempts FROM model_transfers WHERE sha256=?", (sha,)).fetchone()[0] >= self._attempt_limit(conn, sha)
+                        exhausted = conn.execute(
+                            "SELECT attempts FROM model_transfers WHERE sha256=?", (sha,)
+                        ).fetchone()[0] >= self._attempt_limit(conn, sha)
                     if exhausted:
                         raise  # Retain the actual final failure, not an incidental next-loop cap.
                 finally:
@@ -909,7 +1075,9 @@ class ModelManager:
                     "SELECT id FROM model_download_operations WHERE state IN('accepted','downloading','verifying')"
                 ).fetchall():
                     from .restore15 import archived
-                    if archived(self.store.home,'download',row['id']):continue
+
+                    if archived(self.store.home, "download", row["id"]):
+                        continue
                     self._state(conn, row["id"], "paused", self.manager_error)
 
     def _drain(self) -> None:
@@ -922,10 +1090,12 @@ class ModelManager:
                 ]
                 row = next((r for r in rows if self._active(conn, r["sha256"])), None)
                 if row is not None:
-                    member = decode(row['file']).get('archive_member')
+                    member = decode(row["file"]).get("archive_member")
                     if member:
-                        parent_sha = member['archive']['sha256']
-                        parent = next((r for r in rows if r['sha256'] == parent_sha and self._active(conn, parent_sha)), None)
+                        parent_sha = member["archive"]["sha256"]
+                        parent = next(
+                            (r for r in rows if r["sha256"] == parent_sha and self._active(conn, parent_sha)), None
+                        )
                         if parent is not None:
                             row = parent
             if row is None:
@@ -1023,7 +1193,9 @@ class ModelManager:
                 "SELECT o.id,p.body FROM model_download_operations o JOIN model_download_plans p ON p.id=o.plan_id WHERE o.state IN('accepted','downloading','verifying')"
             ).fetchall():
                 from .restore15 import archived
-                if archived(self.store.home,'download',row['id']):continue
+
+                if archived(self.store.home, "download", row["id"]):
+                    continue
                 if decode(row["body"])["policy_revision"] != revision:
                     conn.execute("UPDATE model_interests SET active=0 WHERE operation_id=?", (row["id"],))
                     self._state(conn, row["id"], "pausing", "plan_changed")
@@ -1040,7 +1212,9 @@ class ModelManager:
             ]
         for op in candidates:
             from .restore15 import archived
-            if archived(self.store.home,'download',op['id']):continue
+
+            if archived(self.store.home, "download", op["id"]):
+                continue
             with self.lock:
                 with self.store.transaction() as conn:
                     current = conn.execute(
@@ -1138,11 +1312,14 @@ class ModelManager:
 
     def current_file_state(self, technical: dict[str, Any], stored_state: str, *, io_key: str | None = None) -> str:
         try:
-            with self.verification_io(existing_key=io_key):return self._current_file_state(technical,stored_state)
-        except (PersonalError,ModelError):return 'unknown'
+            with self.verification_io(existing_key=io_key):
+                return self._current_file_state(technical, stored_state)
+        except (PersonalError, ModelError):
+            return "unknown"
 
     def _current_file_state(self, technical: dict[str, Any], stored_state: str) -> str:
         from spl.daemon.resource_boundary import ResourceLaunchRefusal
+
         try:
             self.host.require_boundary("model_file_verification")
         except ResourceLaunchRefusal:
@@ -1152,7 +1329,9 @@ class ModelManager:
         # One shared bounded deadline includes every artifact and bundle
         # manifest. A constant2s otherwise rejects a correctly retained large
         # model before the existing launch/current-file gate can verify it.
-        deadline = time.monotonic() + verification_seconds(sum(f['bytes'] for f in technical['files'])+(8<<20),minimum=2)
+        deadline = time.monotonic() + verification_seconds(
+            sum(f["bytes"] for f in technical["files"]) + (8 << 20), minimum=2
+        )
         try:
             for artifact in technical["files"]:
                 if time.monotonic() >= deadline:

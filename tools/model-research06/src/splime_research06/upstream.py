@@ -78,13 +78,20 @@ class ResearchRunner(Runner):
         self.continuation_hash = None
         if continuation is not None:
             from .continuation import active
+
             require(reopen, "CONTINUATION_REOPEN_ONLY", blocked=True)
-            require(str(host.root) == continuation["identity"]["host_root"] and str(host.home) == continuation["identity"]["home"], "CONTINUATION_HOST_IDENTITY")
+            require(
+                str(host.root) == continuation["identity"]["host_root"]
+                and str(host.home) == continuation["identity"]["home"],
+                "CONTINUATION_HOST_IDENTITY",
+            )
             self.continuation_hash = active(plan, continuation)
             self.check_plan = lambda value, origin=None: checked_plan(value, legacy=True)
         plan = self.check_plan(plan)
         require(str(root) == plan["store"], "UPSTREAM_STORE_CHANGED", blocked=True)
-        self.module_origins = verify_implementation(dict(implementation=continuation["implementation"]) if continuation is not None else plan)
+        self.module_origins = verify_implementation(
+            dict(implementation=continuation["implementation"]) if continuation is not None else plan
+        )
         self.connector = connector if connector is not None else Connector()
         require(self.connector.scope == plan["scope"], "CONNECTOR_SCOPE")
         self.session_type = lambda *a, **kw: UpstreamSession(*a, plan=plan, continuation=continuation, **kw)
@@ -332,7 +339,7 @@ class ResearchRunner(Runner):
         if action["phase"] in ("headers", "refresh"):
             # Full exact observations are immutable in Session SQLite, not repeated
             # six times inside the bounded Runner state.
-            rr["header_observation"] = {k:v for k,v in observed.items() if k != "record"}
+            rr["header_observation"] = {k: v for k, v in observed.items() if k != "record"}
             self._save()
             return
         if not observed["replay"] or rr.get("transport") is None:
@@ -508,7 +515,7 @@ class ResearchRunner(Runner):
             continuation=self.continuation_hash,
             historical_carry=self.continuation["historical_carry"] if self.continuation else 0,
             lifetime_application_debit=self.db.execute("SELECT debit FROM policy").fetchone()[0]
-                + (self.continuation["historical_carry"] if self.continuation else 0),
+            + (self.continuation["historical_carry"] if self.continuation else 0),
             scope=self.plan["scope"],
             work_debit_seconds=self.db.execute("SELECT work FROM stage_policy").fetchone()[0],
             action=self.state.get("action"),

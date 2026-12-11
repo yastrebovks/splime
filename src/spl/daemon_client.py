@@ -1535,12 +1535,22 @@ class Client:
         if type(wait_for_server) is not bool:
             raise ValueError("wait_for_server must be a boolean")
         if wait_for_server:
-            if type(sync_timeout_seconds) not in (int, float) or not math.isfinite(sync_timeout_seconds) or not 0 < sync_timeout_seconds <= 120:
+            if (
+                type(sync_timeout_seconds) not in (int, float)
+                or not math.isfinite(sync_timeout_seconds)
+                or not 0 < sync_timeout_seconds <= 120
+            ):
                 raise ValueError("sync_timeout_seconds must be a finite number greater than 0 and at most 120")
             payload["wait_for_server"] = True
             payload["sync_timeout_seconds"] = sync_timeout_seconds
-        return _as_json_dict(self._json_request("POST", "/objects", payload,
-                                             timeout=sync_timeout_seconds + 5 if wait_for_server else DEFAULT_HTTP_TIMEOUT_SECONDS))
+        return _as_json_dict(
+            self._json_request(
+                "POST",
+                "/objects",
+                payload,
+                timeout=sync_timeout_seconds + 5 if wait_for_server else DEFAULT_HTTP_TIMEOUT_SECONDS,
+            )
+        )
 
     def object_profile_status(
         self,
@@ -2091,14 +2101,15 @@ class Client:
         return _as_json_dict(self._json_request("POST", "/runs", payload))
 
     def cancel_run(self, run_id: str, *, remote: bool = False) -> dict[str, Any]:
-        prefix = '/remote-runs/' if remote else '/runs/'
-        return _as_json_dict(self._json_request('POST', prefix + quote(run_id) + '/cancel', {}))
+        prefix = "/remote-runs/" if remote else "/runs/"
+        return _as_json_dict(self._json_request("POST", prefix + quote(run_id) + "/cancel", {}))
 
     def list_remote_runs(self) -> list[dict[str, Any]]:
         from spl.daemon.connected_ide import validate_remote_run_list_response
-        document = _as_json_dict(self._json_request('GET', '/server/runs'))
+
+        document = _as_json_dict(self._json_request("GET", "/server/runs"))
         validate_remote_run_list_response(document)
-        return _as_json_dict_list(document['runs'])
+        return _as_json_dict_list(document["runs"])
 
     def get_remote_run(self, run_id: str) -> dict[str, Any]:
         """Read one server-side remote run state through the local daemon."""

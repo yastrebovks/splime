@@ -171,10 +171,15 @@ def _validate_object_ir(
 ) -> None:
     if isinstance(ir.root, DAgent):
         import json
-        if (len(ir.documents) != 1 or ir.documents[0][1]
-                or ir.root.name != 'agent' or type(ir.root.definition) is not dict
-                or len(json.dumps(ir.root.definition, allow_nan=False).encode()) > 65536):
-            raise ValueError('Agent must be one bounded data-only definition without executable dependencies.')
+
+        if (
+            len(ir.documents) != 1
+            or ir.documents[0][1]
+            or ir.root.name != "agent"
+            or type(ir.root.definition) is not dict
+            or len(json.dumps(ir.root.definition, allow_nan=False).encode()) > 65536
+        ):
+            raise ValueError("Agent must be one bounded data-only definition without executable dependencies.")
         return
     if syntax_mode not in {"legacy_compile", "static_ast"}:
         raise ValueError("object IR syntax validation mode is not recognized")
@@ -219,8 +224,16 @@ def extract_object_ir_metadata(
     root = ir.root
 
     if isinstance(root, DAgent):
-        return {'entrypoint':ir.entrypoint, 'kind':'agent', 'inputs':[], 'outputs':[],
-                'pipeline_nodes':[], 'internal_objects':[], 'distributions':[], 'imports':[]}
+        return {
+            "entrypoint": ir.entrypoint,
+            "kind": "agent",
+            "inputs": [],
+            "outputs": [],
+            "pipeline_nodes": [],
+            "internal_objects": [],
+            "distributions": [],
+            "imports": [],
+        }
     if isinstance(root, DFunction):
         inputs = [_input_port_to_dict(port) for port in root.inputs]
         outputs = [_output_port_to_dict(port) for port in (root.outputs or [])]

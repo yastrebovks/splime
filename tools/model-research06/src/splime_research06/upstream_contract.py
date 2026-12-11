@@ -54,8 +54,7 @@ BASE_CONTRACT: dict[str, Any] = dict(
     automatic_redirects=0,
 )
 
-CONTRACT = dict(BASE_CONTRACT, version=5, package="0.3.6", sdk="0.5.3.dev7", recipe=5,
-                authorization=4)
+CONTRACT = dict(BASE_CONTRACT, version=5, package="0.3.6", sdk="0.5.3.dev7", recipe=5, authorization=4)
 # ASCII HTTP headers can at most double in JSON (quotes/backslashes). Keep finite
 # overhead for selected names, relative Location resolution, exact target and timing.
 # Auth also reserves worst-case 12-byte JSON escapes for 256-codepoint revision/approval.
@@ -69,17 +68,32 @@ REVALIDATION_HEADERS = {"Cache-Control": "no-cache", "Pragma": "no-cache"}
 # New execution records declare their own finite metadata bounds. The v4 base
 # descriptor above is immutable and still uses its original payload/version pins.
 from .freshness import POLICY as FRESHNESS_POLICY
-CONTRACT.update(authorization_bytes=AUTHORIZATION_RECORD_LIMIT,
-                selected_headers_bytes=SELECTED_HEADERS_LIMIT,
-                observation_bytes=OBSERVATION_RECORD_LIMIT,
-                continuation_bytes=CONTINUATION_RECORD_LIMIT,
-                freshness_policy=FRESHNESS_POLICY)
-SELECTED_HEADER_NAMES = frozenset(("content-length", "content-encoding", "transfer-encoding",
-    "content-range", "etag", "location", "date", "age", "cache-control", "expires"))
+
+CONTRACT.update(
+    authorization_bytes=AUTHORIZATION_RECORD_LIMIT,
+    selected_headers_bytes=SELECTED_HEADERS_LIMIT,
+    observation_bytes=OBSERVATION_RECORD_LIMIT,
+    continuation_bytes=CONTINUATION_RECORD_LIMIT,
+    freshness_policy=FRESHNESS_POLICY,
+)
+SELECTED_HEADER_NAMES = frozenset(
+    (
+        "content-length",
+        "content-encoding",
+        "transfer-encoding",
+        "content-range",
+        "etag",
+        "location",
+        "date",
+        "age",
+        "cache-control",
+        "expires",
+    )
+)
 
 
 def select_headers(headers: dict[str, str]) -> dict[str, str]:
-    selected = {k:v for k,v in headers.items() if k in SELECTED_HEADER_NAMES}
+    selected = {k: v for k, v in headers.items() if k in SELECTED_HEADER_NAMES}
     require(len(encoded(selected)) <= SELECTED_HEADERS_LIMIT, "HEADER_OBSERVATION_BOUND")
     return selected
 
@@ -88,7 +102,6 @@ def observation_bytes(record: dict[str, Any]) -> bytes:
     raw = encoded(record)
     require(len(raw) <= OBSERVATION_RECORD_LIMIT, "OBSERVATION_RECORD_BOUND")
     return raw
-
 
 
 def sha(value: Any) -> bool:
@@ -161,8 +174,10 @@ def target_summary(target: str) -> dict[str, Any]:
 def human_view(value: Any) -> Any:
     if isinstance(value, dict):
         return {
-            k: target_summary(v) if k in ("url", "target", "location") and isinstance(v, str)
-            else human_view(v) for k, v in value.items()
+            k: target_summary(v)
+            if k in ("url", "target", "location") and isinstance(v, str)
+            else human_view(v)
+            for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [human_view(v) for v in value]
@@ -184,12 +199,17 @@ def request_bytes(
     require(phase in ("headers", "body", "refresh"), "REQUEST_PHASE")
     require(type(revalidation) is bool and (not revalidation or phase == "refresh"), "REQUEST_PROFILE")
     require(
-        fixture_nonce is None or type(fixture_nonce) is str
+        fixture_nonce is None
+        or type(fixture_nonce) is str
         and re.fullmatch(r"[a-zA-Z0-9-]{1,64}", fixture_nonce) is not None,
         "FIXTURE_NONCE_BOUND",
     )
-    require(r["range"] is None or type(r["range"]) is str
-            and re.fullmatch(r"bytes=0-[0-9]{1,7}", r["range"]) is not None, "REQUEST_RANGE")
+    require(
+        r["range"] is None
+        or type(r["range"]) is str
+        and re.fullmatch(r"bytes=0-[0-9]{1,7}", r["range"]) is not None,
+        "REQUEST_RANGE",
+    )
     extra = f"Range: {r['range']}\r\n" if phase == "body" and r["range"] else ""
     if phase == "body":
         require(
@@ -336,7 +356,13 @@ def checked_plan(plan: dict[str, Any], origin: Any = None, *, legacy: bool = Fal
 
 def plan_hash(plan: dict[str, Any], origin: Any = None) -> str:
     return digest(
-        encoded({"domain": "splime-staged-research/" + str(plan["version"]), "plan": plan, "parser_limits": asdict(PARSER_LIMITS)})
+        encoded(
+            {
+                "domain": "splime-staged-research/" + str(plan["version"]),
+                "plan": plan,
+                "parser_limits": asdict(PARSER_LIMITS),
+            }
+        )
     )
 
 
@@ -378,7 +404,8 @@ def legacy_authorization(
     url_policy(target, fixture=plan["scope"] == "synthetic")
     require(
         (phase == "headers" and target == resource["url"] and observation is None)
-        or sha(observation) and (phase == "body" or target != resource["url"]),
+        or sha(observation)
+        and (phase == "body" or target != resource["url"]),
         "AUTHORIZATION_OBSERVATION",
     )
     return dict(
@@ -396,28 +423,60 @@ def legacy_authorization(
     )
 
 
-def authorization(plan: dict[str, Any], resource: dict[str, Any], phase: str, target: str, *,
-                  observation: str | None = None, approval: str, continuation: str | None = None,
-                  prior_attempt: int | None = None, revalidation: bool = False) -> dict[str, Any]:
-    require(phase in ("headers", "body", "refresh") and type(approval) is str
-            and 1 <= len(approval) <= 256, "AUTHORIZATION_APPROVAL")
+def authorization(
+    plan: dict[str, Any],
+    resource: dict[str, Any],
+    phase: str,
+    target: str,
+    *,
+    observation: str | None = None,
+    approval: str,
+    continuation: str | None = None,
+    prior_attempt: int | None = None,
+    revalidation: bool = False,
+) -> dict[str, Any]:
+    require(
+        phase in ("headers", "body", "refresh") and type(approval) is str and 1 <= len(approval) <= 256,
+        "AUTHORIZATION_APPROVAL",
+    )
     url_policy(target, fixture=plan["scope"] == "synthetic")
     require(continuation is None or sha(continuation), "AUTHORIZATION_CONTINUATION")
     require(plan["version"] != 4 or sha(continuation), "CONTINUATION_REQUIRED", blocked=True)
     require(type(revalidation) is bool and (not revalidation or phase == "refresh"), "REQUEST_PROFILE")
     if phase == "refresh":
-        require(sha(continuation) and target == resource["url"] and sha(observation)
-                and type(prior_attempt) is int and prior_attempt > 0, "REFRESH_BINDING")
+        require(
+            sha(continuation)
+            and target == resource["url"]
+            and sha(observation)
+            and type(prior_attempt) is int
+            and prior_attempt > 0,
+            "REFRESH_BINDING",
+        )
     else:
         require(prior_attempt is None and not revalidation, "REFRESH_BINDING")
-        require(phase == "headers" and target == resource["url"] and observation is None
-                or sha(observation) and (phase == "body" or target != resource["url"]),
-                "AUTHORIZATION_OBSERVATION")
-    value = dict(version=4, plan_digest=plan_hash(plan), operation=plan["operation"],
-                 scope=plan["scope"], resource=resource["id"], revision=resource["revision"],
-                 phase=phase, target=target, range=resource["range"] if phase == "body" else None,
-                 observation=observation, approval=approval, continuation=continuation,
-                 prior_attempt=prior_attempt,
-                 request_headers=dict(REVALIDATION_HEADERS) if revalidation else {})
+        require(
+            phase == "headers"
+            and target == resource["url"]
+            and observation is None
+            or sha(observation)
+            and (phase == "body" or target != resource["url"]),
+            "AUTHORIZATION_OBSERVATION",
+        )
+    value = dict(
+        version=4,
+        plan_digest=plan_hash(plan),
+        operation=plan["operation"],
+        scope=plan["scope"],
+        resource=resource["id"],
+        revision=resource["revision"],
+        phase=phase,
+        target=target,
+        range=resource["range"] if phase == "body" else None,
+        observation=observation,
+        approval=approval,
+        continuation=continuation,
+        prior_attempt=prior_attempt,
+        request_headers=dict(REVALIDATION_HEADERS) if revalidation else {},
+    )
     require(len(encoded(value)) <= AUTHORIZATION_RECORD_LIMIT, "AUTHORIZATION_RECORD_BOUND")
     return value

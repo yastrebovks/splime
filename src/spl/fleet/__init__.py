@@ -3,6 +3,7 @@
 The same validator is used by Server and Personal. A valid contract never grants
 execution: permissions, commercial admission and target admission are separate.
 """
+
 from __future__ import annotations
 
 from copy import deepcopy
@@ -61,10 +62,17 @@ def fingerprint(value: Any) -> str:
 
 
 def manifest() -> dict:
-    return dict(contract=CONTRACT, schema_min=1, schema_max=1,
-                components={"server": [1, 1], "personal": [1, 1], "console": [1, 1]},
-                features=list(FEATURES), max_bytes=MAX_BYTES,
-                mode="contract_only", executable=False, remote_execution=False)
+    return dict(
+        contract=CONTRACT,
+        schema_min=1,
+        schema_max=1,
+        components={"server": [1, 1], "personal": [1, 1], "console": [1, 1]},
+        features=list(FEATURES),
+        max_bytes=MAX_BYTES,
+        mode="contract_only",
+        executable=False,
+        remote_execution=False,
+    )
 
 
 def negotiate(value: Any) -> dict:
@@ -87,7 +95,18 @@ def connection_descriptor(capabilities: Any) -> dict | None:
         raise FleetError("fleet_invalid_schema")
     if CONNECTION not in capabilities:
         return None  # Existing explicit Core/private worker protocol.
-    value = closed(capabilities[CONNECTION], {"schema_version", "mode", "installation_id", "connection_epoch", "credential_id", "credential_revision", "expires_at"})
+    value = closed(
+        capabilities[CONNECTION],
+        {
+            "schema_version",
+            "mode",
+            "installation_id",
+            "connection_epoch",
+            "credential_id",
+            "credential_revision",
+            "expires_at",
+        },
+    )
     if value["schema_version"] != 1 or type(value["schema_version"]) is not int:
         raise FleetError("fleet_version_incompatible", 409)
     if value["mode"] != "personal_report_only":
@@ -124,7 +143,18 @@ def preserve_connection(requested: dict, returned: dict) -> dict:
 
 
 def validate_request(value: Any) -> dict:
-    value = closed(value, {"schema_version", "operation_key", "account_id", "origin_installation_id", "target", "workload", "authorization"})
+    value = closed(
+        value,
+        {
+            "schema_version",
+            "operation_key",
+            "account_id",
+            "origin_installation_id",
+            "target",
+            "workload",
+            "authorization",
+        },
+    )
     if type(value["schema_version"]) is not int or value["schema_version"] != 1:
         raise FleetError("fleet_version_incompatible", 409)
     for k in ("operation_key", "account_id", "origin_installation_id"):
@@ -134,9 +164,15 @@ def validate_request(value: Any) -> dict:
         identifier(v)
     workload = closed(value["workload"], {"object_version_id", "code_sha256", "model_sha256", "environment_sha256"})
     identifier(workload["object_version_id"])
-    if any(not isinstance(workload[k], str) or not SHA.fullmatch(workload[k]) for k in workload if k not in {"object_version_id", "model_sha256"}):
+    if any(
+        not isinstance(workload[k], str) or not SHA.fullmatch(workload[k])
+        for k in workload
+        if k not in {"object_version_id", "model_sha256"}
+    ):
         raise FleetError("fleet_pin_invalid")
-    if workload['model_sha256'] is not None and (not isinstance(workload['model_sha256'], str) or not SHA.fullmatch(workload['model_sha256'])):
+    if workload["model_sha256"] is not None and (
+        not isinstance(workload["model_sha256"], str) or not SHA.fullmatch(workload["model_sha256"])
+    ):
         raise FleetError("fleet_pin_invalid")
     auth = closed(value["authorization"], {"revision", "action_class", "ceilings"})
     integer(auth["revision"], 1)
@@ -146,11 +182,24 @@ def validate_request(value: Any) -> dict:
     return deepcopy(value)
 
 
-def eligibility(*, permissions: bool, entitlement: bool, account_grant: bool, local_admission: bool,
-                approved_revision: int, requested_revision: int, ceilings: dict, requested: dict) -> dict:
+def eligibility(
+    *,
+    permissions: bool,
+    entitlement: bool,
+    account_grant: bool,
+    local_admission: bool,
+    approved_revision: int,
+    requested_revision: int,
+    ceilings: dict,
+    requested: dict,
+) -> dict:
     """Pure intersection, not a quota reservation or GO. No per-Task approval."""
-    for flag, code in ((permissions, "permission_denied"), (entitlement, "entitlement_denied"),
-                       (account_grant, "account_grant_required"), (local_admission, "local_admission_required")):
+    for flag, code in (
+        (permissions, "permission_denied"),
+        (entitlement, "entitlement_denied"),
+        (account_grant, "account_grant_required"),
+        (local_admission, "local_admission_required"),
+    ):
         if type(flag) is not bool or not flag:
             raise FleetError("fleet_" + code, 403)
     if integer(approved_revision, 1) != integer(requested_revision, 1):
@@ -163,22 +212,61 @@ def eligibility(*, permissions: bool, entitlement: bool, account_grant: bool, lo
 
 def initial_projection(request: dict, server_run_id: str, server_attempt_id: str) -> dict:
     request = validate_request(request)
-    return dict(contract=CONTRACT, request=request, request_digest=fingerprint(request),
-                server_run_id=identifier(server_run_id), server_attempt_id=identifier(server_attempt_id),
-                revision=1, stage="server_accepted", target_task_id=None, target_run_id=None,
-                observation="current", resource_end="unobserved", result_receipt=None, end_receipt=None,
-                executable=False)
+    return dict(
+        contract=CONTRACT,
+        request=request,
+        request_digest=fingerprint(request),
+        server_run_id=identifier(server_run_id),
+        server_attempt_id=identifier(server_attempt_id),
+        revision=1,
+        stage="server_accepted",
+        target_task_id=None,
+        target_run_id=None,
+        observation="current",
+        resource_end="unobserved",
+        result_receipt=None,
+        end_receipt=None,
+        executable=False,
+    )
 
 
 def validate_projection(value: Any) -> dict:
-    value = closed(value, {"contract", "request", "request_digest", "server_run_id", "server_attempt_id", "revision", "stage", "target_task_id", "target_run_id", "observation", "resource_end", "result_receipt", "end_receipt", "executable"})
+    value = closed(
+        value,
+        {
+            "contract",
+            "request",
+            "request_digest",
+            "server_run_id",
+            "server_attempt_id",
+            "revision",
+            "stage",
+            "target_task_id",
+            "target_run_id",
+            "observation",
+            "resource_end",
+            "result_receipt",
+            "end_receipt",
+            "executable",
+        },
+    )
     request = validate_request(value["request"])
-    if value["contract"] != CONTRACT or value["request_digest"] != fingerprint(request) or value["executable"] is not False:
+    if (
+        value["contract"] != CONTRACT
+        or value["request_digest"] != fingerprint(request)
+        or value["executable"] is not False
+    ):
         raise FleetError("fleet_invalid_projection")
-    identifier(value["server_run_id"]); identifier(value["server_attempt_id"]); integer(value["revision"], 1)
+    identifier(value["server_run_id"])
+    identifier(value["server_attempt_id"])
+    integer(value["revision"], 1)
     if any(not isinstance(value[k], str) for k in ("stage", "observation", "resource_end")):
         raise FleetError("fleet_invalid_projection")
-    if value["stage"] not in STAGES or value["observation"] not in {"current", "unknown"} or value["resource_end"] not in {"unobserved", "unknown", "confirmed"}:
+    if (
+        value["stage"] not in STAGES
+        or value["observation"] not in {"current", "unknown"}
+        or value["resource_end"] not in {"unobserved", "unknown", "confirmed"}
+    ):
         raise FleetError("fleet_invalid_projection")
     for k in ("target_task_id", "target_run_id", "result_receipt", "end_receipt"):
         if value[k] is not None:
@@ -202,7 +290,10 @@ def advance(old: dict, new: dict, expected_revision: int) -> dict:
     for k in ("request", "request_digest", "server_run_id", "server_attempt_id"):
         if old[k] != new[k]:
             raise FleetError("fleet_binding_changed", 409)
-    if STAGES.index(new["stage"]) < STAGES.index(old["stage"]) or STAGES.index(new["stage"]) > STAGES.index(old["stage"]) + 1:
+    if (
+        STAGES.index(new["stage"]) < STAGES.index(old["stage"])
+        or STAGES.index(new["stage"]) > STAGES.index(old["stage"]) + 1
+    ):
         raise FleetError("fleet_late_projection", 409)
     for k in ("target_task_id", "target_run_id", "result_receipt", "end_receipt"):
         if old[k] is not None and old[k] != new[k]:
@@ -224,18 +315,18 @@ def observe(old: dict, new: dict) -> dict:
     old, new = validate_projection(old), validate_projection(new)
     if new == old:
         return new
-    if new['revision'] <= old['revision']:
-        raise FleetError('fleet_late_projection', 409)
-    for key in ('request', 'request_digest', 'server_run_id', 'server_attempt_id'):
+    if new["revision"] <= old["revision"]:
+        raise FleetError("fleet_late_projection", 409)
+    for key in ("request", "request_digest", "server_run_id", "server_attempt_id"):
         if old[key] != new[key]:
-            raise FleetError('fleet_binding_changed', 409)
-    if STAGES.index(new['stage']) < STAGES.index(old['stage']):
-        raise FleetError('fleet_late_projection', 409)
-    for key in ('target_task_id', 'target_run_id', 'result_receipt', 'end_receipt'):
+            raise FleetError("fleet_binding_changed", 409)
+    if STAGES.index(new["stage"]) < STAGES.index(old["stage"]):
+        raise FleetError("fleet_late_projection", 409)
+    for key in ("target_task_id", "target_run_id", "result_receipt", "end_receipt"):
         if old[key] is not None and old[key] != new[key]:
-            raise FleetError('fleet_binding_changed', 409)
-    if old['resource_end'] == 'unknown' and new['resource_end'] == 'unobserved':
-        raise FleetError('fleet_late_projection', 409)
-    if old['resource_end'] == 'confirmed' and new['resource_end'] != 'confirmed':
-        raise FleetError('fleet_late_projection', 409)
+            raise FleetError("fleet_binding_changed", 409)
+    if old["resource_end"] == "unknown" and new["resource_end"] == "unobserved":
+        raise FleetError("fleet_late_projection", 409)
+    if old["resource_end"] == "confirmed" and new["resource_end"] != "confirmed":
+        raise FleetError("fleet_late_projection", 409)
     return new

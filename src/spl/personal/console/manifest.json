@@ -115,5 +115,5 @@
     "utils.js": "cb2fc240db32a8301f579bb5e92d427334547fd32decaeb737478134f83cdbf4"
   },
   "source": "SDK-owned finite Personal Console ESM graph; parser only at build time",
-  "version": "0.7.0"
+  "version": "0.7.1"
 }

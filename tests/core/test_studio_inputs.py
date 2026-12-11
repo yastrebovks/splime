@@ -1,4 +1,5 @@
 """Exercise Studio's actual controller across routes and readiness changes."""
+
 import os
 from pathlib import Path
 import shutil
@@ -7,9 +8,10 @@ import spl.personal
 
 
 def test_inputs_are_task_scoped_validated_and_preserved_during_readiness_refresh():
-    node=os.environ.get('SPL_NODE') or shutil.which('node');assert node
-    root=(Path(spl.personal.__file__).parent/'console/local').as_uri()
-    script=r'''
+    node = os.environ.get("SPL_NODE") or shutil.which("node")
+    assert node
+    root = (Path(spl.personal.__file__).parent / "console/local").as_uri()
+    script = r"""
       import assert from 'node:assert/strict';
       const {TaskWorkspace}=await import(process.argv[1]+'/task-workspace.js');
       globalThis.document={visibilityState:'visible',getElementById:()=>null,querySelector:()=>null};
@@ -51,6 +53,8 @@ def test_inputs_are_task_scoped_validated_and_preserved_during_readiness_refresh
       assert.match(w.models(),/In Docker · Recommended/);
       await w.imports.action('close');assert.equal(w.imports.open,false);assert.match(w.models(),/data-tm="import"/);
       w.reset();
-    '''
-    result=subprocess.run([node,'--input-type=module','--eval',script,root],capture_output=True,text=True,timeout=10)
-    assert result.returncode==0,result.stderr
+    """
+    result = subprocess.run(
+        [node, "--input-type=module", "--eval", script, root], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr

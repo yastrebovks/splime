@@ -55,15 +55,18 @@ def register_telemetry_routes(app, service, *, envelope, body):
     @app.post("/personal/v1/telemetry/account/start")
     async def account_start():
         from .telemetry_account import start
-        value=await body(None)  # Optional fields are checked by the account contract.
-        return jsonify(envelope(await asyncio.to_thread(start,t,value)))
+
+        value = await body(None)  # Optional fields are checked by the account contract.
+        return jsonify(envelope(await asyncio.to_thread(start, t, value)))
 
     @app.post("/personal/v1/telemetry/account/complete")
     async def account_complete():
         from .telemetry_account import complete
-        return jsonify(envelope(await asyncio.to_thread(complete,t,await body(None))))
+
+        return jsonify(envelope(await asyncio.to_thread(complete, t, await body(None))))
 
     @app.get("/personal/v1/telemetry/local-runs")
     async def local_run_counts():
         from .telemetry_local_runs import local_runs
-        return jsonify(envelope(await asyncio.to_thread(local_runs,t,request.args.get('period','30d'))))
+
+        return jsonify(envelope(await asyncio.to_thread(local_runs, t, request.args.get("period", "30d"))))

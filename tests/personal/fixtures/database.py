@@ -1,4 +1,5 @@
 """Construct historical SQL schemas in disposable test directories."""
+
 import sqlite3
 from pathlib import Path
 
@@ -27,12 +28,10 @@ def historical_schema(conn, version: int) -> None:
         for prior in range(1, version):
             for statement in getattr(migrations, f"UPGRADE_{prior}_TO_{prior + 1}"):
                 old.execute(statement)
-        expected = {(kind, name) for kind, name in old.execute(
-            "SELECT type,name FROM sqlite_master WHERE sql IS NOT NULL"
-        )}
-    objects = conn.execute(
-        "SELECT type,name FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid DESC"
-    ).fetchall()
+        expected = {
+            (kind, name) for kind, name in old.execute("SELECT type,name FROM sqlite_master WHERE sql IS NOT NULL")
+        }
+    objects = conn.execute("SELECT type,name FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid DESC").fetchall()
     for kind in ("trigger", "index", "view", "table"):
         for actual_kind, name in objects:
             if actual_kind == kind and (kind, name) not in expected:

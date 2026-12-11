@@ -17,7 +17,15 @@ from typing import Any, Callable, Iterator
 from jsonschema import Draft202012Validator
 from spl.personal.errors import ErrorCode, PersonalError
 from spl.personal.validation import digest, new_id
-from spl.personal.dispatch_process import alive, boot_identity, group_members, snapshot, publish, read_json, process_argv
+from spl.personal.dispatch_process import (
+    alive,
+    boot_identity,
+    group_members,
+    snapshot,
+    publish,
+    read_json,
+    process_argv,
+)
 from spl.personal.launcher_ownership15 import canonical_start, same_start
 from .host_telemetry import GIB, MIB, inventory
 
@@ -68,6 +76,7 @@ _SHARED_LOCK = RLock()
 
 class HostAdmissionRefusal(PersonalError):
     """Compatible wait category with the exact immutable Host decision."""
+
     def __init__(self, receipt: dict[str, Any]):
         super().__init__(ErrorCode.RESOURCE_WAIT)
         self.admission_refusal = receipt
@@ -75,6 +84,7 @@ class HostAdmissionRefusal(PersonalError):
 
 class StartBinding:
     """Existing start fence capability, plus bounded owned-preparation observations."""
+
     def __init__(self, bind: Callable, record: Callable):
         self.bind, self.record = bind, record
 
@@ -84,17 +94,21 @@ class StartBinding:
 
 def _infrastructure_owned(row: Any) -> bool:
     from .host_dependencies12 import owned
+
     return owned(row)
 
 
 def _consumer(row: Any) -> dict:
     from .host_dependencies12 import decoded
+
     return decoded(row)
 
 
 def _physical_binding(row: Any) -> dict[str, Any]:
-    return {k: row[k] for k in ("key", "scope", "digest", "link", "controller", "prep", "process",
-                                "uncertainty", "no_start_proven")}
+    return {
+        k: row[k]
+        for k in ("key", "scope", "digest", "link", "controller", "prep", "process", "uncertainty", "no_start_proven")
+    }
 
 
 def validate(name: str, value: Any) -> dict[str, Any]:
@@ -166,13 +180,15 @@ def controller_session_identity(value: dict[str, Any]) -> tuple[str, str] | None
 
     try:
         old = value["os_session"]
-        if (set(old) == {"provider", "session_uuid", "legacy_boot_sha256"}
+        if (
+            set(old) == {"provider", "session_uuid", "legacy_boot_sha256"}
             and old["provider"] in {"darwin-kern.bootsessionuuid-v1", "linux-proc-boot-id-v1"}
             and str(UUID(old["session_uuid"])) == old["session_uuid"]
             and UUID(old["session_uuid"]).int
             and old["legacy_boot_sha256"] == value["boot"]
             and isinstance(value["boot"], str)
-            and re.fullmatch(r"[0-9a-f]{64}", value["boot"])):
+            and re.fullmatch(r"[0-9a-f]{64}", value["boot"])
+        ):
             return old["provider"], old["session_uuid"]
     except (KeyError, TypeError, ValueError, AttributeError):
         pass
@@ -203,11 +219,13 @@ def controller_live(value: dict[str, Any]) -> bool:
         # repair an old witness or infer a new session from its live PID.
         return boot_identity() == value["boot"]
     from spl.personal.os_session import session_witness
+
     try:
         now = session_witness()
         old_session = controller_session_identity(value)
         return old_session is not None and old_session == controller_session_identity(
-            {"boot": now["legacy_boot_sha256"], "os_session": now})
+            {"boot": now["legacy_boot_sha256"], "os_session": now}
+        )
     except (KeyError, TypeError, ValueError, AttributeError, PersonalError):
         return False
 
@@ -277,33 +295,50 @@ class HostAccess:
 
     def execution_profile(self) -> dict[str, Any]:
         from .resource_modes import current
+
         # A start callback already holds the exact same gate.lock. Read the
         # immutable profile captured under that fence, without a second flock.
-        pinned=getattr(self._profile_fence,'profile',None)
-        if pinned is not None:return json.loads(json.dumps(pinned))
+        pinned = getattr(self._profile_fence, "profile", None)
+        if pinned is not None:
+            return json.loads(json.dumps(pinned))
         # Provisional readback must not invert Personal SQL -> Host gate against
         # the final Host gate -> Personal SQL GO check. It grants no launch.
-        conn=sqlite3.connect((self.root/'host.sqlite3').as_uri()+'?mode=ro',uri=True,timeout=5,isolation_level=None)
-        conn.row_factory=sqlite3.Row
+        conn = sqlite3.connect(
+            (self.root / "host.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=5, isolation_level=None
+        )
+        conn.row_factory = sqlite3.Row
         try:
-            conn.execute('BEGIN');self._current(conn)
-            return current(self,conn)
-        except sqlite3.Error as exc:raise PersonalError(ErrorCode.STORAGE_IO) from exc
-        finally:conn.rollback();conn.close()
+            conn.execute("BEGIN")
+            self._current(conn)
+            return current(self, conn)
+        except sqlite3.Error as exc:
+            raise PersonalError(ErrorCode.STORAGE_IO) from exc
+        finally:
+            conn.rollback()
+            conn.close()
 
     def select_execution_profile(self, body: dict[str, Any]) -> dict[str, Any]:
         from .resource_modes import select
+
         return select(self, body)
 
     def require_boundary(self, kind: str, *, always: bool = False, _control14: Any = None) -> None:
         from spl.personal.restore15 import pending as restore_pending
-        home=getattr(self,'home',None)
-        if home is not None and (any((home/name).exists() for name in ('maintenance15.json','moved15.json')) or restore_pending(home)) and _control14 is None:
+
+        home = getattr(self, "home", None)
+        if (
+            home is not None
+            and (
+                any((home / name).exists() for name in ("maintenance15.json", "moved15.json")) or restore_pending(home)
+            )
+            and _control14 is None
+        ):
             raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
         # The install plan describes the selected parent+MCP mode. Individual
         # IO/small inference paths still use their real demand in _totals;
         # a static full-mode estimate must not replace ordinary admission.
         from .resource_boundary import require_launch
+
         require_launch(self, kind, always=always, _control14=_control14)
 
     def policy(self) -> dict[str, Any]:
@@ -410,13 +445,13 @@ class HostAccess:
                 # Model preferences account for the existing 100 mCPU staging
                 # owner, including when threads are later lowered. This bounded
                 # soft allowance is absent from generic legacy policies.
-                cpu_allowance = 100 if 'model_cpu_threads' in limits else 0
+                cpu_allowance = 100 if "model_cpu_threads" in limits else 0
                 if (
                     limits["os_reserve_bytes"] >= physical
                     or limits["memory_cap_bytes"] > physical - limits["os_reserve_bytes"]
                     or limits["cpu_millicores"] > hw["logical_cpus"] * 1000 + cpu_allowance
                     or limits["disk_reserve_bytes"] > disk
-                    or limits.get('model_cpu_threads', 1) > hw['logical_cpus']
+                    or limits.get("model_cpu_threads", 1) > hw["logical_cpus"]
                 ):
                     raise PersonalError(ErrorCode.INVALID_SCHEMA)
                 conn.execute(
@@ -425,10 +460,14 @@ class HostAccess:
                 )
                 result = self._policy(conn)
             else:
-                if body['action']=='start':
+                if body["action"] == "start":
                     from spl.personal.restore15 import pending as restore_pending
-                    home=getattr(self,'home',None)
-                    if home is not None and (any((home/name).exists()for name in ('maintenance15.json','moved15.json')) or restore_pending(home)):
+
+                    home = getattr(self, "home", None)
+                    if home is not None and (
+                        any((home / name).exists() for name in ("maintenance15.json", "moved15.json"))
+                        or restore_pending(home)
+                    ):
                         raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
                 field, value = {
                     "pause": ("paused", 1),
@@ -453,30 +492,50 @@ class HostAccess:
             conn.execute("INSERT INTO operations VALUES(?,?,?)", (body["operation_id"], hashed, json.dumps(receipt)))
             return validate("operation_output", receipt)
 
-    def _totals(self, conn: sqlite3.Connection, *, exclude_key: str | None = None,
-                replacement_demand: dict[str, Any] | None = None, allocation_keys: list[str] | None = None) -> dict[str, int]:
+    def _totals(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        exclude_key: str | None = None,
+        replacement_demand: dict[str, Any] | None = None,
+        allocation_keys: list[str] | None = None,
+    ) -> dict[str, int]:
         """Separate logical reservations from unique, positively identified RSS.
 
         Overlapping physical members connect allocations into one component.
         max(sum reservations, unique RSS) is charged per component; unrelated
         processes remain additive. Replacement retains the own physical witness.
         """
-        total = {k: 0 for k in ("reserved_memory_bytes", "observed_owned_bytes", "committed_memory_bytes",
-                                "cpu_millicores", "processes", "disk_bytes", "unknown_observation_allocations")}
+        total = {
+            k: 0
+            for k in (
+                "reserved_memory_bytes",
+                "observed_owned_bytes",
+                "committed_memory_bytes",
+                "cpu_millicores",
+                "processes",
+                "disk_bytes",
+                "unknown_observation_allocations",
+            )
+        }
         records = []
         physical: dict[int, set[tuple[str, int, str]]] = {}
         groups: dict[tuple[str, int, str], set[int]] = {}
         replaced = False
-        for row in conn.execute("SELECT * FROM allocations WHERE state IN ('reserved','preparing','starting','active','quarantined','draining')"):
+        for row in conn.execute(
+            "SELECT * FROM allocations WHERE state IN ('reserved','preparing','starting','active','quarantined','draining')"
+        ):
             if allocation_keys is not None and row["key"] not in allocation_keys and row["key"] != exclude_key:
                 continue
             demand = json.loads(row["demand"])
             if row["key"] == exclude_key and replacement_demand is not None:
                 demand, replaced = replacement_demand, True
-            from .host_nested81 import projection as nested_projection,remote_observed
-            nested=nested_projection(self,conn,row,demand,allocation_keys)
+            from .host_nested81 import projection as nested_projection, remote_observed
+
+            nested = nested_projection(self, conn, row, demand, allocation_keys)
             if nested is not None:
-                records.append({"demand":nested,"known":remote_observed(conn,row),"tokens":set()});continue
+                records.append({"demand": nested, "known": remote_observed(conn, row), "tokens": set()})
+                continue
             witnesses = [json.loads(row[k]) for k in ("prep", "process") if row[k]]
             known = bool(row["no_start_proven"]) and not witnesses
             tokens: set[tuple[str, int, str]] = set()
@@ -496,13 +555,19 @@ class HostAccess:
                                 known = False
                                 continue
                             members.append(current)
-                        if not any(m["pid"] == witness["pid"] and same_start(m.get("start"), witness["start"]) for m in members):
+                        if not any(
+                            m["pid"] == witness["pid"] and same_start(m.get("start"), witness["start"]) for m in members
+                        ):
                             known = False
                         for member in members:
                             if not isinstance(member.get("start"), str):
                                 known = False
                                 continue
-                            token = (witness["boot"], member["pid"], canonical_start(member["start"]) or member["start"])
+                            token = (
+                                witness["boot"],
+                                member["pid"],
+                                canonical_start(member["start"]) or member["start"],
+                            )
                             physical.setdefault(member["pid"], set()).add(token)
                             tokens.add(token)
                             groups.setdefault(token, set()).add(witness["pgid"])
@@ -510,39 +575,76 @@ class HostAccess:
                         known = False
             records.append({"demand": demand, "known": known and row["uncertainty"] is None, "tokens": tokens})
         if allocation_keys is None:
-            authority=conn.execute('SELECT home,owner,active FROM authority WHERE id=1').fetchone()
-            if authority and authority['active'] and (Path(authority['home'])/'deployment15.json').exists():
+            authority = conn.execute("SELECT home,owner,active FROM authority WHERE id=1").fetchone()
+            if authority and authority["active"] and (Path(authority["home"]) / "deployment15.json").exists():
                 # Installed control is part of this same aggregate admission,
                 # not a second scheduler or an uncharged background process.
-                demand=dict(resident_bytes=192*MIB,scratch_bytes=0,loading_bytes=0,tool_bytes=0,
-                            cpu_millicores=250,processes=1,disk_bytes=0)
-                owner=json.loads(authority['owner']);known=controller_live(owner);tokens=set()
+                demand = dict(
+                    resident_bytes=192 * MIB,
+                    scratch_bytes=0,
+                    loading_bytes=0,
+                    tool_bytes=0,
+                    cpu_millicores=250,
+                    processes=1,
+                    disk_bytes=0,
+                )
+                owner = json.loads(authority["owner"])
+                known = controller_live(owner)
+                tokens = set()
                 if known:
-                    token=(owner['boot'],owner['pid'],canonical_start(owner['start']) or owner['start']);tokens.add(token)
-                    physical.setdefault(owner['pid'],set()).add(token)
-                    groups.setdefault(token,set()).add(owner['pgid'])
+                    token = (owner["boot"], owner["pid"], canonical_start(owner["start"]) or owner["start"])
+                    tokens.add(token)
+                    physical.setdefault(owner["pid"], set()).add(token)
+                    groups.setdefault(token, set()).add(owner["pgid"])
                 from spl.personal.launcher_ownership15 import observe
-                launcher,launcher_known=observe(Path(authority['home']))
-                records.append(dict(demand=demand,known=known,tokens=tokens))
-                launcher_tokens=set()
+
+                launcher, launcher_known = observe(Path(authority["home"]))
+                records.append(dict(demand=demand, known=known, tokens=tokens))
+                launcher_tokens = set()
                 for witness in launcher:
-                    token=(witness['boot'],witness['pid'],canonical_start(witness['start']) or witness['start']);launcher_tokens.add(token)
+                    token = (witness["boot"], witness["pid"], canonical_start(witness["start"]) or witness["start"])
+                    launcher_tokens.add(token)
                     if launcher_known:
-                        physical.setdefault(witness['pid'],set()).add(token)
-                        groups.setdefault(token,set()).add(witness['pgid'])
+                        physical.setdefault(witness["pid"], set()).add(token)
+                        groups.setdefault(token, set()).add(witness["pgid"])
                 # Reserve one UI even before first native launch; extra live or
                 # uncertain carriers remain additive. A serialized manager,
                 # shell and RPC get an always-present separate phase reserve.
-                count=max(1,len(launcher))
-                records.append(dict(demand=dict(resident_bytes=128*MIB*count,scratch_bytes=0,
-                    loading_bytes=0,tool_bytes=0,cpu_millicores=100*count,processes=count,disk_bytes=0),
-                    known=launcher_known,tokens=launcher_tokens))
-                records.append(dict(demand=dict(resident_bytes=256*MIB,scratch_bytes=0,
-                    loading_bytes=0,tool_bytes=0,cpu_millicores=200,processes=3,disk_bytes=0),
-                    known=True,tokens=set()))
+                count = max(1, len(launcher))
+                records.append(
+                    dict(
+                        demand=dict(
+                            resident_bytes=128 * MIB * count,
+                            scratch_bytes=0,
+                            loading_bytes=0,
+                            tool_bytes=0,
+                            cpu_millicores=100 * count,
+                            processes=count,
+                            disk_bytes=0,
+                        ),
+                        known=launcher_known,
+                        tokens=launcher_tokens,
+                    )
+                )
+                records.append(
+                    dict(
+                        demand=dict(
+                            resident_bytes=256 * MIB,
+                            scratch_bytes=0,
+                            loading_bytes=0,
+                            tool_bytes=0,
+                            cpu_millicores=200,
+                            processes=3,
+                            disk_bytes=0,
+                        ),
+                        known=True,
+                        tokens=set(),
+                    )
+                )
         # Each positively identified PID is measured once across all allocations.
         observed: dict[tuple[str, int, str], int] = {}
         from .host_telemetry import command
+
         for pid, identities in physical.items():
             if len(identities) != 1:
                 continue  # Contradictory reuse/census is unknown, never an alias discount.
@@ -550,17 +652,26 @@ class HostAccess:
             before = snapshot(pid)
             raw = command(["/bin/ps", "-p", str(pid), "-o", "rss="])
             after = snapshot(pid)
-            if (before and after and same_start(before["start"], after["start"]) and same_start(before["start"], token[2])
+            if (
+                before
+                and after
+                and same_start(before["start"], after["start"])
+                and same_start(before["start"], token[2])
                 and groups[token] == {before["pgid"]} == {after["pgid"]}
-                and not before["state"].startswith("Z") and not after["state"].startswith("Z")
-                and raw and raw.strip().isdigit()):
+                and not before["state"].startswith("Z")
+                and not after["state"].startswith("Z")
+                and raw
+                and raw.strip().isdigit()
+            ):
                 observed[token] = int(raw.strip()) * 1024
         parents = list(range(len(records)))
+
         def find(index: int) -> int:
             while parents[index] != index:
                 parents[index] = parents[parents[index]]
                 index = parents[index]
             return index
+
         owners: dict[tuple[str, int, str], int] = {}
         for index, record in enumerate(records):
             for token in record["tokens"]:
@@ -584,38 +695,63 @@ class HostAccess:
             total["observed_owned_bytes"] += rss
             total["committed_memory_bytes"] += max(component["reserved"], rss)
         if replacement_demand is not None and not replaced:
-            queued=conn.execute("SELECT * FROM allocations WHERE key=?",(exclude_key or "",)).fetchone()
+            queued = conn.execute("SELECT * FROM allocations WHERE key=?", (exclude_key or "",)).fetchone()
             if queued is not None:
                 from .host_nested81 import projection as nested_projection
-                replacement_demand=nested_projection(self,conn,queued,replacement_demand,allocation_keys)or replacement_demand
+
+                replacement_demand = (
+                    nested_projection(self, conn, queued, replacement_demand, allocation_keys) or replacement_demand
+                )
             reserved = memory(replacement_demand)
             total["reserved_memory_bytes"] += reserved
             total["committed_memory_bytes"] += reserved
             for key in ("cpu_millicores", "processes", "disk_bytes"):
                 total[key] += replacement_demand[key]
         from .host_file_io import totals as file_io_totals
+
         for key, value in file_io_totals(conn).items():
             total[key] += value
         return total
 
-    def _availability(self, conn: sqlite3.Connection, demand: dict[str, Any], sample: dict[str, Any],
-                      *, exclude_key: str | None = None, decision: dict[str, Any] | None = None) -> str | None:
+    def _availability(
+        self,
+        conn: sqlite3.Connection,
+        demand: dict[str, Any],
+        sample: dict[str, Any],
+        *,
+        exclude_key: str | None = None,
+        decision: dict[str, Any] | None = None,
+    ) -> str | None:
         assessed_at = time.time()
         limits = self._policy(conn)
         totals = self._totals(conn, exclude_key=exclude_key, replacement_demand=demand)
-        admitted = conn.execute("SELECT count(*) FROM allocations WHERE state IN ('reserved','preparing','starting','active','quarantined','draining') AND key<>?", (exclude_key or "",)).fetchone()[0]
+        admitted = conn.execute(
+            "SELECT count(*) FROM allocations WHERE state IN ('reserved','preparing','starting','active','quarantined','draining') AND key<>?",
+            (exclude_key or "",),
+        ).fetchone()[0]
         admitted += conn.execute("SELECT count(*) FROM file_io WHERE state!='ended'").fetchone()[0]
         own = conn.execute("SELECT state FROM allocations WHERE key=?", (exclude_key or "",)).fetchone()
-        used = {"assessed_at": assessed_at, "sampled_at": sample["sampled_at"],
-                "available_memory_bytes": sample["readings"]["available_memory"]["value"],
-                "physical_memory_bytes": sample["hardware"]["physical_memory_bytes"],
-                "disk_free_bytes": sample["readings"]["disk_free"]["value"],
-                "disk_total_bytes": sample["readings"]["disk_total"]["value"]}
+        used = {
+            "assessed_at": assessed_at,
+            "sampled_at": sample["sampled_at"],
+            "available_memory_bytes": sample["readings"]["available_memory"]["value"],
+            "physical_memory_bytes": sample["hardware"]["physical_memory_bytes"],
+            "disk_free_bytes": sample["readings"]["disk_free"]["value"],
+            "disk_total_bytes": sample["readings"]["disk_total"]["value"],
+        }
         if decision is not None:
-            decision.update(totals=totals, readings=used, policy=limits, demand=demand,
-                            exclude_key=exclude_key, admitted_other_allocations=admitted)
+            decision.update(
+                totals=totals,
+                readings=used,
+                policy=limits,
+                demand=demand,
+                exclude_key=exclude_key,
+                admitted_other_allocations=admitted,
+            )
         reason = None
-        available, physical, disk, disk_total = (used[k] for k in ("available_memory_bytes", "physical_memory_bytes", "disk_free_bytes", "disk_total_bytes"))
+        available, physical, disk, disk_total = (
+            used[k] for k in ("available_memory_bytes", "physical_memory_bytes", "disk_free_bytes", "disk_total_bytes")
+        )
         if demand["required_enforcement"] != "admission_monitoring":
             reason = "enforcement_unavailable"
         elif admitted >= MAX_ADMITTED and not (own and own["state"] in LIVE):
@@ -628,12 +764,21 @@ class HostAccess:
             reason = "telemetry_stale"
         elif totals["unknown_observation_allocations"]:
             reason = "telemetry_unknown"
-        elif (type(available) is not int or type(physical) is not int or not 0 <= available <= physical or physical <= 0
-              or type(disk) is not int or type(disk_total) is not int or not 0 <= disk <= disk_total):
+        elif (
+            type(available) is not int
+            or type(physical) is not int
+            or not 0 <= available <= physical
+            or physical <= 0
+            or type(disk) is not int
+            or type(disk_total) is not int
+            or not 0 <= disk <= disk_total
+        ):
             reason = "telemetry_unknown"
         elif totals["committed_memory_bytes"] > limits["limits"]["memory_cap_bytes"]:
             reason = "configured_memory_cap"
-        elif totals["committed_memory_bytes"] > max(0, available + totals["observed_owned_bytes"] - limits["limits"]["os_reserve_bytes"]):
+        elif totals["committed_memory_bytes"] > max(
+            0, available + totals["observed_owned_bytes"] - limits["limits"]["os_reserve_bytes"]
+        ):
             reason = "external_memory_headroom"
         elif totals["disk_bytes"] > max(0, disk - limits["limits"]["disk_reserve_bytes"]):
             reason = "disk_reserve"
@@ -645,23 +790,40 @@ class HostAccess:
         # File-I/O and other existing callers also cross the same current
         # parent/workload fence; model association is checked by request/start.
         from . import admission11
+
         if reason is None:
-            _,pending=admission11.policy(conn)
-            reason=pending
-            for label,cap,_ in admission11.caps(self,conn,dict(role='tool',model=None)):
-                if any(totals[field]>limit for field,limit in cap.items()):
-                    reason=reason or 'group_'+label+'_cap'
+            _, pending = admission11.policy(conn)
+            reason = pending
+            for label, cap, _ in admission11.caps(self, conn, dict(role="tool", model=None)):
+                if any(totals[field] > limit for field, limit in cap.items()):
+                    reason = reason or "group_" + label + "_cap"
                     break
         if decision is not None:
             decision["reason"] = reason
         return reason
 
-    def _refusal(self, conn: sqlite3.Connection, key: str, stage: str, reason: str,
-                 decision: dict[str, Any], lifecycle: dict[str, Any]) -> dict[str, Any]:
+    def _refusal(
+        self,
+        conn: sqlite3.Connection,
+        key: str,
+        stage: str,
+        reason: str,
+        decision: dict[str, Any],
+        lifecycle: dict[str, Any],
+    ) -> dict[str, Any]:
         row = conn.execute("SELECT scope FROM allocations WHERE key=?", (key,)).fetchone()
-        receipt = {"schema_version": 1, "receipt_id": new_id(), "allocation_id": key,
-                   "authority_id": self.authority_id, "epoch": self.epoch, "scope": row[0] if row else None,
-                   "stage": stage, **decision, "reason": reason, "lifecycle": lifecycle}
+        receipt = {
+            "schema_version": 1,
+            "receipt_id": new_id(),
+            "allocation_id": key,
+            "authority_id": self.authority_id,
+            "epoch": self.epoch,
+            "scope": row[0] if row else None,
+            "stage": stage,
+            **decision,
+            "reason": reason,
+            "lifecycle": lifecycle,
+        }
         body = json.dumps(receipt, allow_nan=False)
         if len(body.encode()) > 16384:
             raise PersonalError(ErrorCode.INPUT_TOO_LARGE)
@@ -670,8 +832,12 @@ class HostAccess:
 
     def admission_refusals(self, key: str | None = None) -> list[dict[str, Any]]:
         with self.transaction() as conn:
-            return [json.loads(row[0]) for row in conn.execute(
-                "SELECT body FROM admission_refusals WHERE (? IS NULL OR allocation=?) ORDER BY rowid", (key, key))]
+            return [
+                json.loads(row[0])
+                for row in conn.execute(
+                    "SELECT body FROM admission_refusals WHERE (? IS NULL OR allocation=?) ORDER BY rowid", (key, key)
+                )
+            ]
 
     def resources(self) -> dict[str, Any]:
         sample = self.sample(self.root)
@@ -707,8 +873,14 @@ class HostAccess:
                     ],
                     "enforcement_grade": "admission_monitoring",
                     "physical_lease_is_not_effect_hold": True,
-                    "admission11": __import__("spl.daemon.admission11",fromlist=["status"]).status(self,conn),
-                    "last_admission_refusal": next((json.loads(r[0]) for r in conn.execute("SELECT body FROM admission_refusals ORDER BY rowid DESC LIMIT 1")), None),
+                    "admission11": __import__("spl.daemon.admission11", fromlist=["status"]).status(self, conn),
+                    "last_admission_refusal": next(
+                        (
+                            json.loads(r[0])
+                            for r in conn.execute("SELECT body FROM admission_refusals ORDER BY rowid DESC LIMIT 1")
+                        ),
+                        None,
+                    ),
                 },
             )
 
@@ -728,10 +900,11 @@ class HostAccess:
         control14 = False
         if _control14 is not None:
             from spl.personal.mcp_resources14 import control_permitted
+
             control14 = control_permitted(self, _control14, scope, key, demand, consumer)
             if not control14:
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
-        self.require_boundary("request", _control14=(_control14,scope,key,demand,consumer) if control14 else None)
+        self.require_boundary("request", _control14=(_control14, scope, key, demand, consumer) if control14 else None)
         if (
             not isinstance(scope, str)
             or not 1 <= len(scope) <= 200
@@ -745,14 +918,17 @@ class HostAccess:
             raise PersonalError(ErrorCode.ENFORCEMENT_UNAVAILABLE)
         from . import admission11
         from .host_dependencies12 import consumer as checked_consumer
-        checked_consumer(consumer) # validate without rewriting null in immutable identity
+
+        checked_consumer(consumer)  # validate without rewriting null in immutable identity
         meta = admission11.metadata(consumer, scheduling, wait_seconds)
-        meta['scope']=scope
-        demand_role={'model_residency':'residency','request_scratch':'request','loading':'residency'}.get(demand['resource_class'])
+        meta["scope"] = scope
+        demand_role = {"model_residency": "residency", "request_scratch": "request", "loading": "residency"}.get(
+            demand["resource_class"]
+        )
         if demand_role:
-            if scheduling is not None and scheduling.get('role',demand_role)!=demand_role:
+            if scheduling is not None and scheduling.get("role", demand_role) != demand_role:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
-            meta['role']=demand_role
+            meta["role"] = demand_role
         sample = self.sample(self.root)
         if demand["vram_bytes"]:
             raise PersonalError(
@@ -761,14 +937,17 @@ class HostAccess:
                 else ErrorCode.RUNTIME_UNAVAILABLE
             )
         identity = {"scope": scope, "key": key, "demand": demand, "consumer": consumer}
-        if scheduling is not None: identity["scheduling11"] = scheduling
+        if scheduling is not None:
+            identity["scheduling11"] = scheduling
         hashed = digest(identity)
         with self.transaction() as conn:
-            admission11.expire_waits(conn,exclude=key)
+            admission11.expire_waits(conn, exclude=key)
             from .qualification11 import attach
-            attach(self,conn,meta,consumer)
-            dependency=admission11.dependency(self,conn)
-            if dependency is not None and (consumer or {}).get('kind') in ('xerj_lexical09','model07','inference07'):meta['dependency11']=dependency
+
+            attach(self, conn, meta, consumer)
+            dependency = admission11.dependency(self, conn)
+            if dependency is not None and (consumer or {}).get("kind") in ("xerj_lexical09", "model07", "inference07"):
+                meta["dependency11"] = dependency
             row = conn.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
             if row:
                 if row["digest"] != hashed:
@@ -780,7 +959,7 @@ class HostAccess:
                 if row["state"] != "queued" and not (row["state"] == "expired" and renew):
                     return dict(row)
                 if row["wait_deadline"] < time.time() and not renew:
-                    admission11.finish_wait(conn,key,row['wait_deadline'])
+                    admission11.finish_wait(conn, key, row["wait_deadline"])
                     conn.execute(
                         "UPDATE allocations SET state='expired',reason='resource_wait_expired' WHERE key=?", (key,)
                     )
@@ -796,7 +975,12 @@ class HostAccess:
                         (time.time() + wait_seconds, key),
                     )
             else:
-                if conn.execute("SELECT count(*) FROM allocations WHERE state='queued' AND scope=?", (scope,)).fetchone()[0] >= 16:
+                if (
+                    conn.execute(
+                        "SELECT count(*) FROM allocations WHERE state='queued' AND scope=?", (scope,)
+                    ).fetchone()[0]
+                    >= 16
+                ):
                     raise PersonalError(ErrorCode.QUEUE_FULL)
                 if conn.execute("SELECT count(*) FROM allocations WHERE state='queued'").fetchone()[0] >= 32:
                     raise PersonalError(ErrorCode.QUEUE_FULL)
@@ -815,41 +999,61 @@ class HostAccess:
                     ),
                 )
             from .host_dependencies12 import require as require_dependency
-            require_dependency(self,conn,scope,consumer)
-            conn.execute("UPDATE allocations SET admission11=COALESCE(admission11,?) WHERE key=?",(json.dumps(meta),key))
+
+            require_dependency(self, conn, scope, consumer)
+            conn.execute(
+                "UPDATE allocations SET admission11=COALESCE(admission11,?) WHERE key=?", (json.dumps(meta), key)
+            )
             lifecycle = self._lifecycle(conn)
             decision: dict[str, Any] = {}
-            group_reason = admission11.reason(self,conn,demand,key,meta,decision)
+            group_reason = admission11.reason(self, conn, demand, key, meta, decision)
             availability = self._availability(conn, demand, sample, exclude_key=key, decision=decision)
-            reason = ("execution_disabled" if not lifecycle["execution_enabled"] and not control14 else
-                      "queue_paused" if lifecycle["queue_paused"] and not control14 else group_reason or availability)
+            reason = (
+                "execution_disabled"
+                if not lifecycle["execution_enabled"] and not control14
+                else "queue_paused"
+                if lifecycle["queue_paused"] and not control14
+                else group_reason or availability
+            )
             # An impossible head never blocks a feasible waiter forever.
-            for older in admission11.ordered(conn,key,self):
-                head_meta=admission11.decode(older)
-                head_reason=admission11.reason(self,conn,json.loads(older['demand']),older['key'],head_meta,{})
-                if head_reason and head_reason.startswith('configuration_required:'):
-                    admission11.finish_wait(conn,older['key'],time.time())
-                    conn.execute("UPDATE allocations SET state='expired',reason=? WHERE key=?",(head_reason,older['key']))
+            for older in admission11.ordered(conn, key, self):
+                head_meta = admission11.decode(older)
+                head_reason = admission11.reason(self, conn, json.loads(older["demand"]), older["key"], head_meta, {})
+                if head_reason and head_reason.startswith("configuration_required:"):
+                    admission11.finish_wait(conn, older["key"], time.time())
+                    conn.execute(
+                        "UPDATE allocations SET state='expired',reason=? WHERE key=?", (head_reason, older["key"])
+                    )
                     continue
-                if not reason and admission11.predecessor_blocks_parent(self,conn,meta,older,head_reason):
+                if not reason and admission11.predecessor_blocks_parent(self, conn, meta, older, head_reason):
                     continue
                 if not reason:
-                    head_reason=head_reason or self._availability(conn,json.loads(older['demand']),sample,exclude_key=older['key'])
-                    if head_reason is None or older['bypasses']>=2:reason='fairness_head_wait'
-                    else:conn.execute("UPDATE allocations SET bypasses=bypasses+1 WHERE key=?",(older['key'],))
+                    head_reason = head_reason or self._availability(
+                        conn, json.loads(older["demand"]), sample, exclude_key=older["key"]
+                    )
+                    if head_reason is None or older["bypasses"] >= 2:
+                        reason = "fairness_head_wait"
+                    else:
+                        conn.execute("UPDATE allocations SET bypasses=bypasses+1 WHERE key=?", (older["key"],))
                 break
-            if time.time()>meta['deadline']:
-                reason='resource_wait_expired'
-            if reason and (reason.startswith('configuration_required:') or reason=='resource_wait_expired'):
-                meta['ended_at']=meta.get('ended_at') or (meta['deadline'] if reason=='resource_wait_expired' else time.time())
-                conn.execute('UPDATE allocations SET admission11=? WHERE key=?',(json.dumps(meta),key))
+            if time.time() > meta["deadline"]:
+                reason = "resource_wait_expired"
+            if reason and (reason.startswith("configuration_required:") or reason == "resource_wait_expired"):
+                meta["ended_at"] = meta.get("ended_at") or (
+                    meta["deadline"] if reason == "resource_wait_expired" else time.time()
+                )
+                conn.execute("UPDATE allocations SET admission11=? WHERE key=?", (json.dumps(meta), key))
             if reason is None:
-                meta['admitted_at']=meta.get('admitted_at') or time.time()
-                conn.execute('UPDATE allocations SET admission11=? WHERE key=?',(json.dumps(meta),key))
+                meta["admitted_at"] = meta.get("admitted_at") or time.time()
+                conn.execute("UPDATE allocations SET admission11=? WHERE key=?", (json.dumps(meta), key))
             conn.execute(
                 "UPDATE allocations SET state=?,reason=?,epoch=?,policy_revision=?,controller=? WHERE key=?",
                 (
-                    "expired" if reason and (reason.startswith("configuration_required:") or reason=="resource_wait_expired") else "queued" if reason else "reserved",
+                    "expired"
+                    if reason and (reason.startswith("configuration_required:") or reason == "resource_wait_expired")
+                    else "queued"
+                    if reason
+                    else "reserved",
                     reason or "reserved",
                     self.epoch,
                     self._policy(conn)["revision"],
@@ -863,7 +1067,11 @@ class HostAccess:
             return result
 
     def import_quarantine(
-        self, scope: str, key: str, action_id: str, process: dict[str, Any] | None,
+        self,
+        scope: str,
+        key: str,
+        action_id: str,
+        process: dict[str, Any] | None,
         supervisor: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Trusted legacy receipt bridge; never an execution/no-start proof.
@@ -887,7 +1095,9 @@ class HostAccess:
                         raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
                 if row["uncertainty"] not in (None, "legacy04_start_unknown"):
                     return dict(row)
-                if complete and (row["uncertainty"] == "legacy04_start_unknown" or row["prep"] is None or row["process"] is None):
+                if complete and (
+                    row["uncertainty"] == "legacy04_start_unknown" or row["prep"] is None or row["process"] is None
+                ):
                     conn.execute(
                         "UPDATE allocations SET prep=?,process=?,uncertainty=NULL,no_start_proven=0,"
                         "state='quarantined',reason='pre05_physical_usage_unknown',epoch=? WHERE key=?",
@@ -898,25 +1108,39 @@ class HostAccess:
                         "UPDATE allocations SET prep=COALESCE(prep,?),process=COALESCE(process,?),"
                         "uncertainty='legacy04_start_unknown',no_start_proven=0,"
                         "state='quarantined',reason='legacy04_start_unknown',epoch=? WHERE key=?",
-                        (json.dumps(supervisor) if valid_prep else None, json.dumps(process) if valid_child else None, self.epoch, key),
+                        (
+                            json.dumps(supervisor) if valid_prep else None,
+                            json.dumps(process) if valid_child else None,
+                            self.epoch,
+                            key,
+                        ),
                     )
             else:
                 limits = self._policy(conn)["limits"]
                 demand = tool_demand()
                 demand.update(
-                    tool_bytes=limits["memory_cap_bytes"], loading_bytes=0,
-                    cpu_millicores=limits["cpu_millicores"], processes=limits["processes"],
+                    tool_bytes=limits["memory_cap_bytes"],
+                    loading_bytes=0,
+                    cpu_millicores=limits["cpu_millicores"],
+                    processes=limits["processes"],
                 )
                 conn.execute(
                     "INSERT INTO allocations(key,scope,digest,demand,consumer,state,reason,wait_deadline,epoch,"
                     "policy_revision,controller,process,link,prep,uncertainty) "
                     "VALUES(?,?,?,?,?,'quarantined',?,?,?,?,?,?,?,?,?)",
                     (
-                        key, scope, digest({"legacy_attempt": action_id}), json.dumps(demand),
+                        key,
+                        scope,
+                        digest({"legacy_attempt": action_id}),
+                        json.dumps(demand),
                         json.dumps({"legacy_attempt_id": action_id}),
                         "pre05_physical_usage_unknown" if complete else "legacy04_start_unknown",
-                        time.time(), self.epoch, self._policy(conn)["revision"], json.dumps(controller_identity()),
-                        json.dumps(process) if valid_child else None, action_id,
+                        time.time(),
+                        self.epoch,
+                        self._policy(conn)["revision"],
+                        json.dumps(controller_identity()),
+                        json.dumps(process) if valid_child else None,
+                        action_id,
                         json.dumps(supervisor) if valid_prep else None,
                         None if complete else "legacy04_start_unknown",
                     ),
@@ -1013,7 +1237,7 @@ class HostAccess:
                 consumer = json.loads(row["consumer"])
                 if (
                     isinstance(consumer, dict)
-                    and consumer.get('kind')!='task11'
+                    and consumer.get("kind") != "task11"
                     and consumer.get("task_id") == task_id
                     and consumer.get("body", {}).get("previous_attempt_id") == previous_attempt_id
                 ):
@@ -1022,10 +1246,22 @@ class HostAccess:
 
     def cancel_wait(self, key: str) -> None:
         from . import admission11
+
         with self.transaction() as conn:
-            row=conn.execute("SELECT * FROM allocations WHERE key=? AND no_start_proven=1 AND uncertainty IS NULL AND process IS NULL AND prep IS NULL AND state IN ('queued','reserved','expired')",(key,)).fetchone()
-            if _infrastructure_owned(row):return
-            if row is not None:admission11.finish_wait(conn,key,row['wait_deadline'] if row['state']=='expired' and row['reason']=='resource_wait_expired' else time.time())
+            row = conn.execute(
+                "SELECT * FROM allocations WHERE key=? AND no_start_proven=1 AND uncertainty IS NULL AND process IS NULL AND prep IS NULL AND state IN ('queued','reserved','expired')",
+                (key,),
+            ).fetchone()
+            if _infrastructure_owned(row):
+                return
+            if row is not None:
+                admission11.finish_wait(
+                    conn,
+                    key,
+                    row["wait_deadline"]
+                    if row["state"] == "expired" and row["reason"] == "resource_wait_expired"
+                    else time.time(),
+                )
             conn.execute(
                 "UPDATE allocations SET state='cancelled',reason='waiting_cancelled' WHERE key=? "
                 "AND no_start_proven=1 AND uncertainty IS NULL AND process IS NULL AND prep IS NULL "
@@ -1036,6 +1272,7 @@ class HostAccess:
     def pending(self, scope: str, *, after_seq: int = 0) -> list[dict[str, Any]]:
         with self.transaction() as conn:
             from . import admission11
+
             admission11.expire_waits(conn)
             return [
                 dict(row)
@@ -1080,29 +1317,65 @@ class HostAccess:
         with self.transaction() as conn:
             row = conn.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
             proof = None
-            if (row is not None and row["scope"] == scope and row["link"] == lineage["attempt_id"]
+            if (
+                row is not None
+                and row["scope"] == scope
+                and row["link"] == lineage["attempt_id"]
                 and _consumer(row).get("task_id") == lineage["task_id"]
-                and row["state"] == "released" and row["uncertainty"] is None
-                and row["process"] is None):
-                events = [json.loads(r[0]) for r in conn.execute(
-                    "SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (key,))]
+                and row["state"] == "released"
+                and row["uncertainty"] is None
+                and row["process"] is None
+            ):
+                events = [
+                    json.loads(r[0])
+                    for r in conn.execute(
+                        "SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (key,)
+                    )
+                ]
                 # Use only the latest launch intent; never settle a newer owner from an old wait.
                 intents = [e for e in events if e["kind"] == "intent"]
                 owner = intents[-1]["owner"] if intents else None
-                if (owner and intents[-1]["authority_id"] == self.authority_id
-                    and all(owner.get(k) == lineage[k] for k in ("task_id", "attempt_id", "run_id"))):
-                    waits = [e for e in events if e["kind"] == "wait" and e["owner"] == owner
-                             and e["authority_id"] == self.authority_id and e["epoch"] == intents[-1]["epoch"]]
+                if (
+                    owner
+                    and intents[-1]["authority_id"] == self.authority_id
+                    and all(owner.get(k) == lineage[k] for k in ("task_id", "attempt_id", "run_id"))
+                ):
+                    waits = [
+                        e
+                        for e in events
+                        if e["kind"] == "wait"
+                        and e["owner"] == owner
+                        and e["authority_id"] == self.authority_id
+                        and e["epoch"] == intents[-1]["epoch"]
+                    ]
                     prep = json.loads(row["prep"]) if row["prep"] else None
-                    if (len(waits) == 1 and type(waits[0]["details"].get("returncode")) is int
+                    if (
+                        len(waits) == 1
+                        and type(waits[0]["details"].get("returncode")) is int
                         and waits[0]["details"]["returncode"] not in (0, 75)
-                        and ((prep is not None and prep["nonce"] == owner["nonce"]
-                              and prep["pid"] == waits[0]["details"]["pid"] and ended(prep))
-                             or (prep is None and waits[0]["details"].get("proof") == "owned_preparation_wait_before_ready"))):
-                        proof = {"schema_version": 1, "authority_id": self.authority_id,
-                                 "allocation": key, "lineage": lineage, "owner": owner,
-                                 "preparation": prep, "wait": waits[0],
-                                 "proof": "owned_preparation_end_requires_atomic_Core_no_GO"}
+                        and (
+                            (
+                                prep is not None
+                                and prep["nonce"] == owner["nonce"]
+                                and prep["pid"] == waits[0]["details"]["pid"]
+                                and ended(prep)
+                            )
+                            or (
+                                prep is None
+                                and waits[0]["details"].get("proof") == "owned_preparation_wait_before_ready"
+                            )
+                        )
+                    ):
+                        proof = {
+                            "schema_version": 1,
+                            "authority_id": self.authority_id,
+                            "allocation": key,
+                            "lineage": lineage,
+                            "owner": owner,
+                            "preparation": prep,
+                            "wait": waits[0],
+                            "proof": "owned_preparation_end_requires_atomic_Core_no_GO",
+                        }
             yield proof
 
     @contextmanager
@@ -1129,8 +1402,15 @@ class HostAccess:
 
     @contextmanager
     def start_fence(
-        self, key: str, *, preparation: bool = False, observe_only: bool = False, child_bootstrap: bool = False,
-        preparation_owner: dict[str, str] | None = None, continuation: bool = False, before_start: Callable[[], None] | None = None,
+        self,
+        key: str,
+        *,
+        preparation: bool = False,
+        observe_only: bool = False,
+        child_bootstrap: bool = False,
+        preparation_owner: dict[str, str] | None = None,
+        continuation: bool = False,
+        before_start: Callable[[], None] | None = None,
         _control14: Any = None,
     ) -> Iterator[StartBinding]:
         """Fence spans durable starting commit through actual workload permission/GO."""
@@ -1140,7 +1420,7 @@ class HostAccess:
                 entry = pre.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
                 if entry is None:
                     raise PersonalError(ErrorCode.SCOPE_DENIED)
-                control_boundary14 = (_control14,entry['scope'],key,json.loads(entry['demand']),_consumer(entry))
+                control_boundary14 = (_control14, entry["scope"], key, json.loads(entry["demand"]), _consumer(entry))
         self.require_boundary("start_fence", _control14=control_boundary14)
         with _mutex(self.lock):
             fd = safe_file(self.root / "gate.lock")
@@ -1164,7 +1444,10 @@ class HostAccess:
                 control14 = False
                 if _control14 is not None:
                     from spl.personal.mcp_resources14 import control_permitted
-                    control14 = row is not None and control_permitted(self, _control14, row['scope'], key, json.loads(row['demand']), _consumer(row))
+
+                    control14 = row is not None and control_permitted(
+                        self, _control14, row["scope"], key, json.loads(row["demand"]), _consumer(row)
+                    )
                     if not control14 or preparation or observe_only or child_bootstrap or continuation:
                         raise PersonalError(ErrorCode.SCOPE_DENIED)
                 observer = (
@@ -1186,9 +1469,11 @@ class HostAccess:
                     reason = None
                     if row is None:
                         reason = "allocation_missing"
-                    elif json.loads(row["demand"])["resource_class"]=="retained_storage" or _infrastructure_owned(row):
+                    elif json.loads(row["demand"])["resource_class"] == "retained_storage" or _infrastructure_owned(
+                        row
+                    ):
                         reason = "storage_allocation_no_execution"
-                    elif row["state"] != "reserved" and not (continuation is True and row["state"]=="active"):
+                    elif row["state"] != "reserved" and not (continuation is True and row["state"] == "active"):
                         reason = "allocation_not_reserved"
                     elif row["uncertainty"] is not None:
                         reason = "allocation_uncertain"
@@ -1199,10 +1484,14 @@ class HostAccess:
                     elif life["queue_paused"] and not control14:
                         reason = "queue_paused"
                     if row is not None:
-                        available_reason = self._availability(conn, json.loads(row["demand"]), self.sample(self.root),
-                                                              exclude_key=key, decision=decision)
+                        available_reason = self._availability(
+                            conn, json.loads(row["demand"]), self.sample(self.root), exclude_key=key, decision=decision
+                        )
                         from . import admission11
-                        group_reason = admission11.reason(self,conn,json.loads(row['demand']),key,admission11.decode(row),decision)
+
+                        group_reason = admission11.reason(
+                            self, conn, json.loads(row["demand"]), key, admission11.decode(row), decision
+                        )
                         reason = reason or group_reason or available_reason
                     if reason:
                         receipt = self._refusal(conn, key, "start", reason, decision, life)
@@ -1211,19 +1500,31 @@ class HostAccess:
                         # not erase the only evidence of the decision.
                         conn.commit()
                         raise HostAdmissionRefusal(receipt)
-                if continuation and (preparation or observe_only or child_bootstrap or row['state']!='active' or row['process'] is None or not alive(json.loads(row['process']))):
+                if continuation and (
+                    preparation
+                    or observe_only
+                    or child_bootstrap
+                    or row["state"] != "active"
+                    or row["process"] is None
+                    or not alive(json.loads(row["process"]))
+                ):
                     raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
                 from .host_dependencies12 import require as require_dependency
-                require_dependency(self,conn,row["scope"],_consumer(row))
+
+                require_dependency(self, conn, row["scope"], _consumer(row))
                 if before_start is not None:
                     before_start()
                 previous_state = row["state"]
                 if preparation_owner is not None:
-                    if (not preparation or child_bootstrap or observe_only
+                    if (
+                        not preparation
+                        or child_bootstrap
+                        or observe_only
                         or set(preparation_owner) != {"task_id", "attempt_id", "run_id", "nonce"}
                         or row["link"] != preparation_owner["attempt_id"]
                         or _consumer(row).get("task_id") != preparation_owner["task_id"]
-                        or not row["scope"].startswith("personal:")):
+                        or not row["scope"].startswith("personal:")
+                    ):
                         raise PersonalError(ErrorCode.SCOPE_DENIED)
                 if preparation:
                     if not child_bootstrap and row["prep"] and not ended(json.loads(row["prep"])):
@@ -1248,8 +1549,13 @@ class HostAccess:
                 def record(kind: str, details: dict[str, Any]) -> None:
                     if preparation_owner is None or kind not in {"intent", "created", "failed", "bound"}:
                         raise PersonalError(ErrorCode.SCOPE_DENIED)
-                    body = {"kind": kind, "owner": preparation_owner, "details": details,
-                            "authority_id": self.authority_id, "epoch": self.epoch}
+                    body = {
+                        "kind": kind,
+                        "owner": preparation_owner,
+                        "details": details,
+                        "authority_id": self.authority_id,
+                        "epoch": self.epoch,
+                    }
                     if len(json.dumps(body)) > 4096:
                         raise PersonalError(ErrorCode.INPUT_TOO_LARGE)
                     # A bind/write may have failed with an open transaction.
@@ -1257,22 +1563,38 @@ class HostAccess:
                     conn.rollback()
                     try:
                         conn.execute("BEGIN IMMEDIATE")
-                        ordinal = conn.execute("SELECT COALESCE(MAX(ordinal),0)+1 FROM preparation_events WHERE allocation=?", (key,)).fetchone()[0]
+                        ordinal = conn.execute(
+                            "SELECT COALESCE(MAX(ordinal),0)+1 FROM preparation_events WHERE allocation=?", (key,)
+                        ).fetchone()[0]
                         conn.execute("INSERT INTO preparation_events VALUES(?,?,?)", (key, ordinal, json.dumps(body)))
                         if kind == "bound":
-                            conn.execute("UPDATE allocations SET state='reserved',uncertainty=NULL,reason='preparation_witnessed' WHERE key=?", (key,))
+                            conn.execute(
+                                "UPDATE allocations SET state='reserved',uncertainty=NULL,reason='preparation_witnessed' WHERE key=?",
+                                (key,),
+                            )
                         if kind == "failed":
                             # The parent still holds this gate: the supervisor cannot
                             # cross its child-bootstrap fence. Positive wait of that
                             # owned Popen therefore proves this preparation tree end.
                             if details.get("end") in {"no_child", "owned_preparation_wait"}:
-                                if details["end"] == "owned_preparation_wait" and (type(details.get("returncode")) is not int or type(details.get("pid")) is not int):
+                                if details["end"] == "owned_preparation_wait" and (
+                                    type(details.get("returncode")) is not int or type(details.get("pid")) is not int
+                                ):
                                     raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-                                conn.execute("UPDATE allocations SET state=?,reason=?,uncertainty=NULL,no_start_proven=? WHERE key=?",
-                                             ("cancelled" if details["end"] == "no_child" else "released",
-                                              details["end"], int(details["end"] == "no_child"), key))
+                                conn.execute(
+                                    "UPDATE allocations SET state=?,reason=?,uncertainty=NULL,no_start_proven=? WHERE key=?",
+                                    (
+                                        "cancelled" if details["end"] == "no_child" else "released",
+                                        details["end"],
+                                        int(details["end"] == "no_child"),
+                                        key,
+                                    ),
+                                )
                             else:
-                                conn.execute("UPDATE allocations SET state='quarantined',reason=COALESCE(uncertainty,'physical_tree_unknown') WHERE key=?", (key,))
+                                conn.execute(
+                                    "UPDATE allocations SET state='quarantined',reason=COALESCE(uncertainty,'physical_tree_unknown') WHERE key=?",
+                                    (key,),
+                                )
                         conn.commit()
                     except BaseException:
                         conn.rollback()
@@ -1288,9 +1610,13 @@ class HostAccess:
                     if preparation:
                         conn.execute(
                             f"UPDATE allocations SET {'process' if child_bootstrap else 'prep'}=?,state=?,uncertainty=?,reason=? WHERE key=?",
-                            (json.dumps(witness), "preparing" if preparation_owner else previous_state if observer else "reserved",
-                             "preparation_start_unwitnessed" if preparation_owner else None,
-                             "preparation_bind_pending" if preparation_owner else "preparation_witnessed", key),
+                            (
+                                json.dumps(witness),
+                                "preparing" if preparation_owner else previous_state if observer else "reserved",
+                                "preparation_start_unwitnessed" if preparation_owner else None,
+                                "preparation_bind_pending" if preparation_owner else "preparation_witnessed",
+                                key,
+                            ),
                         )
                     else:
                         conn.execute(
@@ -1300,11 +1626,12 @@ class HostAccess:
                     conn.commit()
 
                 from .resource_modes import current as current_profile
-                self._profile_fence.profile=current_profile(self,conn)
+
+                self._profile_fence.profile = current_profile(self, conn)
                 try:
                     yield StartBinding(bind, record)
                 finally:
-                    self._profile_fence.profile=None
+                    self._profile_fence.profile = None
             except BaseException:
                 conn.rollback()
                 raise
@@ -1329,7 +1656,9 @@ class HostAccess:
             if row["state"] in {"released", "cancelled", "expired"}:
                 return True
             witnesses = [json.loads(row[k]) for k in ("prep", "process") if row[k]]
-            if (json.loads(row["demand"])["resource_class"]=="retained_storage" or _infrastructure_owned(row)) and not conn.execute("SELECT 1 FROM physical_reconciliations WHERE allocation=?",(key,)).fetchone():
+            if (
+                json.loads(row["demand"])["resource_class"] == "retained_storage" or _infrastructure_owned(row)
+            ) and not conn.execute("SELECT 1 FROM physical_reconciliations WHERE allocation=?", (key,)).fetchone():
                 return False
             if row["uncertainty"] is not None:
                 proven = False
@@ -1390,20 +1719,32 @@ class HostAccess:
     def checkpoint_preparation(self, key: str, lineage: dict[str, str]) -> dict[str, Any]:
         """Trusted Dispatch recovery only; record this OS session before a user reboot."""
         from spl.personal.os_session import session_witness
+
         witness = session_witness()
         with self.transaction() as conn:
             row = conn.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
-            if (row is None or set(lineage) != {"task_id", "attempt_id", "run_id", "dispatch_digest"}
+            if (
+                row is None
+                or set(lineage) != {"task_id", "attempt_id", "run_id", "dispatch_digest"}
                 or row["link"] != lineage["attempt_id"]
                 or _consumer(row).get("task_id") != lineage["task_id"]
                 or row["uncertainty"] != "preparation_start_unwitnessed"
-                or row["process"] is not None or row["prep"] is not None
-                or row["no_start_proven"] or not row["scope"].startswith("personal:")
-                or json.loads(row["controller"]).get("boot") != witness["legacy_boot_sha256"]):
+                or row["process"] is not None
+                or row["prep"] is not None
+                or row["no_start_proven"]
+                or not row["scope"].startswith("personal:")
+                or json.loads(row["controller"]).get("boot") != witness["legacy_boot_sha256"]
+            ):
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-            body = {"schema_version": 1, "authority_id": self.authority_id, "root": str(self.root),
-                    "allocation": _physical_binding(row), "lineage": lineage, "os_session": witness,
-                    "purpose": "physical_end_only_no_success_no_GO"}
+            body = {
+                "schema_version": 1,
+                "authority_id": self.authority_id,
+                "root": str(self.root),
+                "allocation": _physical_binding(row),
+                "lineage": lineage,
+                "os_session": witness,
+                "purpose": "physical_end_only_no_success_no_GO",
+            }
             old = conn.execute("SELECT body FROM os_session_checkpoints WHERE allocation=?", (key,)).fetchone()
             if old:
                 if json.loads(old[0]) != body:
@@ -1419,20 +1760,34 @@ class HostAccess:
         with self.transaction() as conn:
             row = conn.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
             prep = json.loads(row["prep"]) if row and row["prep"] else None
-            if (prep is None or prep["pid"] != os.getpid() or prep["nonce"] != nonce
-                or not alive(prep) or row["process"] is not None
-                or row["uncertainty"] != "child_start_unwitnessed"):
+            if (
+                prep is None
+                or prep["pid"] != os.getpid()
+                or prep["nonce"] != nonce
+                or not alive(prep)
+                or row["process"] is not None
+                or row["uncertainty"] != "child_start_unwitnessed"
+            ):
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-            events = [json.loads(r[0]) for r in conn.execute(
-                "SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (key,))]
+            events = [
+                json.loads(r[0])
+                for r in conn.execute("SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (key,))
+            ]
             owners = [e["owner"] for e in events if e["kind"] == "intent" and e["owner"]["nonce"] == nonce]
             if len(owners) != 1:
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-            body = {"kind": "child_wait_before_ready", "owner": owners[0], "authority_id": self.authority_id,
-                    "epoch": self.epoch, "details": {"pid": pid, "returncode": returncode,
-                    "proof": "owned_fixed_execute_wait_before_GO"}}
-            conn.execute("INSERT INTO preparation_events VALUES(?,?,?)", (key, len(events)+1, json.dumps(body)))
-            conn.execute("UPDATE allocations SET state='reserved',uncertainty=NULL,reason='child_bootstrap_ended' WHERE key=?", (key,))
+            body = {
+                "kind": "child_wait_before_ready",
+                "owner": owners[0],
+                "authority_id": self.authority_id,
+                "epoch": self.epoch,
+                "details": {"pid": pid, "returncode": returncode, "proof": "owned_fixed_execute_wait_before_GO"},
+            }
+            conn.execute("INSERT INTO preparation_events VALUES(?,?,?)", (key, len(events) + 1, json.dumps(body)))
+            conn.execute(
+                "UPDATE allocations SET state='reserved',uncertainty=NULL,reason='child_bootstrap_ended' WHERE key=?",
+                (key,),
+            )
 
     def record_preparation_wait(self, attempt_id: str, pid: int, returncode: int) -> None:
         """Positive parent wait is retained even when it alone cannot prove tree end."""
@@ -1442,18 +1797,39 @@ class HostAccess:
             row = conn.execute("SELECT * FROM allocations WHERE link=?", (attempt_id,)).fetchone()
             if row is None:
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
-            events = [json.loads(r[0]) for r in conn.execute("SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (row["key"],))]
-            created = [e for e in events if e["kind"] == "created" and e["owner"]["attempt_id"] == attempt_id and e["details"].get("pid") == pid]
+            events = [
+                json.loads(r[0])
+                for r in conn.execute(
+                    "SELECT body FROM preparation_events WHERE allocation=? ORDER BY ordinal", (row["key"],)
+                )
+            ]
+            created = [
+                e
+                for e in events
+                if e["kind"] == "created" and e["owner"]["attempt_id"] == attempt_id and e["details"].get("pid") == pid
+            ]
             lost_created = False
             if not created:
                 current_owner = controller_identity()
-                intents = [e for e in events if e["kind"] == "intent" and e["owner"]["attempt_id"] == attempt_id
-                           and e["epoch"] == self.epoch and all(
-                               k in e["details"].get("controller", {}) and k in current_owner
-                               and e["details"]["controller"][k] == current_owner[k]
-                               for k in ("pid", "start", "pgid", "command", "boot"))]
-                if (len(intents) != 1 or row["uncertainty"] != "preparation_start_unwitnessed"
-                    or row["process"] is not None or any(e["kind"] == "bound" for e in events)):
+                intents = [
+                    e
+                    for e in events
+                    if e["kind"] == "intent"
+                    and e["owner"]["attempt_id"] == attempt_id
+                    and e["epoch"] == self.epoch
+                    and all(
+                        k in e["details"].get("controller", {})
+                        and k in current_owner
+                        and e["details"]["controller"][k] == current_owner[k]
+                        for k in ("pid", "start", "pgid", "command", "boot")
+                    )
+                ]
+                if (
+                    len(intents) != 1
+                    or row["uncertainty"] != "preparation_start_unwitnessed"
+                    or row["process"] is not None
+                    or any(e["kind"] == "bound" for e in events)
+                ):
                     # No old PID/epoch can be adopted as a new parent's Popen.
                     raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
                 # Trusted parent still owns its Popen/wait; only the created
@@ -1461,70 +1837,115 @@ class HostAccess:
                 # explicitly retaining the missing earlier receipt.
                 created, lost_created = intents, True
             owner = created[-1]["owner"]
-            body = {"kind": "wait", "owner": owner, "details": {"pid": pid, "returncode": returncode,
-                    "created_receipt_lost": lost_created, "proof": "owned_supervisor_wait_only"}, "authority_id": self.authority_id, "epoch": self.epoch}
+            body = {
+                "kind": "wait",
+                "owner": owner,
+                "details": {
+                    "pid": pid,
+                    "returncode": returncode,
+                    "created_receipt_lost": lost_created,
+                    "proof": "owned_supervisor_wait_only",
+                },
+                "authority_id": self.authority_id,
+                "epoch": self.epoch,
+            }
             if any(e["kind"] == "wait" and e["owner"] == owner for e in events):
                 return
-            unpublished = (row["uncertainty"] == "preparation_start_unwitnessed" and row["process"] is None
-                           and not any(e["kind"] == "bound" and e["owner"] == owner for e in events))
+            unpublished = (
+                row["uncertainty"] == "preparation_start_unwitnessed"
+                and row["process"] is None
+                and not any(e["kind"] == "bound" and e["owner"] == owner for e in events)
+            )
             if unpublished:
                 # Readiness was never published under the gate, so this exact
                 # supervisor could not bootstrap a Core child. Retry only the
                 # lost receipt, never the Popen or user effect.
                 body["details"]["proof"] = "owned_preparation_wait_before_ready"
-                conn.execute("UPDATE allocations SET state='released',reason='owned_preparation_wait',uncertainty=NULL WHERE key=?", (row["key"],))
-            conn.execute("INSERT INTO preparation_events VALUES(?,?,?)", (row["key"], len(events)+1, json.dumps(body)))
+                conn.execute(
+                    "UPDATE allocations SET state='released',reason='owned_preparation_wait',uncertainty=NULL WHERE key=?",
+                    (row["key"],),
+                )
+            conn.execute(
+                "INSERT INTO preparation_events VALUES(?,?,?)", (row["key"], len(events) + 1, json.dumps(body))
+            )
 
     def recover_preparation_session(self, key: str, checkpoint_id: str, lineage: dict[str, str]) -> dict[str, Any]:
         """Append physical end only. Neither a Task outcome nor permission to replay."""
         from spl.personal.os_session import session_witness, prior_session_ended
+
         witness = session_witness()
         with self.transaction() as conn:
-            cp = conn.execute("SELECT * FROM os_session_checkpoints WHERE allocation=? AND digest=?", (key, checkpoint_id)).fetchone()
+            cp = conn.execute(
+                "SELECT * FROM os_session_checkpoints WHERE allocation=? AND digest=?", (key, checkpoint_id)
+            ).fetchone()
             if cp is None:
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
             checkpoint = json.loads(cp["body"])
-            if (checkpoint["authority_id"] != self.authority_id or checkpoint["root"] != str(self.root)
-                or checkpoint["lineage"] != lineage or digest(checkpoint) != checkpoint_id):
+            if (
+                checkpoint["authority_id"] != self.authority_id
+                or checkpoint["root"] != str(self.root)
+                or checkpoint["lineage"] != lineage
+                or digest(checkpoint) != checkpoint_id
+            ):
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
             old = conn.execute("SELECT body FROM physical_reconciliations WHERE allocation=?", (key,)).fetchone()
             if old:
                 return json.loads(old[0])
             row = conn.execute("SELECT * FROM allocations WHERE key=?", (key,)).fetchone()
-            if (row is None or _physical_binding(row) != checkpoint["allocation"]
-                or not prior_session_ended(checkpoint["os_session"], witness)):
+            if (
+                row is None
+                or _physical_binding(row) != checkpoint["allocation"]
+                or not prior_session_ended(checkpoint["os_session"], witness)
+            ):
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
-            receipt = {"schema_version": 1, "allocation": key, "checkpoint_id": checkpoint_id,
-                       "lineage": lineage, "previous": checkpoint["allocation"], "current_os_session": witness,
-                       "proof": "qualified_prior_os_session_ended", "task_success": False,
-                       "no_start_proven": False, "replay_permitted": False}
+            receipt = {
+                "schema_version": 1,
+                "allocation": key,
+                "checkpoint_id": checkpoint_id,
+                "lineage": lineage,
+                "previous": checkpoint["allocation"],
+                "current_os_session": witness,
+                "proof": "qualified_prior_os_session_ended",
+                "task_success": False,
+                "no_start_proven": False,
+                "replay_permitted": False,
+            }
             conn.execute("INSERT INTO physical_reconciliations VALUES(?,?)", (key, json.dumps(receipt)))
-            conn.execute("UPDATE allocations SET state='released',reason='prior_os_session_ended',uncertainty=NULL,epoch=? WHERE key=?", (self.epoch, key))
+            conn.execute(
+                "UPDATE allocations SET state='released',reason='prior_os_session_ended',uncertainty=NULL,epoch=? WHERE key=?",
+                (self.epoch, key),
+            )
             return receipt
 
-
-    def checkpoint_context(self,key,lineage):
+    def checkpoint_context(self, key, lineage):
         from .host_context import checkpoint_context
-        return checkpoint_context(self,key,lineage)
 
-    def recover_context_session(self,key,checkpoint_id,lineage):
+        return checkpoint_context(self, key, lineage)
+
+    def recover_context_session(self, key, checkpoint_id, lineage):
         from .host_context import recover_context_session
-        return recover_context_session(self,key,checkpoint_id,lineage)
 
-    def context_end_fence(self,key,lineage):
+        return recover_context_session(self, key, checkpoint_id, lineage)
+
+    def context_end_fence(self, key, lineage):
         from .host_context import context_end_fence
-        return context_end_fence(self,key,lineage)
 
-    def record_context_io_end(self,key,lineage,producer):
+        return context_end_fence(self, key, lineage)
+
+    def record_context_io_end(self, key, lineage, producer):
         from .host_context import record_context_io_end
-        return record_context_io_end(self,key,lineage,producer)
-    def context_file_end_fence(self,key,lineage):
-        from .host_context import context_file_end_fence
-        return context_file_end_fence(self,key,lineage)
 
-    def missing_context_end_fence96(self,lineage,command_id):
+        return record_context_io_end(self, key, lineage, producer)
+
+    def context_file_end_fence(self, key, lineage):
+        from .host_context import context_file_end_fence
+
+        return context_file_end_fence(self, key, lineage)
+
+    def missing_context_end_fence96(self, lineage, command_id):
         from .host_context_missing96 import missing_context_end_fence96
-        return missing_context_end_fence96(self,lineage,command_id)
+
+        return missing_context_end_fence96(self, lineage, command_id)
 
 
 class HostAuthority(HostAccess):
@@ -1533,14 +1954,16 @@ class HostAuthority(HostAccess):
         root = root_path()
         with _SHARED_LOCK:
             cached = _SHARED.get(str(root))
-            if cached and cached[0].pid == os.getpid() :
+            if cached and cached[0].pid == os.getpid():
                 _SHARED[str(root)] = cached[0], cached[1] + 1
                 return cached[0]
             value = cls(root, home, initial_limits=initial_limits)
             _SHARED[str(root)] = value, 1
             return value
 
-    def __init__(self, root: Path, home: Path, *, sample: Callable[[Path], dict[str, Any]] = inventory, initial_limits=None):
+    def __init__(
+        self, root: Path, home: Path, *, sample: Callable[[Path], dict[str, Any]] = inventory, initial_limits=None
+    ):
         if os.name != "posix":
             raise PersonalError(ErrorCode.RUNTIME_UNAVAILABLE)
         if not root.is_absolute() or root != root.resolve():
@@ -1705,36 +2128,57 @@ class HostAuthority(HostAccess):
                         "AND (prep IS NULL OR process IS NULL)"
                     )
                 if version < 5:
-                    conn.execute("CREATE TABLE file_io(key TEXT PRIMARY KEY,epoch INTEGER NOT NULL,owner TEXT NOT NULL,controller TEXT NOT NULL,demand TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,policy_revision INTEGER NOT NULL)")
+                    conn.execute(
+                        "CREATE TABLE file_io(key TEXT PRIMARY KEY,epoch INTEGER NOT NULL,owner TEXT NOT NULL,controller TEXT NOT NULL,demand TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,policy_revision INTEGER NOT NULL)"
+                    )
                 if version < 6:
                     conn.execute("CREATE TABLE file_io_requests(key TEXT PRIMARY KEY,requested TEXT NOT NULL)")
                 if version < 7:
-                    conn.execute("CREATE TABLE preparation_events(allocation TEXT NOT NULL REFERENCES allocations(key),ordinal INTEGER NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(allocation,ordinal))")
-                    conn.execute("CREATE TABLE os_session_checkpoints(allocation TEXT PRIMARY KEY REFERENCES allocations(key),digest TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)))")
-                    conn.execute("CREATE TABLE physical_reconciliations(allocation TEXT PRIMARY KEY REFERENCES allocations(key),body TEXT NOT NULL CHECK(json_valid(body)))")
+                    conn.execute(
+                        "CREATE TABLE preparation_events(allocation TEXT NOT NULL REFERENCES allocations(key),ordinal INTEGER NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(allocation,ordinal))"
+                    )
+                    conn.execute(
+                        "CREATE TABLE os_session_checkpoints(allocation TEXT PRIMARY KEY REFERENCES allocations(key),digest TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)))"
+                    )
+                    conn.execute(
+                        "CREATE TABLE physical_reconciliations(allocation TEXT PRIMARY KEY REFERENCES allocations(key),body TEXT NOT NULL CHECK(json_valid(body)))"
+                    )
                     for table in ("preparation_events", "os_session_checkpoints", "physical_reconciliations"):
                         for action in ("UPDATE", "DELETE"):
-                            conn.execute(f"CREATE TRIGGER {table}_{action.lower()} BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable physical evidence'); END")
+                            conn.execute(
+                                f"CREATE TRIGGER {table}_{action.lower()} BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable physical evidence'); END"
+                            )
                 if version < 8:
-                    conn.execute("CREATE TABLE admission_refusals(id TEXT PRIMARY KEY,allocation TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)))")
+                    conn.execute(
+                        "CREATE TABLE admission_refusals(id TEXT PRIMARY KEY,allocation TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)))"
+                    )
                     for action in ("UPDATE", "DELETE"):
-                        conn.execute(f"CREATE TRIGGER admission_refusals_{action.lower()} BEFORE {action} ON admission_refusals BEGIN SELECT RAISE(ABORT,'immutable admission evidence'); END")
+                        conn.execute(
+                            f"CREATE TRIGGER admission_refusals_{action.lower()} BEFORE {action} ON admission_refusals BEGIN SELECT RAISE(ABORT,'immutable admission evidence'); END"
+                        )
                 if version < 9:
                     from .resource_boundary import migrate
+
                     migrate(conn)
                 if version < 10:
                     from .resource_modes import migrate as migrate_modes
+
                     migrate_modes(conn)
                 if version < 11:
-                    conn.execute("ALTER TABLE allocations ADD COLUMN admission11 TEXT CHECK(admission11 IS NULL OR json_valid(admission11))")
+                    conn.execute(
+                        "ALTER TABLE allocations ADD COLUMN admission11 TEXT CHECK(admission11 IS NULL OR json_valid(admission11))"
+                    )
                 if version < 12:
                     from .qualification11 import migrate as migrate_trial11
+
                     migrate_trial11(conn)
                 if version < 13:
                     from .qualification11 import migrate_completions
+
                     migrate_completions(conn)
                 if version < 14:
                     from .parallel_profiles11 import migrate as migrate_parallel11
+
                     migrate_parallel11(conn)
                 conn.execute("PRAGMA user_version=14")
                 previous = conn.execute("SELECT * FROM authority WHERE id=1").fetchone()

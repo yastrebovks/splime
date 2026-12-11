@@ -20,8 +20,17 @@ from spl.personal.dispatch_recovery import same_process
 
 
 def shape(argv):
-    return {"pid": 123, "ppid": 100, "pgid": 123, "start": "known", "boot": "known",
-            "nonce": "own-nonce", "argv_version": 2, "argv": argv, "command": " ".join(argv)}
+    return {
+        "pid": 123,
+        "ppid": 100,
+        "pgid": 123,
+        "start": "known",
+        "boot": "known",
+        "nonce": "own-nonce",
+        "argv_version": 2,
+        "argv": argv,
+        "command": " ".join(argv),
+    }
 
 
 def test_equal_displays_do_not_mean_equal_arguments():
@@ -34,13 +43,23 @@ def test_equal_displays_do_not_mean_equal_arguments():
     assert process_argv({k: v for k, v in a.items() if k not in {"argv_version", "argv"}}) is None
 
 
-@pytest.mark.parametrize(("field", "value"), [
-    ("argv_version", 3), ("argv_version", True), ("argv_version", None),
-    ("argv", None), ("argv", []), ("argv", 42), ("argv", [True]),
-    ("argv", ["/bin/python", "\0", "own-nonce"]),
-    ("argv", ["/bin/python", "own-nonce"] * 129), ("command", 42),
-    ("command", "/bin/python own-nonce"), ("pid", True),
-])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("argv_version", 3),
+        ("argv_version", True),
+        ("argv_version", None),
+        ("argv", None),
+        ("argv", []),
+        ("argv", 42),
+        ("argv", [True]),
+        ("argv", ["/bin/python", "\0", "own-nonce"]),
+        ("argv", ["/bin/python", "own-nonce"] * 129),
+        ("command", 42),
+        ("command", "/bin/python own-nonce"),
+        ("pid", True),
+    ],
+)
 def test_bad_versioned_witnesses_refuse_without_raw_exception(field, value):
     valid = shape([sys.executable, "-m", "own.module", "own-nonce"])
     bad = {**valid, field: value}
@@ -82,8 +101,18 @@ def test_real_lossless_witness_whole_end_and_reopen(tmp_path, monkeypatch, name)
         bad["command"] = " ".join(bad["argv"])
         assert bad["command"] == witness["command"]
         assert not alive(bad) and not same_process(bad, witness)
-        host.select_execution_profile(dict(schema_version=1, operation_id=new_id(), expected_revision=0, mode="native_admission_monitoring", decision_ref="Synthetic managed SDK lifecycle test"))
-        host.mutate("lifecycle", {"schema_version": 1, "operation_id": "start", "expected_revision": 1, "action": "start"})
+        host.select_execution_profile(
+            dict(
+                schema_version=1,
+                operation_id=new_id(),
+                expected_revision=0,
+                mode="native_admission_monitoring",
+                decision_ref="Synthetic managed SDK lifecycle test",
+            )
+        )
+        host.mutate(
+            "lifecycle", {"schema_version": 1, "operation_id": "start", "expected_revision": 1, "action": "start"}
+        )
         host.request("own", "own", tool_demand())
         with host.start_fence("own") as bind:
             bind(witness)
@@ -115,7 +144,11 @@ def test_managed_sdk_runs_twice_before_shutdown(tmp_path, monkeypatch, name):
     ident = lock.acquire()
     store = RegistryStore(lock.home)
     store.register_env("own", sys.executable)
-    obj = store.register_object("own_r09", "own_r09", "own", yaml_text='''- !DFunction
+    obj = store.register_object(
+        "own_r09",
+        "own_r09",
+        "own",
+        yaml_text="""- !DFunction
   name: own_r09
   inputs:
   - name: text
@@ -124,21 +157,36 @@ def test_managed_sdk_runs_twice_before_shutdown(tmp_path, monkeypatch, name):
   - name: default
     type: str
   body: return text
-''')
-    runtime = create_app(store, host_authority=host, auto_build_envs=False, daemon_identity=ident, daemon_home_lock=lock).runtime
+""",
+    )
+    runtime = create_app(
+        store, host_authority=host, auto_build_envs=False, daemon_identity=ident, daemon_home_lock=lock
+    ).runtime
     try:
-        host.select_execution_profile(dict(schema_version=1, operation_id=new_id(), expected_revision=0, mode="native_admission_monitoring", decision_ref="Synthetic managed SDK lifecycle test"))
-        host.mutate("lifecycle", {"schema_version": 1, "operation_id": "start", "expected_revision": 1, "action": "start"})
+        host.select_execution_profile(
+            dict(
+                schema_version=1,
+                operation_id=new_id(),
+                expected_revision=0,
+                mode="native_admission_monitoring",
+                decision_ref="Synthetic managed SDK lifecycle test",
+            )
+        )
+        host.mutate(
+            "lifecycle", {"schema_version": 1, "operation_id": "start", "expected_revision": 1, "action": "start"}
+        )
         runs = []
         for n in range(2):
-            run = runtime.start_run(obj["name"], kwargs={"text": f"actual-{n}"}, timeout_seconds=2, report_local_run=False)
+            run = runtime.start_run(
+                obj["name"], kwargs={"text": f"actual-{n}"}, timeout_seconds=2, report_local_run=False
+            )
             until = time.monotonic() + 8
             while time.monotonic() < until:
                 current = store.get_run(run["id"])
                 host.reconcile()
                 if current["status"] in {"succeeded", "failed"}:
                     break
-                time.sleep(.02)
+                time.sleep(0.02)
             assert current["status"] == "succeeded", current
             runs.append(current["id"])
             # Terminal Run alone is not a physical proof: await normal release.
@@ -146,7 +194,7 @@ def test_managed_sdk_runs_twice_before_shutdown(tmp_path, monkeypatch, name):
                 host.reconcile()
                 if host.resources()["usage"]["reserved_memory_bytes"] == 0:
                     break
-                time.sleep(.02)
+                time.sleep(0.02)
             assert host.resources()["usage"]["unknown_observation_allocations"] == 0
             assert host.resources()["usage"]["reserved_memory_bytes"] == 0
         assert len(set(runs)) == 2 and len(store.list_runs()) == 2

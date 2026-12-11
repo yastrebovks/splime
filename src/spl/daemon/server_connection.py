@@ -132,8 +132,10 @@ class ServerConnectionManager:
             machine_id=machine_id,
         )
         for previous in self.store.list_server_connections():
-            if previous['server_url'].rstrip('/') == server_url.rstrip('/') and previous['machine_id'] == (machine_id or (existing or {}).get('machine_id')):
-                preserve_connection(previous.get('capabilities') or {}, capabilities)
+            if previous["server_url"].rstrip("/") == server_url.rstrip("/") and previous["machine_id"] == (
+                machine_id or (existing or {}).get("machine_id")
+            ):
+                preserve_connection(previous.get("capabilities") or {}, capabilities)
         if existing is not None and existing.get("remote_connection_id"):
             local_connection = self.store.get_server_connection(existing["id"])
             preserve_connection(capabilities, local_connection.get("capabilities") or {})

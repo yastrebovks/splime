@@ -999,8 +999,7 @@ def test_existing_sync_schema_migrates_twice_and_backfills_run_link(tmp_path: Pa
             assert migrated["payload_expires_at"] is not None
             with upgraded._storage._lock:  # noqa: SLF001 - migration invariant fixture.
                 assert (  # noqa: SLF001
-                    upgraded._storage._conn.execute("PRAGMA user_version").fetchone()[0]
-                    == 6
+                    upgraded._storage._conn.execute("PRAGMA user_version").fetchone()[0] == 6
                 )
                 assert upgraded._storage._conn.execute("PRAGMA foreign_key_check").fetchall() == []  # noqa: SLF001
                 assert upgraded._storage._conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"  # noqa: SLF001

@@ -145,10 +145,12 @@ class DispatchStore(PersonalStore):
 
     def _qualified_task(self, conn: sqlite3.Connection, row: sqlite3.Row, profile_digest: str) -> dict[str, Any]:
         from .restore15 import require_new
-        require_new(self.home,'task',row['id'])
-        if conn.execute('SELECT 1 FROM task08_work WHERE task_id=?',(row['id'],)).fetchone():
+
+        require_new(self.home, "task", row["id"])
+        if conn.execute("SELECT 1 FROM task08_work WHERE task_id=?", (row["id"],)).fetchone():
             from .task_tools import tool_authorization
-            return tool_authorization(self,conn,row,profile_digest)[0]
+
+            return tool_authorization(self, conn, row, profile_digest)[0]
         profile = self._profile(conn, profile_digest)
         snapshot = decode(row["snapshot"])
         ctx = snapshot["context"]
@@ -287,8 +289,9 @@ class DispatchStore(PersonalStore):
                 ).fetchone()
                 if action is None or (action["tokens"], action["active_ms"], action["state"]) != (0, 0, "reserved"):
                     raise PersonalError(ErrorCode.IDEMPOTENCY_CONFLICT)
-                guard=getattr(self,'campaign11_guard',None)
-                if guard:guard(conn,canonical_ms=profile["reserved_active_ms"])
+                guard = getattr(self, "campaign11_guard", None)
+                if guard:
+                    guard(conn, canonical_ms=profile["reserved_active_ms"])
                 conn.execute(
                     "UPDATE action_ledger SET active_ms=? WHERE task_id=? AND action_key=?",
                     (profile["reserved_active_ms"], task_id, action_key),
@@ -309,11 +312,12 @@ class DispatchStore(PersonalStore):
             permission = conn.execute(
                 "SELECT * FROM tool_permissions WHERE profile_digest=?", (profile_digest,)
             ).fetchone()
-            task08 = conn.execute('SELECT 1 FROM task08_work WHERE task_id=?',(task_id,)).fetchone() is not None
+            task08 = conn.execute("SELECT 1 FROM task08_work WHERE task_id=?", (task_id,)).fetchone() is not None
             arguments = {"text": row["original_request"]}
             if task08:
                 from .task_tools import tool_authorization
-                _, arguments = tool_authorization(self,conn,row,profile_digest)
+
+                _, arguments = tool_authorization(self, conn, row, profile_digest)
             doc = document(
                 "dispatch_document",
                 {
@@ -476,7 +480,8 @@ class DispatchStore(PersonalStore):
             if profile["core_sha256"] != doc["core_sha256"] or digest(doc) != d["digest"]:
                 raise PersonalError(ErrorCode.IDENTITY_MISMATCH)
             from .fleet_target110 import start_guard
-            start_guard(self,conn,row,physical=True)
+
+            start_guard(self, conn, row, physical=True)
             start()  # Verified ready child and same immutable inbox/Run/epoch; no nested Personal transaction.
             conn.execute(
                 "UPDATE dispatches SET writer_token=?,state='running',reason='tool_running' WHERE attempt_id=?",
@@ -586,9 +591,17 @@ class DispatchStore(PersonalStore):
             conn.execute(
                 "UPDATE attempts SET classification=? WHERE id=?", ("unknown" if unknown else "known", attempt_id)
             )
-            if conn.execute('SELECT 1 FROM task08_work WHERE task_id=?',(task_id,)).fetchone():
-                conn.execute('UPDATE task08_work SET result=? WHERE task_id=?',(encode(outcome),task_id))
-                conn.execute('UPDATE task08_actions SET state=?,result=?,retained_bytes=? WHERE task_id=? AND kind=\'tool\'',('unknown' if unknown else 'completed',encode(outcome),65536 if unknown else outcome.get('artifact',{}).get('bytes',0),task_id))
+            if conn.execute("SELECT 1 FROM task08_work WHERE task_id=?", (task_id,)).fetchone():
+                conn.execute("UPDATE task08_work SET result=? WHERE task_id=?", (encode(outcome), task_id))
+                conn.execute(
+                    "UPDATE task08_actions SET state=?,result=?,retained_bytes=? WHERE task_id=? AND kind='tool'",
+                    (
+                        "unknown" if unknown else "completed",
+                        encode(outcome),
+                        65536 if unknown else outcome.get("artifact", {}).get("bytes", 0),
+                        task_id,
+                    ),
+                )
             self._change(
                 conn,
                 row,

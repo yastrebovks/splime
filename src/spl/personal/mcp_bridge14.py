@@ -1,4 +1,5 @@
 """Private owner-only bridge for scoped stdio children, not an MCP HTTP API."""
+
 from __future__ import annotations
 
 import os
@@ -98,16 +99,31 @@ class _Handler(socketserver.StreamRequestHandler):
             command = value.get("command")
             if command == "open":
                 closed(value, {"command", "installation_id", "connection_id", "pid", "bootstrap_key", "harness"})
-                if value["installation_id"] != owner.connections.store.installation_id or type(value["harness"]) is not bool:
+                if (
+                    value["installation_id"] != owner.connections.store.installation_id
+                    or type(value["harness"]) is not bool
+                ):
                     raise PersonalError(ErrorCode.IDENTITY_MISMATCH)
                 with owner.connections.service.lock:
-                    entry = owner.permit.prepare(value["connection_id"], value["pid"], value["bootstrap_key"], harness=value["harness"])
+                    entry = owner.permit.prepare(
+                        value["connection_id"], value["pid"], value["bootstrap_key"], harness=value["harness"]
+                    )
                     key = "mcp14:" + value["bootstrap_key"]
                     # The common gate remains held until the exact single child
                     # has crossed the bounded bootstrap and been witnessed.
                     with owner.connections.service.host.start_fence(key, _control14=owner.permit) as start:
                         start(entry["wrapper"])
-                        self.send(dict(ok=True, data=dict(entry["descriptor"], allocation_key=key, nonce=value["bootstrap_key"], max_seconds=900)))
+                        self.send(
+                            dict(
+                                ok=True,
+                                data=dict(
+                                    entry["descriptor"],
+                                    allocation_key=key,
+                                    nonce=value["bootstrap_key"],
+                                    max_seconds=900,
+                                ),
+                            )
+                        )
                         child = self.read()
                         closed(child, {"command", "pid", "nonce"})
                         if child["command"] != "child_ready" or child["nonce"] != value["bootstrap_key"]:
@@ -117,9 +133,14 @@ class _Handler(socketserver.StreamRequestHandler):
             elif command == "exchange":
                 closed(value, {"command", "connection_id", "generation", "credential", "allocation_key", "child_pid"})
                 entry = owner.permit.require(value["allocation_key"])
-                if entry["descriptor"]["connection_id"] != value["connection_id"] or entry["child"]["pid"] != value["child_pid"]:
+                if (
+                    entry["descriptor"]["connection_id"] != value["connection_id"]
+                    or entry["child"]["pid"] != value["child_pid"]
+                ):
                     raise PersonalError(ErrorCode.SCOPE_DENIED)
-                token = owner.connections.exchange(value["connection_id"], value["generation"], value["credential"], source=entry["source"])
+                token = owner.connections.exchange(
+                    value["connection_id"], value["generation"], value["credential"], source=entry["source"]
+                )
                 owner.connections.sessions[token]["allocation_key"] = value["allocation_key"]
                 self.send(dict(ok=True, data=dict(session=token)))
             elif command == "rpc":
@@ -158,7 +179,7 @@ class MCPBridge:
 
     def _open(self) -> None:
         self.path = self.connections.store.home / SOCKET
-        address=min((str(self.path),os.path.relpath(self.path)),key=lambda value:len(os.fsencode(value)))
+        address = min((str(self.path), os.path.relpath(self.path)), key=lambda value: len(os.fsencode(value)))
         # The installed control is launched with cwd=its owned home. Relative
         # AF_UNIX addresses avoid Darwin sun_path limits without chdir in an
         # embedding application's threads or a global rendezvous directory.
@@ -169,7 +190,7 @@ class MCPBridge:
             if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
                 raise PersonalError(ErrorCode.SCOPE_DENIED)
             with socket.socket(socket.AF_UNIX) as probe:
-                probe.settimeout(.2)
+                probe.settimeout(0.2)
                 try:
                     probe.connect(address)
                 except ConnectionRefusedError:
@@ -181,13 +202,15 @@ class MCPBridge:
         self.server = _Server(address, self)
         self.inode = self.path.lstat().st_ino
         os.chmod(self.path, 0o600)
-        self.thread = threading.Thread(target=self.server.serve_forever, kwargs=dict(poll_interval=.1), name="splime-mcp14-bridge")
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, kwargs=dict(poll_interval=0.1), name="splime-mcp14-bridge"
+        )
         self.reaper = threading.Thread(target=self._reap, name="splime-mcp14-end")
         self.thread.start()
         self.reaper.start()
 
     def _reap(self) -> None:
-        while not self.stop.wait(.5):
+        while not self.stop.wait(0.5):
             try:
                 with self.connections.service.lock:
                     self.permit.reap()
@@ -219,7 +242,12 @@ class MCPBridge:
                         raise
                     if doc["manifest"]["input_schema"] != item["input_schema"]:
                         raise PersonalError(ErrorCode.PIN_MISSING)
-                    exports.append({k: item[k] for k in ("solution_ref", "title", "input_schema", "argument_constraints", "effect_policy")})
+                    exports.append(
+                        {
+                            k: item[k]
+                            for k in ("solution_ref", "title", "input_schema", "argument_constraints", "effect_policy")
+                        }
+                    )
             return dict(exports=exports, installation_id=c.store.installation_id)
         if method == "invoke":
             return c.invoke(token, params)
@@ -260,8 +288,12 @@ class MCPBridge:
                     pass
             until = time.monotonic() + 5
             while self.server.active and time.monotonic() < until:
-                self.server.condition.wait(timeout=.1)
-            if self.server.active or (self.thread is not None and self.thread.is_alive()) or (self.reaper is not None and self.reaper.is_alive()):
+                self.server.condition.wait(timeout=0.1)
+            if (
+                self.server.active
+                or (self.thread is not None and self.thread.is_alive())
+                or (self.reaper is not None and self.reaper.is_alive())
+            ):
                 raise PersonalError(ErrorCode.PROCESS_UNCERTAIN)
         self.server.server_close()
         self.permit.close()

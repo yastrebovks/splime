@@ -3,9 +3,11 @@
 Only observation: never invokes Engine, starts/stops a service or changes files.
 The existing preparation control fence owns SSH/IO and canonical accounting.
 """
+
 import json
 from .sandbox_adapter12 import BackendError
-REMOTE="""import json,sys,subprocess,os,re
+
+REMOTE = """import json,sys,subprocess,os,re
 from pathlib import Path
 g=sys.argv[1];assert re.fullmatch(r'prep(?:81[a-z0-9-]{1,32}|82[abc]|83[ab])',g)
 p=Path('/run/splime81')/g
@@ -52,16 +54,30 @@ for label,args in [('watchdog_journal',['/usr/bin/journalctl','--no-pager','--ou
 b=json.dumps(out);assert len(b.encode())<=60000;print(b)
 """
 
-def command(d):return d.backend.ssh(d,['sudo','-n','/usr/bin/python3','-c',REMOTE,d.plan['generation']])
 
-def own_children(d,c):
+def command(d):
+    return d.backend.ssh(d, ["sudo", "-n", "/usr/bin/python3", "-c", REMOTE, d.plan["generation"]])
+
+
+def own_children(d, c):
     from spl.daemon.host_nested81 import proof
-    keys=set()
-    for row in c.execute("SELECT * FROM allocations WHERE state IN('reserved','preparing','starting','active','quarantined','draining')"):
-        meta=json.loads(row['consumer']or'{}');b=meta.get('infrastructure12')or{}
-        if b.get('keys')!=d.binding['keys']:continue
-        relation=proof(d.host,c,row)
-        if relation is None or b.get('allocations')!=d.binding['allocations'] or b.get('generation')!=d.plan['generation']:raise BackendError('qualification81_read_foreign_child')
-        keys.add(row['key'])
-    if len(keys)>1:raise BackendError('qualification81_read_multiple_children')
+
+    keys = set()
+    for row in c.execute(
+        "SELECT * FROM allocations WHERE state IN('reserved','preparing','starting','active','quarantined','draining')"
+    ):
+        meta = json.loads(row["consumer"] or "{}")
+        b = meta.get("infrastructure12") or {}
+        if b.get("keys") != d.binding["keys"]:
+            continue
+        relation = proof(d.host, c, row)
+        if (
+            relation is None
+            or b.get("allocations") != d.binding["allocations"]
+            or b.get("generation") != d.plan["generation"]
+        ):
+            raise BackendError("qualification81_read_foreign_child")
+        keys.add(row["key"])
+    if len(keys) > 1:
+        raise BackendError("qualification81_read_multiple_children")
     return keys

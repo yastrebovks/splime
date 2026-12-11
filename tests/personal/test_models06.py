@@ -76,12 +76,19 @@ def models(store):
     tech["runtime"]["binary_sha256"] = tech["identity"]["runtime_digest"]
     host = HostAuthority.open(store.home)
     allow_controlled_work(host)
-    host.select_execution_profile(dict(
-        schema_version=1, operation_id=new_id(), expected_revision=0,
-        mode="native_admission_monitoring", decision_ref="Synthetic model-file tests",
-    ))
+    host.select_execution_profile(
+        dict(
+            schema_version=1,
+            operation_id=new_id(),
+            expected_revision=0,
+            mode="native_admission_monitoring",
+            decision_ref="Synthetic model-file tests",
+        )
+    )
     life = host.lifecycle()
-    host.mutate("lifecycle", dict(schema_version=1, operation_id=new_id(), expected_revision=life["revision"], action="start"))
+    host.mutate(
+        "lifecycle", dict(schema_version=1, operation_id=new_id(), expected_revision=life["revision"], action="start")
+    )
     catalog = CatalogProvider(store, fixture_snapshot=seal(data))
     manager = ModelManager(store, host, catalog=catalog, transport=FixtureTransport(origin), test_budget_bytes=4 << 20)
     try:

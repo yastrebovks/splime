@@ -247,7 +247,16 @@ class PersonalStore(DomainStore):
             return self._outcome(row, identity, request_digest)
 
     def _decide_unaccepted(
-        self, caller: str, operation: str, key: str, request_digest: str, *, status: str, reason: str, _before_commit: Any = None, _guard: Any = None
+        self,
+        caller: str,
+        operation: str,
+        key: str,
+        request_digest: str,
+        *,
+        status: str,
+        reason: str,
+        _before_commit: Any = None,
+        _guard: Any = None,
     ) -> dict[str, Any]:
         identity = self._identity(caller, operation, key, request_digest)
         with self.transaction() as conn:
@@ -304,7 +313,15 @@ class PersonalStore(DomainStore):
         self, caller: str, operation: str, key: str, request_digest: str, *, reason: str
     ) -> dict[str, Any]:
         """Authoritative current rejection of an already registered intent."""
-        if reason not in {"summary_changed", "revision_conflict", "pin_missing", "revoked", "budget_exhausted", "queue_full", "runtime_unavailable"}:
+        if reason not in {
+            "summary_changed",
+            "revision_conflict",
+            "pin_missing",
+            "revoked",
+            "budget_exhausted",
+            "queue_full",
+            "runtime_unavailable",
+        }:
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
         identity = self._identity(caller, operation, key, request_digest)
         # _decide_unaccepted rechecks under its own transaction; missing must
@@ -395,8 +412,9 @@ class PersonalStore(DomainStore):
             if row["snapshot"] is None:
                 raise PersonalError(ErrorCode.RECEIPT_PENDING)
             snapshot = decode(row["snapshot"])
-            scope85=getattr(self,'solution85_guard',None)
-            if scope85:scope85(conn,caller,operation,key,snapshot)
+            scope85 = getattr(self, "solution85_guard", None)
+            if scope85:
+                scope85(conn, caller, operation, key, snapshot)
             if _guard is not None:
                 _guard(conn)
             context_digest = self._snapshot(conn, snapshot, current_draft=operation == "admit")
@@ -407,6 +425,7 @@ class PersonalStore(DomainStore):
                 if source["deleted"] or (operation == "schedule_occurrence" and source["paused"]):
                     raise PersonalError(ErrorCode.REVOKED)
                 from .calendar_pin18 import require
+
                 require(conn, self._schedule(conn, row["source_schedule"], row["source_revision"]))
                 conflicts = conn.execute(
                     "SELECT t.id,t.state FROM operations o JOIN tasks t ON o.task_id=t.id WHERE o.source_schedule=?",
@@ -444,8 +463,9 @@ class PersonalStore(DomainStore):
                 wall_deadline=deadline.isoformat().replace("+00:00", "Z"),
             )
             task_id, grant_id = new_id(), new_id()
-            guard=getattr(self,'campaign11_guard',None)
-            if guard:guard(conn,tasks=1)
+            guard = getattr(self, "campaign11_guard", None)
+            if guard:
+                guard(conn, tasks=1)
             conn.execute(
                 "INSERT INTO tasks VALUES(?,1,1,?,?,?,?, 'queued','admission','accepted',?,?)",
                 (
@@ -518,7 +538,12 @@ class PersonalStore(DomainStore):
         return outcome
 
     def save_schedule(
-        self, body: dict[str, Any], *, expected_revision: int, authorization: dict[str, Any] | None = None, _before_commit: Any = None
+        self,
+        body: dict[str, Any],
+        *,
+        expected_revision: int,
+        authorization: dict[str, Any] | None = None,
+        _before_commit: Any = None,
     ) -> dict[str, Any]:
         integer(expected_revision)
         body = validate("schedule", body)
@@ -562,6 +587,7 @@ class PersonalStore(DomainStore):
             )
             conn.execute("INSERT INTO schedule_versions VALUES(?,?,?)", (body["id"], body["revision"], encode(body)))
             from .calendar_pin18 import record
+
             record(conn, body)
             self._replace_roots(conn, "schedule", body["id"], [r["id"] for r in body["payload"]["input_refs"]])
             if body["paused"]:
@@ -639,7 +665,9 @@ class PersonalStore(DomainStore):
         with self.transaction() as conn:
             return self._schedule(conn, schedule_id, revision)
 
-    def prepare_occurrence(self, schedule_id: str, nominal_utc: str, *, expected_revision: int, _before_commit: Any = None) -> dict[str, Any]:
+    def prepare_occurrence(
+        self, schedule_id: str, nominal_utc: str, *, expected_revision: int, _before_commit: Any = None
+    ) -> dict[str, Any]:
         integer(expected_revision, minimum=1)
         nominal = nominal_seconds(nominal_utc)
         with self.transaction() as conn:
@@ -653,6 +681,7 @@ class PersonalStore(DomainStore):
                 raise PersonalError(ErrorCode.REVISION_CONFLICT, current_revision=body["revision"])
             from .calendar_pin18 import require
             from .timezones18 import zone
+
             require(conn, body)
             calendar = body["calendar"]
             local = timestamp(nominal_utc).astimezone(zone(calendar["timezone"]))
@@ -683,7 +712,11 @@ class PersonalStore(DomainStore):
                 self._pin(conn, ref["id"], "occurrence", f"{schedule_id}:{nominal}")
             if _before_commit is not None:
                 _before_commit(conn)
-            return dict(conn.execute("SELECT * FROM occurrences WHERE schedule_id=? AND nominal=?", (schedule_id, nominal)).fetchone())
+            return dict(
+                conn.execute(
+                    "SELECT * FROM occurrences WHERE schedule_id=? AND nominal=?", (schedule_id, nominal)
+                ).fetchone()
+            )
 
     def release_task_files(self, task_id: str) -> dict[str, Any]:
         """Explicit retention release, separate from archive; original evidence retained."""

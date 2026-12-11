@@ -47,17 +47,27 @@ def synthetic_only(monkeypatch):
         )
 
     constructor_defaults = host_resources.HostAuthority.__init__.__kwdefaults__
-    monkeypatch.setattr(host_resources.HostAuthority.__init__, "__kwdefaults__",
-                        {**constructor_defaults, "sample": sample})
+    monkeypatch.setattr(
+        host_resources.HostAuthority.__init__, "__kwdefaults__", {**constructor_defaults, "sample": sample}
+    )
     # These capacity/admission tests exercise an explicit synthetic 1 GiB / 2 CPU /
     # 8-process policy. Product first-run presets must not change their capacity
     # or turn the same deliberately over-cap request into an admitted request.
     # Historical producers import this same fixture with their archived API.
-    if 'initial_limits' in constructor_defaults:
+    if "initial_limits" in constructor_defaults:
         from spl.personal import resource_defaults
-        monkeypatch.setattr(resource_defaults, 'initial_limits', lambda _sample: dict(
-            memory_cap_bytes=1 << 30, os_reserve_bytes=4 << 30,
-            cpu_millicores=2000, processes=8, disk_reserve_bytes=1 << 30))
+
+        monkeypatch.setattr(
+            resource_defaults,
+            "initial_limits",
+            lambda _sample: dict(
+                memory_cap_bytes=1 << 30,
+                os_reserve_bytes=4 << 30,
+                cpu_millicores=2000,
+                processes=8,
+                disk_reserve_bytes=1 << 30,
+            ),
+        )
 
     def forbidden(*args, **kwargs):
         raise AssertionError("actual inventory forbidden in Review40")

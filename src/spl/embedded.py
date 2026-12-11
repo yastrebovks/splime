@@ -331,10 +331,12 @@ class PublicRunReceiptEmitter:
         }
         if set(payload) != expected:
             return
-        allowed,epoch=_personal_receipt_policy()
-        if not allowed:return
-        pending=dict(payload)
-        if epoch is not None:pending['_personal_privacy_epoch']=epoch
+        allowed, epoch = _personal_receipt_policy()
+        if not allowed:
+            return
+        pending = dict(payload)
+        if epoch is not None:
+            pending["_personal_privacy_epoch"] = epoch
         with self._pending_condition:
             try:
                 self._queue.put_nowait(pending)
@@ -373,9 +375,9 @@ class PublicRunReceiptEmitter:
         while True:
             document = self._queue.get()
             try:
-                epoch=document.pop('_personal_privacy_epoch',None)
-                allowed,current_epoch=_personal_receipt_policy()
-                if allowed and (epoch is None or epoch==current_epoch):
+                epoch = document.pop("_personal_privacy_epoch", None)
+                allowed, current_epoch = _personal_receipt_policy()
+                if allowed and (epoch is None or epoch == current_epoch):
                     self.transport.post_json("/public/v1/run-receipts", document)
             except Exception:
                 pass
@@ -424,22 +426,38 @@ _DEFAULT_RECEIPT_EMITTER = object()
 
 def _personal_receipt_policy() -> tuple[bool, str | None]:
     """An owning Personal may opt out; no identity is added to old receipts."""
-    path=os.environ.get('SPL_PERSONAL_TELEMETRY_POLICY')
-    if not path:return True,None
+    path = os.environ.get("SPL_PERSONAL_TELEMETRY_POLICY")
+    if not path:
+        return True, None
     import stat
+
     try:
-        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
-        with os.fdopen(fd,'r') as stream:
-            info=os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_mode&0o077 or info.st_size>4096:return False,None
-            value=json.load(stream)
-        if set(value)!={'enabled','privacy_epoch'} or type(value['enabled']) is not bool or not isinstance(value['privacy_epoch'],str):return False,None
-        return value['enabled'],value['privacy_epoch']
-    except (OSError,ValueError):return False,None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r") as stream:
+            info = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_nlink != 1
+                or info.st_mode & 0o077
+                or info.st_size > 4096
+            ):
+                return False, None
+            value = json.load(stream)
+        if (
+            set(value) != {"enabled", "privacy_epoch"}
+            or type(value["enabled"]) is not bool
+            or not isinstance(value["privacy_epoch"], str)
+        ):
+            return False, None
+        return value["enabled"], value["privacy_epoch"]
+    except (OSError, ValueError):
+        return False, None
 
 
 def _run_receipts_enabled(value: bool | None) -> bool:
-    if not _personal_receipt_policy()[0]:return False
+    if not _personal_receipt_policy()[0]:
+        return False
     if value is not None:
         return bool(value)
     raw = str(os.environ.get(PUBLIC_RUN_RECEIPTS_ENV, "1")).strip().casefold()
@@ -698,12 +716,17 @@ def verify_public_bundle(
                 # author-supplied compatibility claim.
                 from packaging.requirements import Requirement
                 from packaging.utils import canonicalize_name
-                captured = {("splime", "==" + row["version"], None)
-                            for row in graph if row["package"] == "splime"}
-                declared = {(canonicalize_name(requirement.name), str(requirement.specifier),
-                             str(requirement.marker) if requirement.marker else None)
-                            for item in manifest["framework_requirements"]
-                            for requirement in [Requirement(item["requirement"]) ]}
+
+                captured = {("splime", "==" + row["version"], None) for row in graph if row["package"] == "splime"}
+                declared = {
+                    (
+                        canonicalize_name(requirement.name),
+                        str(requirement.specifier),
+                        str(requirement.marker) if requirement.marker else None,
+                    )
+                    for item in manifest["framework_requirements"]
+                    for requirement in [Requirement(item["requirement"])]
+                }
                 if not captured or declared != captured:
                     raise ContractError("provided framework requirements disagree with captured SDK dependencies")
             descriptor = json.loads(content["object.json"])
@@ -2102,7 +2125,9 @@ class EmbeddedBackend:
                 validate_installed_framework(lock["executor"])
                 if "framework_requirements" in lock:
                     if PROVIDED_FRAMEWORK_CAPABILITY not in manifest.get("required_capabilities", []):
-                        raise ValueError("provided framework requirements need the signed provided-framework capability")
+                        raise ValueError(
+                            "provided framework requirements need the signed provided-framework capability"
+                        )
                     validate_framework_requirements(lock["framework_requirements"], executor=lock["executor"])
             return locks
         except ValueError as exc:

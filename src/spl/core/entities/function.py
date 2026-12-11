@@ -222,10 +222,15 @@ def serialize_function(func: FunctionType, tree: ast.FunctionDef | None = None) 
     names = set(get_dependency_names_from_bytecode(func))
     for expr in [*args.defaults, *(a.annotation for a in args.args if a.annotation is not None)]:
         names.update(get_dependency_names_from_bytecode(ast.unparse(expr)))
-    values = {name: func.__globals__[name] for name in sorted(names)
-              if name in func.__globals__ and is_captured_value(func.__globals__[name])}
-    assignments = [ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())],
-                              value=value_expression(value, name)) for name, value in values.items()]
+    values = {
+        name: func.__globals__[name]
+        for name in sorted(names)
+        if name in func.__globals__ and is_captured_value(func.__globals__[name])
+    }
+    assignments = [
+        ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=value_expression(value, name))
+        for name, value in values.items()
+    ]
     inline = InlineValues(values)
 
     return DFunction(

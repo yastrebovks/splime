@@ -1,4 +1,5 @@
 """Value snapshots for source-backed user functions, without pickle or eval."""
+
 from __future__ import annotations
 
 import ast
@@ -30,15 +31,19 @@ def value_expression(value: Any, name: str) -> ast.expr:
             active.add(id(item))
             try:
                 if type(item) is dict:
-                    return ast.Dict(keys=[build(k, depth + 1) for k in item],
-                                    values=[build(v, depth + 1) for v in item.values()])
+                    return ast.Dict(
+                        keys=[build(k, depth + 1) for k in item], values=[build(v, depth + 1) for v in item.values()]
+                    )
                 children = [build(child, depth + 1) for child in item]
                 if type(item) is list:
                     return ast.List(elts=children, ctx=ast.Load())
                 if type(item) is frozenset:
                     children.sort(key=ast.dump)
-                    return ast.Call(func=ast.Name(id="frozenset", ctx=ast.Load()),
-                                    args=[ast.Tuple(elts=children, ctx=ast.Load())], keywords=[])
+                    return ast.Call(
+                        func=ast.Name(id="frozenset", ctx=ast.Load()),
+                        args=[ast.Tuple(elts=children, ctx=ast.Load())],
+                        keywords=[],
+                    )
                 return ast.Tuple(elts=children, ctx=ast.Load())
             finally:
                 active.remove(id(item))

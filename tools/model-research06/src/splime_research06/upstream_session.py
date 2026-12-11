@@ -11,8 +11,17 @@ from typing import Any
 from spl.personal.model_transport import resolve_location
 from .core import Clock, Refusal, digest, encoded, require
 from .transport import Session
-from .upstream_contract import (CONTRACT, authorization, connection_credit, plan_hash, request_bytes,
-    REVALIDATION_HEADERS, AUTHORIZATION_RECORD_LIMIT, select_headers, observation_bytes)
+from .upstream_contract import (
+    CONTRACT,
+    authorization,
+    connection_credit,
+    plan_hash,
+    request_bytes,
+    REVALIDATION_HEADERS,
+    AUTHORIZATION_RECORD_LIMIT,
+    select_headers,
+    observation_bytes,
+)
 from .freshness import stamp, guard as freshness_guard, declared_expiry
 
 
@@ -108,26 +117,49 @@ class UpstreamSession(Session):
         return json.loads(row[0])
 
     def _expected(self, r: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
-        require(type(record) is dict and record.get("version") == 4
-                and len(encoded(record)) <= AUTHORIZATION_RECORD_LIMIT, "AUTHORIZATION_VERSION")
-        expected = authorization(self.plan, r, record.get("phase"), record.get("target"),
-            observation=record.get("observation"), approval=record.get("approval"),
-            continuation=self.continuation_hash, prior_attempt=record.get("prior_attempt"),
-            revalidation=record.get("request_headers") == REVALIDATION_HEADERS)
+        require(
+            type(record) is dict
+            and record.get("version") == 4
+            and len(encoded(record)) <= AUTHORIZATION_RECORD_LIMIT,
+            "AUTHORIZATION_VERSION",
+        )
+        expected = authorization(
+            self.plan,
+            r,
+            record.get("phase"),
+            record.get("target"),
+            observation=record.get("observation"),
+            approval=record.get("approval"),
+            continuation=self.continuation_hash,
+            prior_attempt=record.get("prior_attempt"),
+            revalidation=record.get("request_headers") == REVALIDATION_HEADERS,
+        )
         require(encoded(record) == encoded(expected), "AUTHORIZATION_DRIFT")
         return expected
 
     def _refresh_source(self, r: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
         require(self.continuation is not None, "CONTINUATION_REQUIRED", blocked=True)
         source = next((x for x in self.continuation["refresh_sources"] if x["resource"] == r["id"]), None)
-        require(source is not None and record["target"] == source["target"] == r["url"]
-                and record["observation"] == source["observation"]
-                and record["prior_attempt"] == source["prior_attempt"], "REFRESH_BINDING", blocked=True)
-        require(self.db.execute("SELECT resource,phase,target FROM attempts WHERE seq=?",
-            (source["prior_attempt"],)).fetchone() == (r["id"], "headers", r["url"]), "REFRESH_ATTEMPT_DRIFT")
+        require(
+            source is not None
+            and record["target"] == source["target"] == r["url"]
+            and record["observation"] == source["observation"]
+            and record["prior_attempt"] == source["prior_attempt"],
+            "REFRESH_BINDING",
+            blocked=True,
+        )
+        require(
+            self.db.execute(
+                "SELECT resource,phase,target FROM attempts WHERE seq=?", (source["prior_attempt"],)
+            ).fetchone()
+            == (r["id"], "headers", r["url"]),
+            "REFRESH_ATTEMPT_DRIFT",
+        )
         old = self.observation(source["observation"])
-        require(old["resource"] == r["id"] and old["target"] == r["url"] and old["phase"] == "headers",
-                "REFRESH_OBSERVATION_DRIFT")
+        require(
+            old["resource"] == r["id"] and old["target"] == r["url"] and old["phase"] == "headers",
+            "REFRESH_OBSERVATION_DRIFT",
+        )
         return source
 
     def authorize(self, r: dict[str, Any], record: dict[str, Any]) -> str:
@@ -137,7 +169,9 @@ class UpstreamSession(Session):
         if self.db.execute("SELECT 1 FROM authorizations WHERE hash=?", (h,)).fetchone():
             return h
         if record["phase"] in ("headers", "refresh"):
-            count = self.db.execute("SELECT count(*) FROM attempts WHERE resource=? AND phase='headers'", (r["id"],)).fetchone()[0]
+            count = self.db.execute(
+                "SELECT count(*) FROM attempts WHERE resource=? AND phase='headers'", (r["id"],)
+            ).fetchone()[0]
             require(count < CONTRACT["head_nodes"], "ATTEMPTS_EXHAUSTED")
         prior = []
         for oh, raw in self.db.execute("SELECT hash,record FROM observations"):
@@ -146,26 +180,47 @@ class UpstreamSession(Session):
         target = record["target"]
         if record["phase"] == "refresh":
             self._refresh_source(r, record)
-            require(not any(json.loads(x[0]).get("phase") == "refresh" and
-                    json.loads(x[0]).get("resource") == r["id"]
-                    for x in self.db.execute("SELECT record FROM authorizations")),
-                    "REFRESH_ALREADY_AUTHORIZED", blocked=True)
-            require(not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
-                    "REFRESH_ALREADY_USED", blocked=True)
+            require(
+                not any(
+                    json.loads(x[0]).get("phase") == "refresh" and json.loads(x[0]).get("resource") == r["id"]
+                    for x in self.db.execute("SELECT record FROM authorizations")
+                ),
+                "REFRESH_ALREADY_AUTHORIZED",
+                blocked=True,
+            )
+            require(
+                not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
+                "REFRESH_ALREADY_USED",
+                blocked=True,
+            )
         elif record["phase"] == "headers":
-            parent = next((x for x in prior if digest(encoded(x)) == record["observation"]
-                and x["resource"] == r["id"] and x["phase"] == "headers"
-                and x["status"] in (301,302,303,307,308) and x.get("location") == target), None)
-            require(target == r["url"] and record["observation"] is None or parent is not None,
-                    "AUTHORIZATION_UNKNOWN_EDGE", blocked=True)
+            parent = next(
+                (
+                    x
+                    for x in prior
+                    if digest(encoded(x)) == record["observation"]
+                    and x["resource"] == r["id"]
+                    and x["phase"] == "headers"
+                    and x["status"] in (301, 302, 303, 307, 308)
+                    and x.get("location") == target
+                ),
+                None,
+            )
+            require(
+                target == r["url"] and record["observation"] is None or parent is not None,
+                "AUTHORIZATION_UNKNOWN_EDGE",
+                blocked=True,
+            )
             seen = {x["target"] for x in prior if x["resource"] == r["id"] and x["phase"] == "headers"}
             require(target not in seen, "REDIRECT_CYCLE_OR_HEAD_ALREADY_OBSERVED", blocked=True)
             if parent is not None:
                 freshness_guard(parent, target)
         else:
             head = self.observation(record["observation"])
-            require(head["resource"] == r["id"] and head["target"] == target and head["phase"] == "headers",
-                    "AUTHORIZATION_OBSERVATION")
+            require(
+                head["resource"] == r["id"] and head["target"] == target and head["phase"] == "headers",
+                "AUTHORIZATION_OBSERVATION",
+            )
             self.check_head(r, head["status"], head["headers"])
             freshness_guard(head, target)
         self.db.execute("BEGIN IMMEDIATE")
@@ -175,8 +230,10 @@ class UpstreamSession(Session):
             work = self.db.execute("SELECT work FROM stage_policy").fetchone()[0]
             require(work + 5 <= CONTRACT["work_cap_seconds"], "UPSTREAM_WORK_EXHAUSTED")
             previous = self.db.execute("SELECT hash FROM authorizations ORDER BY seq DESC LIMIT 1").fetchone()
-            self.db.execute("INSERT INTO authorizations VALUES(?,?,?,?)",
-                (count+1, h, previous[0] if previous else None, encoded(record).decode()))
+            self.db.execute(
+                "INSERT INTO authorizations VALUES(?,?,?,?)",
+                (count + 1, h, previous[0] if previous else None, encoded(record).decode()),
+            )
             self.db.execute("UPDATE stage_policy SET work=work+5")
             self.db.commit()
         except BaseException:
@@ -185,7 +242,8 @@ class UpstreamSession(Session):
         return h
 
     def grant(self, r: dict[str, Any], h: Any, phase: str) -> dict[str, Any]:
-        previous = None; found = None
+        previous = None
+        found = None
         for seq, record_hash, prev, raw in self.db.execute("SELECT * FROM authorizations ORDER BY seq"):
             require(prev == previous and digest(raw.encode()) == record_hash, "AUTHORIZATION_LOG_DRIFT")
             previous = record_hash
@@ -205,22 +263,37 @@ class UpstreamSession(Session):
         target = grant["target"]
         head = self.observation(grant["observation"]) if phase == "body" else None
         if phase == "refresh":
-            require(not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
-                    "REFRESH_ALREADY_USED", blocked=True)
+            require(
+                not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
+                "REFRESH_ALREADY_USED",
+                blocked=True,
+            )
         if phase != "body":
-            targets = self.db.execute("SELECT target FROM attempts WHERE resource=? AND phase='headers'", (r["id"],)).fetchall()
+            targets = self.db.execute(
+                "SELECT target FROM attempts WHERE resource=? AND phase='headers'", (r["id"],)
+            ).fetchall()
             require(len(targets) < CONTRACT["head_nodes"], "ATTEMPTS_EXHAUSTED")
             require(phase == "refresh" or (target,) not in targets, "HEAD_RETRY_NOT_ALLOWED", blocked=True)
         # A retained body can be replayed without requesting the expired URL again.
-        retained = phase == "body" and self.db.execute("SELECT 1 FROM resources WHERE key=? AND state='complete'",
-            ("input-" + digest(r["id"].encode()),)).fetchone()
+        retained = (
+            phase == "body"
+            and self.db.execute(
+                "SELECT 1 FROM resources WHERE key=? AND state='complete'",
+                ("input-" + digest(r["id"].encode()),),
+            ).fetchone()
+        )
         if head is not None:
             self.check_head(r, head["status"], head["headers"])
         if phase != "refresh" and grant["observation"] is not None and not retained:
             freshness_guard(self.observation(grant["observation"]), target)
-        request_bytes(r, target, phase, validator=head["headers"]["etag"] if head else None,
+        request_bytes(
+            r,
+            target,
+            phase,
+            validator=head["headers"]["etag"] if head else None,
             fixture_nonce=self.connector.origin.nonce if self.plan["scope"] == "synthetic" else None,
-            revalidation=bool(grant["request_headers"]))
+            revalidation=bool(grant["request_headers"]),
+        )
         return grant
 
     @staticmethod
@@ -268,31 +341,46 @@ class UpstreamSession(Session):
             "RESPONSE_RANGE",
         )
 
-    def credit(self, r: dict[str, Any], phase: str, target: str, *, grant: Any = None, before: Any = None) -> int:
+    def credit(
+        self, r: dict[str, Any], phase: str, target: str, *, grant: Any = None, before: Any = None
+    ) -> int:
         self.retained()
         self.db.execute("BEGIN IMMEDIATE")
         try:
             stored_phase = "headers" if phase == "refresh" else phase
-            targets = self.db.execute("SELECT target FROM attempts WHERE resource=? AND phase=?",
-                (r["id"], stored_phase)).fetchall()
-            require(len(targets) < CONTRACT["head_nodes" if stored_phase == "headers" else "get_attempts"],
-                    "ATTEMPTS_EXHAUSTED")
+            targets = self.db.execute(
+                "SELECT target FROM attempts WHERE resource=? AND phase=?", (r["id"], stored_phase)
+            ).fetchall()
+            require(
+                len(targets) < CONTRACT["head_nodes" if stored_phase == "headers" else "get_attempts"],
+                "ATTEMPTS_EXHAUSTED",
+            )
             if phase == "refresh":
                 self._refresh_source(r, grant)
-                require(not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
-                        "REFRESH_ALREADY_USED", blocked=True)
+                require(
+                    not self.db.execute("SELECT 1 FROM refresh_uses WHERE resource=?", (r["id"],)).fetchone(),
+                    "REFRESH_ALREADY_USED",
+                    blocked=True,
+                )
             else:
-                require(phase != "headers" or (target,) not in targets, "HEAD_RETRY_NOT_ALLOWED", blocked=True)
+                require(
+                    phase != "headers" or (target,) not in targets, "HEAD_RETRY_NOT_ALLOWED", blocked=True
+                )
             debit = self.db.execute("SELECT debit FROM policy").fetchone()[0]
             work = self.db.execute("SELECT work FROM stage_policy").fetchone()[0]
             require(debit + connection_credit() <= self.budget, "APPLICATION_BUDGET")
             require(work + 5 <= CONTRACT["work_cap_seconds"], "UPSTREAM_WORK_EXHAUSTED")
-            seq = self.db.execute("INSERT INTO attempts(resource,phase,target) VALUES(?,?,?)",
-                (r["id"], stored_phase, target)).lastrowid
+            seq = self.db.execute(
+                "INSERT INTO attempts(resource,phase,target) VALUES(?,?,?)", (r["id"], stored_phase, target)
+            ).lastrowid
             if phase == "refresh":
-                self.db.execute("INSERT INTO refresh_uses VALUES(?,?,?,?)",
-                    (r["id"], self.continuation_hash, digest(encoded(grant)), seq))
-            self.db.execute("INSERT INTO request_times VALUES(?,?,NULL,NULL)", (seq, encoded(before or stamp()).decode()))
+                self.db.execute(
+                    "INSERT INTO refresh_uses VALUES(?,?,?,?)",
+                    (r["id"], self.continuation_hash, digest(encoded(grant)), seq),
+                )
+            self.db.execute(
+                "INSERT INTO request_times VALUES(?,?,NULL,NULL)", (seq, encoded(before or stamp()).decode())
+            )
             self.db.execute("UPDATE policy SET debit=debit+?", (connection_credit(),))
             self.db.execute("UPDATE stage_policy SET work=work+5")
             self.db.commit()
@@ -520,10 +608,19 @@ class UpstreamSession(Session):
                     errors.append(e)
             if attempt_seq is not None:
                 try:
-                    self.db.execute("UPDATE request_times SET after=?,outcome=? WHERE attempt_seq=? AND after IS NULL",
-                        (encoded(dict(at=stamp(), physical_end_proven=self.connector.end_proven
-                            and not self.fd_end_unknown)).decode(),
-                         "COMPLETED" if failure is None and not errors else "ERROR", attempt_seq))
+                    self.db.execute(
+                        "UPDATE request_times SET after=?,outcome=? WHERE attempt_seq=? AND after IS NULL",
+                        (
+                            encoded(
+                                dict(
+                                    at=stamp(),
+                                    physical_end_proven=self.connector.end_proven and not self.fd_end_unknown,
+                                )
+                            ).decode(),
+                            "COMPLETED" if failure is None and not errors else "ERROR",
+                            attempt_seq,
+                        ),
+                    )
                     self.db.commit()
                 except BaseException as e:
                     errors.append(e)
@@ -531,6 +628,7 @@ class UpstreamSession(Session):
             if errors:
                 self.physical_end_unknown = self.physical_end_unknown or not self.connector.end_proven
                 from .fd_lifecycle import append_cleanup, cleanup_record
+
                 if failure is not None:
                     append_cleanup(failure, [cleanup_record(e, "request-cleanup") for e in errors])
                 else:

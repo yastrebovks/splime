@@ -13,9 +13,11 @@ MAX_ARGUMENTS = 128
 
 def valid_argv(value: object) -> bool:
     shape = bool(
-        isinstance(value, list) and 0 < len(value) <= MAX_ARGUMENTS
+        isinstance(value, list)
+        and 0 < len(value) <= MAX_ARGUMENTS
         and all(isinstance(v, str) and "\0" not in v and len(v) <= MAX_ARGUMENT_BYTES for v in value)
-        and value[0] and Path(value[0]).is_absolute()
+        and value[0]
+        and Path(value[0]).is_absolute()
     )
     if not shape or not isinstance(value, list):
         return False
@@ -62,8 +64,12 @@ def native_argv(pid: int) -> list[str] | None:
             libc = ctypes.CDLL(None, use_errno=True)
             sysctl = libc.sysctl
             sysctl.argtypes = [
-                ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
-                ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.c_uint,
+                ctypes.c_void_p,
+                ctypes.POINTER(ctypes.c_size_t),
+                ctypes.c_void_p,
+                ctypes.c_size_t,
             ]
             sysctl.restype = ctypes.c_int
             # Fixed bound also covers the environment present in the OS buffer;
@@ -73,7 +79,7 @@ def native_argv(pid: int) -> list[str] | None:
             mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
             if sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0 or size.value > len(buf):
                 return None
-            return darwin_argv(buf.raw[:size.value])
+            return darwin_argv(buf.raw[: size.value])
         if sys.platform.startswith("linux"):
             with (Path("/proc") / str(pid) / "cmdline").open("rb") as stream:
                 raw = stream.read(MAX_ARGUMENT_BYTES + 1)
@@ -91,7 +97,10 @@ def same_argv(a: list[str], b: list[str]) -> bool:
     try:
         left, right = Path(a[0]).resolve(), Path(b[0]).resolve()
         framework = Path(sys.base_prefix) / "Resources/Python.app/Contents/MacOS/Python"
-        interpreters = {Path(sys.executable).resolve(), Path(getattr(sys, "_base_executable", sys.executable)).resolve()}
+        interpreters = {
+            Path(sys.executable).resolve(),
+            Path(getattr(sys, "_base_executable", sys.executable)).resolve(),
+        }
         alias = sys.platform == "darwin" and (
             (left in interpreters and right == framework) or (right in interpreters and left == framework)
         )
