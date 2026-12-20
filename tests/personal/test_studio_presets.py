@@ -93,6 +93,18 @@ def test_agent_step_output_uses_the_saved_answer_not_nullable_result(python_serv
     assert output['result']==answer and s.studio.result_text(output['result'])==answer
 
 
+@pytest.mark.parametrize('state,ended',[
+    ('preparing_environment',False),('installing_dependencies',False),('running',False),
+    ('queued',False),('unknown',False),('succeeded',True),('failed',True),('cancelled',True),
+])
+def test_function_end_requires_terminal_task_not_an_old_preparation_exit(python_service,monkeypatch,state,ended):
+    child={'id':new_id(),'state':state,'exit_confirmed':True,'result':None,'model_usage':{'tokens':0}}
+    monkeypatch.setattr(python_service,'task',lambda entity:deepcopy(child))
+    result=python_service.service.studio._status('function',{'child_id':child['id']})
+    assert result['state']==state and result['end_confirmed'] is ended
+    assert child['exit_confirmed'] is True  # The projection does not rewrite history.
+
+
 def test_test_run_snapshot_does_not_rewrite_saved_preset(python_service,monkeypatch):
     studio=python_service.service.studio;config=text_config();card=studio.save({'name':'Saved','config':config})
     monkeypatch.setattr(studio,'resolve_models',lambda c,inputs=None:[])

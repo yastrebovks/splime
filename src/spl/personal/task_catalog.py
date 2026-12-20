@@ -79,7 +79,14 @@ def model_document(profile):
     qualified=profile.get('qualification')
     measured=isinstance(qualified,dict) and not qualified.get('stale') and qualified.get('status') not in ('NOT_RUN',None)
     size=profile.get('bytes',0)
-    return {'id':profile['id'],'kind':'model_profile','title':profile['title'],'aliases':profile.get('aliases',[]),
+    states=[state]
+    if profile.get('library'):
+        readiness=profile.get('readiness',{}).get('state')
+        if readiness!='ready' and 'ready' in states:states.remove('ready')
+        if readiness and readiness not in states:states.append(readiness)
+        if profile['library']['files_status']=='complete':states.append('downloaded')
+    elif state in ('ready','in_cache','needs_setup'):states.append('downloaded')
+    return {'id':profile['id'],'kind':'model_profile','title':profile.get('display_name',profile['title']),'aliases':[profile['title'],*profile.get('aliases',[])],
         # A query may map "coding" to Chat without advertising every chat
         # model as a coding specialist. Specialties come from that model's
         # own aliases/description, rather than shared routing synonyms.
@@ -87,7 +94,7 @@ def model_document(profile):
         'publisher':profile.get('publisher',''),'languages':languages,'bytes':size,'profile':profile,
         'url':'#library/models?model='+profile['id'],'subtitle':profile.get('description_short',''),
         'recommended':bool(profile.get('recommended')),'badges':[state,'Measured on this computer' if measured else 'Not measured'],
-        'facets':{'task':tasks,'status':[state,'downloaded'] if state in ('ready','in_cache','needs_setup') else [state],
+        'facets':{'task':tasks,'status':states,
                   'fit':fits,'license':license_facets,'language':language_codes,'verified':'qualified' if measured else 'not_measured',
                   'accelerator':[k for k,v in profile.get('acceleration',{}).items() if v],
                   'placement':list(profile.get('placement',{})),
@@ -138,12 +145,17 @@ class PersonalSearch:
         scores=self.semantic.scores(index,q,self.service.experience.preferences()) if options.get('sort','best_match')=='best_match' else None
         return index.search(q,semantic_scores=scores,**options)
     def catalog(self,query):
-        allowed={'q','task','fit','placement','license','language','size','status','verified','sort','model','run_on','context_tokens','ignore'}
+        allowed={'q','task','fit','placement','license','language','size','status','verified','sort','model','run_on','context_tokens','ignore','scope','limit','offset'}
         if set(query)-allowed:raise ValueError('Unknown catalog facet.')
-        facets={k:v.split(',') for k,v in query.items() if k not in {'q','sort','model','run_on','context_tokens','ignore'} and v}
+        scope=query.get('scope','all')
+        if scope not in {'all','my','discover'}:raise ValueError('Unknown catalog scope.')
+        try:limit=int(query.get('limit',100));offset=int(query.get('offset',0))
+        except (TypeError,ValueError):raise ValueError('Use an integer catalog limit and offset.') from None
+        if not 1<=limit<=100 or offset<0:raise ValueError('Use a limit of 1 to 100 and a nonnegative offset.')
+        facets={k:v.split(',') for k,v in query.items() if k not in {'q','sort','model','run_on','context_tokens','ignore','scope','limit','offset'} and v}
         ignored=set(query.get('ignore','').split(','))-{''}
         if ignored-{'task','language','license','accelerator','status','fit','max_bytes','exclude_accelerator'}:raise ValueError('Unknown recognized facet.')
-        sort={'size_asc':'smallest','size_desc':'largest'}.get(query.get('sort'),query.get('sort','best_match'))
+        sort={'size_asc':'smallest','size_desc':'largest'}.get(query.get('sort'),query.get('sort','name' if scope=='my' else 'best_match'))
         configuration=None
         if 'run_on' in query or 'context_tokens' in query:
             from .local_python.service import PythonFailure
@@ -153,9 +165,17 @@ class PersonalSearch:
         target=query.get('placement') if query.get('placement') in {'host','docker'} else None
         arguments={**({'configuration':configuration} if configuration else {}),**({'placement':target} if target else {})}
         base=self.service.local_ai.catalog(**arguments)
+        from .model_inventory import project
+        all_profiles=project(self.service,base['profiles'])
+        local_total=sum(p['library']['member'] for p in all_profiles)
+        saved_components={c['storage_key']:c['saved_bytes'] for p in all_profiles if p['library']['member'] for c in p['library']['components'] if c['storage_key']}
+        base={**base,'profiles':[p for p in all_profiles if scope!='my' or p['library']['member']]}
+        unfiltered_total=len(base['profiles'])
+        selected_profile=next((p for p in all_profiles if p['id']==query.get('model')),None)
         if query.get('model'):
             from .model_details import details
-            base={**base,'profiles':[details(self.service,p) if p['id']==query['model'] else p for p in base['profiles']]}
+            if selected_profile and not selected_profile.get('pending_import'):selected_profile=details(self.service,selected_profile)
+            base={**base,'profiles':[selected_profile if p['id']==query['model'] else p for p in base['profiles']]}
         # A catalog response uses one readiness/configuration snapshot for its
         # cards, facets and search-model selector. The shared palette index may
         # have been built while an asynchronous setup was still finishing.
@@ -165,9 +185,11 @@ class PersonalSearch:
             document=model_document(profile);document.pop('profile');documents.append(document)
         index=SearchIndex(documents)
         scores=self.semantic.scores(index,query.get('q',''),self.service.experience.preferences()) if sort=='best_match' else None
-        result=index.search(query.get('q',''),scope='models',facets=facets,limit=100,sort=sort,semantic_scores=scores,ignore_parsed=ignored)
+        result=index.search(query.get('q',''),scope='models',facets=facets,limit=limit,offset=offset,sort=sort,semantic_scores=scores,ignore_parsed=ignored,query_counts=True)
         return {**base,'digest':self.service.local_ai.digest,'profiles':[{**profiles[d['id']],'search_matched':d['matched']} for d in result['results']],
-                'semantic_profiles':[{'id':p['id'],'title':p['title']} for p in base['profiles'] if p['kind']=='embedding' and p['state']=='ready'],
+                'semantic_profiles':[{'id':p['id'],'title':p['title']} for p in all_profiles if p['kind']=='embedding' and p['state']=='ready'],
+                'selected_profile':selected_profile,
+                'scope':scope,'offset':offset,'limit':limit,'local_total':local_total,'local_saved_bytes':sum(saved_components.values()),'unfiltered_total':unfiltered_total,'has_more':offset+limit<result['total'],
                 **{k:result[k] for k in ('query','parsed_facets','facet_counts','total')}}
 
 def accepts_options(profile,task,options,input=None):

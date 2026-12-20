@@ -946,6 +946,8 @@ def test_docker_mixed_input_uses_safe_staging_and_preserves_hardening(
 
 
 def _docker_available() -> bool:
+    if os.environ.get("SPL_GOLDEN_DOCKER") == "0":
+        return False
     if shutil.which("docker") is None:
         return False
     completed = subprocess.run(

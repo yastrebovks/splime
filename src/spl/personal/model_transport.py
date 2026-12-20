@@ -23,6 +23,9 @@ HEADER_LIMIT = 8192
 CHUNK = 65536
 MAX_REDIRECTS = 3
 MAX_ATTEMPTS = 3
+# Bound pathological resolver output, without treating a normal CDN address
+# pool (or duplicate resolver rows) as an unsafe destination.
+MAX_DNS_ROWS = 1024
 PRODUCTION_HOSTS = frozenset(
     {
         "huggingface.co",
@@ -117,17 +120,26 @@ class HTTPTransport:
         def resolve() -> None:
             try:
                 answer.append(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
-            except Exception:
+            except (OSError, UnicodeError):
                 answer.append(None)
 
         self.resolver = Thread(target=resolve, name="splime-model-dns", daemon=True)
         self.resolver.start()
         self.resolver.join(2)
         if self.resolver.is_alive():
+            self.observation({'kind': 'dns_error', 'host': host, 'code': 'source_dns_timeout'})
             raise ModelError("source_dns_timeout")
         rows = answer[0]
-        if not rows or len(rows) > 16 or any(not public_address(r[4][0]) for r in rows):
+        if not rows:
+            self.observation({'kind': 'dns_error', 'host': host, 'code': 'source_dns_failed'})
+            raise ModelError('source_dns_failed')
+        if len(rows) > MAX_DNS_ROWS:
+            self.observation({'kind': 'dns_error', 'host': host, 'code': 'source_dns_limit', 'rows': len(rows)})
+            raise ModelError('source_dns_limit')
+        if any(not public_address(r[4][0]) for r in rows):
+            self.observation({'kind': 'dns_error', 'host': host, 'code': 'source_address_denied', 'rows': len(rows)})
             raise ModelError("source_address_denied")
+        self.observation({'kind': 'dns', 'host': host, 'rows': len(rows)})
         return cast(list[tuple[Any, ...]], rows)
 
     def wait_owned(self) -> None:
@@ -144,7 +156,10 @@ class HTTPTransport:
             sock.connect(selected[4])
             peer = ipaddress.ip_address(sock.getpeername()[0])
             expected = ipaddress.ip_address(selected[4][0])
-            if peer != expected or (not self.fixture and not public_address(str(peer))):
+            if peer != expected:
+                self.observation({'kind': 'connection_error', 'host': host, 'code': 'source_connection_address_mismatch'})
+                raise ModelError('source_connection_address_mismatch')
+            if not self.fixture and not public_address(str(peer)):
                 raise ModelError("source_address_denied")
             if scheme == "https":
                 context = ssl.create_default_context(cafile=certifi.where())

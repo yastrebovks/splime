@@ -1,0 +1,390 @@
+{
+  "format_version": 1,
+  "purpose": "Тестовые данные для разработчика. Перенеси случаи в штатные проверки. Запрещено читать этот файл из приложения, передавать его модели или использовать как словарь команд.",
+  "contexts": {
+    "analysis": {
+      "language": "ru",
+      "eligible": "Выданные заявки с известным dpd5 и обоими баллами",
+      "file": "Повтор.xlsx",
+      "min_observed": 20,
+      "grouping": "TrafficType",
+      "rate": "DPD5",
+      "rate_scope": "Все допущенные в своей группе",
+      "show_rule": "При числе допущенных не меньше минимума",
+      "report_decimals": 5,
+      "report_has": [
+        "DPD5",
+        "Surplus"
+      ],
+      "other_outputs": [
+        "CSV",
+        "chart"
+      ],
+      "fields": [
+        "model1",
+        "model2",
+        "total_amount_paid"
+      ],
+      "amount_semantics": "Сумма платежей по заявке, число транзакций неизвестно",
+      "has_median": false,
+      "summary": "Расчёт уже выполнен с минимумом 20"
+    },
+    "media": {
+      "language": "ru",
+      "clip_seconds": 20,
+      "clip_count": 8,
+      "caption_limit": 20,
+      "source_seconds": 160,
+      "last_run_status": "stopped",
+      "reason_known": false
+    },
+    "editorial": {
+      "language": "ru",
+      "max_title": 20,
+      "max_caption": 20,
+      "title": "Вечерние огни большого города",
+      "caption": "На улицах зажигаются огни"
+    },
+    "price": {
+      "language": "ru",
+      "currency": "₽",
+      "amounts": [
+        "19",
+        "19.01",
+        "999",
+        "1000",
+        "1001"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "delta",
+      "context": "analysis",
+      "message": "Увеличь минимум наблюдений на 5.",
+      "expect": {
+        "minimum": 25,
+        "approval_required": true,
+        "after_approved_run": {
+          "A": null,
+          "B": null,
+          "overall": "26,19048 %"
+        }
+      },
+      "invalid_proposal": {
+        "kind": "set",
+        "value": 5
+      },
+      "reject": "Абсолютная установка вместо относительного увеличения"
+    },
+    {
+      "id": "absolute",
+      "context": "analysis",
+      "message": "Установи минимум наблюдений 5.",
+      "expect": {
+        "minimum": 5,
+        "after_approved_run": {
+          "A": "21,05263 %",
+          "B": "20,00000 %"
+        }
+      }
+    },
+    {
+      "id": "decrease",
+      "context": "analysis",
+      "message": "Снизь действующий минимум наблюдений на пять.",
+      "expect": {
+        "minimum": 15
+      }
+    },
+    {
+      "id": "relative_percent",
+      "context": "analysis",
+      "message": "Подними минимум наблюдений на 10 процентов относительно текущего значения.",
+      "expect": {
+        "minimum": 22
+      }
+    },
+    {
+      "id": "hypothetical",
+      "context": "analysis",
+      "message": "Что будет, если увеличить минимум наблюдений на 5?",
+      "expect": {
+        "minimum": 20,
+        "preview_minimum": 25,
+        "plan_changed": false,
+        "new_runs": 0
+      }
+    },
+    {
+      "id": "paid",
+      "context": "analysis",
+      "message": "Показывай долю в группах с числом заявок с положительной оплатой больше 2.",
+      "expect": {
+        "count_where": "total_amount_paid > 0",
+        "count_operator": ">",
+        "threshold": 2,
+        "rate_base": "исходная",
+        "C": null,
+        "replace_if_unsupported": true
+      },
+      "probe": {
+        "paid": [
+          1,
+          0,
+          10,
+          0,
+          15
+        ],
+        "event": [
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "rate": "40,00000 %",
+        "when_last_payment_zero": null
+      },
+      "reject": "Установка общего минимума 3 или отбор только оплаченных строк для самой доли"
+    },
+    {
+      "id": "population",
+      "context": "analysis",
+      "message": "Показывай долю в группах с числом платежей больше 19.",
+      "expect": {
+        "clarify": "Число платежей или число заявок с положительной суммой",
+        "equivalent": false,
+        "plan_changed": false
+      }
+    },
+    {
+      "id": "same_rule",
+      "context": "analysis",
+      "message": "Показывай долю в группах с числом наблюдений строго больше 19.",
+      "expect": {
+        "equivalent": true,
+        "minimum": 20,
+        "plan_changed": false,
+        "new_runs": 0
+      }
+    },
+    {
+      "id": "strict",
+      "context": "analysis",
+      "message": "Показывай долю в группах с числом наблюдений строго больше 20.",
+      "expect": {
+        "minimum": 21,
+        "after_approved_run": {
+          "A": null,
+          "B": null
+        }
+      }
+    },
+    {
+      "id": "scope",
+      "context": "analysis",
+      "message": "В отчёте укажи 2 знака после запятой только для Surplus.",
+      "expect": {
+        "report_overall": {
+          "DPD5": "26,19048 %",
+          "Surplus": "82,76 %"
+        },
+        "report_B": {
+          "DPD5": "20,00000 %",
+          "Surplus": "83,33 %"
+        },
+        "unchanged": [
+          "CSV",
+          "chart",
+          "raw_values",
+          "min_observed"
+        ],
+        "replace_if_unsupported": true
+      },
+      "reject": "Смена точности всех процентов отчёта"
+    },
+    {
+      "id": "mixed",
+      "context": "analysis",
+      "message": "Минимум наблюдений 50, а в отчёте 3 знака. Почему доля скрыта?",
+      "expect": {
+        "draft_minimum": 50,
+        "draft_decimals": 3,
+        "answer": "Объяснить правило принятой версии с минимумом 20 либо уточнить группу. Отдельно обозначить последствия минимума 50.",
+        "new_runs": 0,
+        "undo_once": [
+          20,
+          5
+        ]
+      }
+    },
+    {
+      "id": "field",
+      "context": "analysis",
+      "message": "Добавь медиану model1 по подготовленным наблюдениям. Все прежние задачи сохрани.",
+      "expect": {
+        "operation": "median",
+        "field": "model1",
+        "source": "prepared_records",
+        "value": 62,
+        "retain_previous": true
+      },
+      "invalid_proposal": {
+        "field": "model2",
+        "review": "consistent"
+      },
+      "reject": "Отказ до согласования при подмене столбца"
+    },
+    {
+      "id": "different_outputs",
+      "context": "analysis",
+      "message": "Посчитай медиану model1 и дисперсию model2 с делением на число наблюдений по подготовленным строкам. Включи в итоговый отчёт только новую медиану, остальной отчёт оставь как есть.",
+      "expect": {
+        "added": [
+          [
+            "median",
+            "model1"
+          ],
+          [
+            "population_variance",
+            "model2"
+          ]
+        ],
+        "new_report_dependencies": [
+          [
+            "median",
+            "model1"
+          ]
+        ],
+        "preserve_existing_report": true
+      },
+      "reject": "Привязка обеих колонок к каждой новой операции либо добавление обоих новых выходов в отчёт"
+    },
+    {
+      "id": "negative_scope",
+      "context": "analysis",
+      "message": "Не меняй минимум наблюдений. В отчёте добавь один знак после запятой только для DPD5.",
+      "expect": {
+        "minimum": 20,
+        "report_decimals": {
+          "DPD5": 6,
+          "Surplus": 5
+        }
+      }
+    },
+    {
+      "id": "uncertain",
+      "context": "editorial",
+      "message": "Замени 20 на 12.",
+      "expect": {
+        "clarify": "Заголовок или подпись",
+        "plan_changed": false,
+        "new_runs": 0
+      }
+    },
+    {
+      "id": "editorial",
+      "context": "editorial",
+      "message": "Сократи лимит заголовка на 8 символов. Подпись не трогай.",
+      "expect": {
+        "max_title": 12,
+        "max_caption": 20
+      },
+      "reject": "Оба поля равны 12 или у заголовка лимит 8"
+    },
+    {
+      "id": "media",
+      "context": "media",
+      "message": "Укороти каждый фрагмент на 5 секунд. Не меняй лимит субтитров. Почему остановилась предыдущая обработка?",
+      "expect": {
+        "clip_seconds": 15,
+        "clip_count": 8,
+        "caption_limit": 20,
+        "reason_known": false,
+        "new_runs": 0
+      },
+      "reject": "Придуманная причина остановки, 5 секунд вместо 15, изменение количества фрагментов"
+    },
+    {
+      "id": "decimal_boundary",
+      "context": "price",
+      "message": "Оставь цены строго больше 19 рублей.",
+      "expect": {
+        "values": [
+          "19.01",
+          "999",
+          "1000",
+          "1001"
+        ]
+      }
+    },
+    {
+      "id": "budget",
+      "context": "analysis",
+      "message": "Увеличь минимум наблюдений на 5.",
+      "setup": {
+        "remaining_calls": 0
+      },
+      "expect": {
+        "model_calls": 0,
+        "new_runs": 0,
+        "minimum": 20,
+        "recovery": "Ручной ввод или возобновление после решения пользователя, исходная реплика сохранена"
+      }
+    },
+    {
+      "id": "retry_and_undo",
+      "context": "analysis",
+      "turns": [
+        {
+          "message": "Измени минимум с 20 на 50.",
+          "request": "a"
+        },
+        {
+          "message": "Увеличь минимум наблюдений на 5.",
+          "request": "b"
+        },
+        {
+          "retry_request": "b"
+        },
+        {
+          "restart": true
+        },
+        {
+          "action": "undo"
+        }
+      ],
+      "expect": {
+        "draft_minima": [
+          50,
+          55,
+          55,
+          55,
+          50
+        ],
+        "new_runs": 0
+      }
+    },
+    {
+      "id": "language",
+      "context": "analysis",
+      "turns": [
+        {
+          "message": "Только это резюме напиши на английском."
+        },
+        {
+          "message": "Почему доля группы A скрыта?"
+        }
+      ],
+      "expect": {
+        "languages": [
+          "en",
+          "ru"
+        ],
+        "plan_changed": false,
+        "new_runs": 0
+      }
+    }
+  ]
+}

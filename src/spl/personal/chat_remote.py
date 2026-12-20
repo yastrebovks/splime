@@ -12,6 +12,7 @@ from .validation import new_id,loads
 from .model_catalog import ModelError
 from .errors import PersonalError
 from .chat_settings import sampling
+from .remote_profiles import payload,check_response
 
 class RemoteAgentModel:
     def __init__(self,chats,context):
@@ -20,6 +21,9 @@ class RemoteAgentModel:
         self.loaded={'context_tokens':context['settings']['context_tokens']}
     def load(self,*args,**kwargs):return None
     def chat(self,value,**kwargs):
+        value=deepcopy(value)
+        if kwargs.get('prepare_messages'):
+            value['messages']=kwargs['prepare_messages'](self,value)
         key=new_id();cancel=Event();record={'cancel':cancel,'connection':None}
         with self.lock:self.generations[key]={'id':key,'state':'queued','text':'','reasoning':'','tool_calls':[],'request_end_confirmed':False,'input_tokens':0,'output_tokens':0,'usage_confirmed':False,'native_dispatch_started':False,'backend':'Remote','profile_id':self.context['model'],'error':None}
         if kwargs.get('on_accepted'):kwargs['on_accepted'](self.generation(key))
@@ -42,14 +46,23 @@ class RemoteAgentModel:
         conn=None;response=None
         text=reasoning='';calls={};finish=None;complete=False;error=None;code=None
         try:
-            provider=self.chats._provider(self.context['provider_id']);conn,path=self.chats._connection(provider,seconds=5);job['connection']=conn
+            provider=self.chats._provider(self.context['provider_id']);conn,path=self.chats._connection(provider,seconds=min(60,self.context['budgets']['seconds']));job['connection']=conn
             if job['cancel'].is_set():return
-            body={'model':self.context['model'],'messages':value['messages'],'max_tokens':value['max_tokens'],'stream':True,'stream_options':{'include_usage':True},**sampling(self.context['settings'],remote=True)}
-            if value['tools']:body.update(tools=value['tools'],tool_choice='auto',parallel_tool_calls=False)
+            body=payload(provider,self.context['model'],value['messages'],value['max_tokens'],
+                         sampling(self.context['settings'],remote=True),agent=True)
+            if value['tools'] and value.get('schema'):raise ModelError('schema_with_tools')
+            if value['tools']:
+                body.update(tools=value['tools'],tool_choice='required' if self.context.get('planning_mode')=='required' else 'auto')
+                if provider.get('protocol')!='minimal':body['parallel_tool_calls']=False
+            if value.get('schema') and not self.context.get('outline'):
+                from .inference_adapter import output_schema
+                body['response_format']={'type':'json_schema','json_schema':{'name':'response','strict':True,'schema':output_schema(value['schema'])}}
+            elif value.get('schema') and provider.get('protocol')!='minimal':
+                body['response_format']={'type':'json_object'}
             self._set(key,native_dispatch_started=True)
             conn.request('POST',path+'/chat/completions',json.dumps(body),{'Content-Type':'application/json','Authorization':'Bearer '+self.chats.service.mcp.secrets.get(provider['secret_ref'])})
             response=conn.getresponse()
-            if response.status!=200 or not response.getheader('Content-Type','').startswith('text/event-stream'):raise ModelError('remote_chat_refused')
+            check_response(response)
             deadline=time.monotonic()+min(180,self.context['budgets']['seconds']);total=0
             while not job['cancel'].is_set():
                 if time.monotonic()>deadline:raise TimeoutError()
@@ -81,14 +94,19 @@ class RemoteAgentModel:
                         if len(call['id'])>256 or len(call['name'])>128 or len(call['arguments'].encode())>65536:raise ModelError('native_tool_calls_invalid')
                     finish=choice.get('finish_reason') or finish
                 self._set(key,text=text,reasoning=reasoning,state='generating')
-            if finish=='length' and calls:raise ModelError('model_output_limit')
+            if finish=='length' and (calls or value.get('schema')):raise ModelError('model_output_limit')
             parsed=[]
             if complete:
                 for call in calls.values():
                     call['arguments']=loads(call['arguments'].encode(),max_bytes=65536);parsed.append(validate_call(value['tools'],call))
                 if finish=='tool_calls' and not parsed:raise ModelError('native_tool_calls_missing')
+            if len(parsed)>1 or body.get('tool_choice')=='required' and not parsed:raise ModelError('native_tool_calls_invalid')
+            if value.get('schema') and complete:
+                from .task_protocol import strict
+                self._set(key,result=strict(text,value['schema']))
             self._set(key,tool_calls=parsed)
         except (OSError,ValueError,TypeError,KeyError,http.client.HTTPException,PythonFailure,ModelError,PersonalError) as exc:
+            self._set(key,error_details=getattr(exc,'details',None))
             complete=False;code=getattr(exc,'code','remote_response_interrupted');error=getattr(exc,'public_message',None) or 'Remote Agent response stopped: '+code+'. No unvalidated Function was dispatched.'
         finally:
             if response:response.close()

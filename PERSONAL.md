@@ -341,3 +341,15 @@ Studio runs Transcribe, Find speakers, Read text and Describe image through the 
 ### Custom task-model bundles
 
 For a compatible custom image, speech, OCR or other task model, choose **Task adapter bundle** in Import. Select the supported adapter architecture, local model components or compatible verified cache components, then set up its engine and pass **Measure** for that task. The imported profile can then be selected in Studio and pinned in an Agent's Task tool. Approval and the actual trace identify its exact profile and revision; unavailable selections stop instead of silently switching models. Raw GGUF/ONNX/safetensors extensions do not guarantee runtime compatibility. See [Task Models](docs/local-ai/TASK_MODELS.md) for the current bundle and language policies.
+
+## Process workspace
+
+Studio → Processes uses the same versioned process service as approved Agent tools. Discover operations, add or replace steps, bind public inputs and producer outputs, review changes, validate, save a version and run it. Parameters follow the declared schema. A Function is one observed step; its internal loop is not shown as independently managed jobs. The graph shows real dependencies and expanded saved-process instances. Execution is sequential in dependency order.
+
+Conversation, Process and Results views share the selected process/version/run. Open conversation preserves its messages and draft; **Use for the next question** explicitly selects the process or historical result without sending a message. This context does not grant an Agent permission to run, cancel or edit it. Existing saved Agent versions need their own explicit **Manage SPLIME processes** scope and approval.
+
+Draft changes, reviewed proposals, saved versions and accepted run snapshots stay separate. Review shows changed steps and affected results. Editing while a run is active does not rewrite that run. Old results remain visible during a new run or a failed update; reuse requires an explicit compatible policy and confirmed END. Cancel targets the accepted run; unknown acceptance is checked before an explicit repeat.
+
+Results use versioned presentations over actual public outputs and scoped artifacts: text/Markdown, JSON, tables, metrics, charts with a data-table alternative, files, supported images and audio. Previews are bounded and labelled when truncated. Original downloads retain the complete output. Unknown representations fall back safely; result HTML/JavaScript is not executed. See `docs/personal/PROCESS_PRESENTATIONS.md` for the extension contract.
+
+**Pin to Home** keeps the exact saved process version and starts no work. **Schedule this saved version** opens the existing native calendar editor with that version. Repeated work requires durable Sources and reusable approved code, models, permissions and finite budgets. Preview the timezone/future times and expiry before enabling. Calendar edits preserve target, inputs and expiry; pause/revoke prevent future starts. A missing source or withdrawn approval remains a visible execution problem. Temporary attachments and one-call permissions do not become recurring authority.

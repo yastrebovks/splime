@@ -7,6 +7,7 @@ from spl.personal.chat_settings import checked_settings,defaults,runtime_plan
 from spl.personal.local_ai import completion_options
 from spl.personal.generation_identity import resolved
 from spl.personal.local_python.service import PythonFailure
+from threading import Event,RLock
 
 def test_sampling_reaches_the_native_options_without_silent_loss():
     value={'temperature':.2,'top_p':.9,'top_k':30,'min_p':.05,'repeat_penalty':1.1,'presence_penalty':.3,'frequency_penalty':.4,'seed':42,'stop':['END']}
@@ -42,6 +43,76 @@ def test_runtime_plan_reuses_fit_and_warns_before_reloading_a_held_model():
     assert 'reloading' in plan['notice'] and 'Agent' in plan['reason']
     assert plan['memory_assessment']['limits']['Personal memory limit']==8<<30
 
+
+def resident_preview(tmp_path,monkeypatch):
+    from spl.personal.generation_identity import loaded
+    from spl.personal.local_python.environment import write_json
+    import spl.personal.runtime_recovery as recovery
+    profile={'id':'fixture','revision':'one','bytes':2<<30,'kv_bytes_per_token':1024,'quantization':'Q4_K_M','layers':32,'context_tokens':32768,'files':[]}
+    settings={**defaults(profile,'local'),'context_tokens':4096}
+    config={key:settings[key] for key in ('context_tokens','run_on','gpu_layers')}
+    runtime={'sha256':'a'*64,'release':'controlled'};identity={'pid':1234,'started_at':100}
+    record={'profile_id':'fixture','state':'loaded','exit_confirmed':False,'context_tokens':4096,'configuration':config,
+        'runtime_sha256':runtime['sha256'],'backend':'CPU','placement':'host','process_identity':identity,
+        'process_directory':str(tmp_path),'model_identity':loaded(profile,runtime,backend='CPU',placement='host')}
+    ai=SimpleNamespace(lock=RLock(),profile=lambda _:profile,hardware_view=lambda:{'memory':{'total_bytes':16<<30,'available_bytes':1<<30},'gpus':[]},
+        loaded=record,server=SimpleNamespace(identity=deepcopy(identity),directory=tmp_path),slots=[{'busy':False}],
+        _own_reservation=lambda:{'memory_bytes':3<<30,'cpu_millicores':0,'processes':2})
+    ai.owner=SimpleNamespace(pinned=lambda _:False,models={'fixture':{'state':'ready','hash_verified':True,'placement':'host','runtime_sha256':runtime['sha256']}})
+    limits={'model_slots':1,'gpu_device':-1,'memory_cap_bytes':8<<30,'os_reserve_bytes':2<<30}
+    resources={'policy':{'limits':limits},'inventory':{'hardware':{'physical_memory_bytes':16<<30},'readings':{'available_memory':{'value':1<<30}}}}
+    app=SimpleNamespace(local_ai=SimpleNamespace(runtime_for=lambda _:ai),host=SimpleNamespace(policy=lambda:{'limits':limits},resources=lambda:resources))
+    write_json(tmp_path/'status.json',{'state':'running','exit_confirmed':False})
+    write_json(tmp_path/'worker-identity.json',{'pid':1235,'started_at':100})
+    monkeypatch.setattr(recovery,'process_state',lambda _: 'alive')
+    monkeypatch.setattr(recovery,'matches_worker',lambda _:True)
+    return app,ai,settings
+
+
+def test_exact_live_resident_preview_does_not_request_a_second_copy_of_model_memory(tmp_path,monkeypatch):
+    app,ai,settings=resident_preview(tmp_path,monkeypatch)
+    plan=runtime_plan(app,'fixture',settings);memory=plan['memory_assessment']
+    assert memory['classification']=='resident_reuse' and memory['runtime_reused']
+    assert not memory['blocked'] and not memory['risk_required'] and memory['required_additional_bytes']==0
+    assert memory['existing_reservation_bytes']==3<<30 and 'CPU, request slots' in memory['summary']
+    assert plan['memory_demand']['memory_bytes']>memory['available_bytes']
+    assert plan['memory_bytes']==plan['memory_demand']['memory_bytes'] and not plan['requires_reload']
+    assert ai._own_reservation()['memory_bytes']==3<<30  # no credit, release or owner mutation
+
+
+@pytest.mark.parametrize('fault',['loading','unknown','stopping','ended','profile','revision','config','runtime','backend','placement','slots','reservation','server_identity','process_dead','worker_unproven','status_ended','not_ready','engine_mismatch'])
+def test_resident_preview_requires_exact_current_identity_and_positive_live_ownership(tmp_path,monkeypatch,fault):
+    from spl.personal.local_python.environment import write_json
+    import spl.personal.runtime_recovery as recovery
+    app,ai,settings=resident_preview(tmp_path,monkeypatch)
+    if fault in {'loading','unknown','stopping'}:ai.loaded['state']=fault
+    elif fault=='ended':ai.loaded['exit_confirmed']=True
+    elif fault=='profile':ai.loaded['profile_id']='other'
+    elif fault=='revision':ai.loaded['model_identity']['profile_revision']='changed'
+    elif fault=='config':ai.loaded['configuration']={**ai.loaded['configuration'],'context_tokens':8192}
+    elif fault=='runtime':ai.loaded['runtime_sha256']='b'*64
+    elif fault=='backend':ai.loaded['backend']='Metal'
+    elif fault=='placement':ai.loaded['placement']='docker'
+    elif fault=='slots':ai.slots.append({'busy':False})
+    elif fault=='reservation':ai._own_reservation=lambda:{'memory_bytes':0}
+    elif fault=='server_identity':ai.server.identity={**ai.server.identity,'started_at':101}
+    elif fault=='process_dead':monkeypatch.setattr(recovery,'process_state',lambda _: 'absent')
+    elif fault=='worker_unproven':monkeypatch.setattr(recovery,'matches_worker',lambda _:False)
+    elif fault=='status_ended':write_json(tmp_path/'status.json',{'state':'succeeded','exit_confirmed':True})
+    elif fault=='not_ready':ai.owner.models['fixture']['hash_verified']=False
+    else:ai.loaded['model_identity']['engine']['runtime_sha256']='b'*64
+    plan=runtime_plan(app,'fixture',settings)
+    assert not plan['memory_assessment'].get('runtime_reused')
+    assert plan['memory_assessment']['classification']=='transient' and plan['memory_assessment']['blocked']
+
+
+def test_resident_preview_does_not_hide_a_new_hard_personal_memory_limit(tmp_path,monkeypatch):
+    app,_,settings=resident_preview(tmp_path,monkeypatch)
+    app.host.policy()['limits']['memory_cap_bytes']=1<<30
+    memory=runtime_plan(app,'fixture',settings)['memory_assessment']
+    assert memory['classification']=='hard_user_limit' and memory['hard_exceeded']==['Personal memory limit']
+    assert memory['blocked'] and not memory.get('runtime_reused') and not memory['can_try']
+
 def test_reusing_a_model_releases_the_pin_lock_before_reading_runtime(python_service,monkeypatch):
     python_service.service.placements.choose('llama.cpp',{'placement':'host','risk_tier':'A','engine_version':'b12722','confirmations':['host_not_isolated'],'scope':'engine'})
     ai=python_service.service.local_ai.runtime_for('qwen3.5-4b')
@@ -70,11 +141,12 @@ def test_preset_budget_reserves_tokenized_instructions_and_input_before_dispatch
     maximum=chat['settings']['max_tokens']
     s.chats.send(chat['id'],{'text':'α,1\r\nβ,2'},token_limit=maximum+allowance)
     payload={'messages':s.chats._messages(s.chats._read(chat['id'])),'tools':[]}
+    runtime=SimpleNamespace(loaded={'context_tokens':4096},cancels={},guards={},stopping=Event())
     if allowance==122:
-        with pytest.raises(PythonFailure) as error:hooks['prepare_messages'](SimpleNamespace(loaded={'context_tokens':4096}),payload)
+        with pytest.raises(PythonFailure) as error:hooks['prepare_messages'](runtime,payload)
         assert error.value.code=='preset_token_budget' and str(maximum+123) in error.value.public_message
     else:
-        hooks['prepare_messages'](SimpleNamespace(loaded={'context_tokens':4096}),payload)
+        hooks['prepare_messages'](runtime,payload)
         assert s.chats._read(chat['id'])['messages'][-1]['token_reservation']==maximum+123
     assert observed[-1][0]['content']=='Preserve all CSV rows.' and observed[-1][-1]['content']=='α,1\r\nβ,2'
     generation.update(state='cancelled',request_end_confirmed=True);assert s.chats.get(chat['id'])['active'] is None

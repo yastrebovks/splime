@@ -8,6 +8,8 @@ import os,subprocess,sys
 from playwright.sync_api import sync_playwright,expect
 from support import Personal,main,wait
 from task_models_support import setup,note
+from browser_engine_support import BrowserErrors
+from axe_csp_support import run_axe
 from gp59_composer_focus import Stream
 from gp53_remote_conversation import KEY
 from spl.personal.desktop import handoff
@@ -33,8 +35,8 @@ def check():
             for engine in ['chrome','firefox','webkit']:
                 print('GP80 checking',engine,flush=True)
                 browser=stack.enter_context((pw.chromium if engine=='chrome' else getattr(pw,engine)).launch(headless=True,**({'executable_path':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'} if engine=='chrome' else {})))
-                context=browser.new_context(viewport={'width':1440,'height':1000},color_scheme='dark');stack.callback(context.close);page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-                page.goto(handoff(app.home));page.get_by_role('heading',name='Home',exact=True).wait_for()
+                context=browser.new_context(viewport={'width':1440,'height':1000},color_scheme='dark');stack.callback(context.close);page=context.new_page();errors=BrowserErrors(page,personal_signin=True)
+                page.goto(handoff(app.home));page.get_by_role('heading',name='Home',exact=True).wait_for();errors.signed_in();errors.assert_clean()
                 def go(c=None):
                     page.goto(app.origin+'/#chat'+('/'+c['id'] if c else ''));page.locator('[data-render-key="conversation-'+c['id']+'"]' if c else '#chat-create').wait_for();page.wait_for_timeout(70)
                     if c is None and not page.locator('.personal-chat.is-creating').count():
@@ -70,9 +72,11 @@ def check():
                 assert preserved=={'menu':True,'draft':'Unsaved draft','height':'120px'},(engine,preserved)
                 for width,height in SIZES:page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(80);geometry('streaming',width,height);assert box.input_value()=='Unsaved draft'
                 Stream.turns[-1].set();wait(lambda:app.request('/chats/'+chats[0]['id']),lambda c:not c['active'],seconds=10)
-                page.keyboard.press('Escape');page.evaluate(Path(os.environ.get('SPL_AXE_MODULE','/private/tmp/splime-personal-ux-axe.min.js')).read_text());assert not page.evaluate("async()=> (await axe.run(document)).violations.filter(v=>['critical','serious'].includes(v.impact)).map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))")
-                assert not errors,(engine,errors)
-                if engine=='chrome':
+                page.keyboard.press('Escape');errors.assert_clean()
+                result=run_axe(page,Path(os.environ.get('SPL_AXE_MODULE','/private/tmp/splime-personal-ux-axe.min.js')),options={})
+                assert not [{'id':v['id'],'targets':[n['target'] for n in v['nodes']]} for v in result['violations'] if v['impact'] in {'critical','serious'}],(engine,result['violations'])
+                errors.assert_clean()
+                if engine=='chrome' and os.environ.get('SPL_BROWSER_SCREENSHOTS','1')=='1':
                     for width,theme in [(1440,'dark'),(375,'light')]:page.set_viewport_size({'width':width,'height':1000});page.evaluate('(t)=>document.documentElement.dataset.theme=t',theme);targets.append((f'gp80-chat-{width}-{theme}.png',page.screenshot()))
             output=Path(os.environ['SPL_GOLDEN_EVIDENCE'])
             if os.environ.get('SPL_BROWSER_SCREENSHOTS','1')=='1':

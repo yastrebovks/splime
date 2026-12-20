@@ -26,9 +26,9 @@ export class SHA256 {
  }
 }
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-export async function uploadMedia(client,file,{progress=()=>{},signal,operation=operationKey()}={}){
- if(!file?.size||file.size>2*1024**3)throw new Error('Choose a supported file up to 2 GiB.');
- const job=await client.call('/media/uploads',{method:'POST',body:{operation_id:operation,filename:file.name||'media',bytes:file.size},signal});
+export async function uploadMedia(client,file,{progress=()=>{},signal,operation=operationKey(),purpose}={}){
+ if(!file||!Number.isFinite(file.size)||file.size<0||(!file.size&&purpose!=='chat_attachment')||file.size>2*1024**3)throw new Error('Choose a file up to 2 GiB.');
+ const job=await client.call('/media/uploads',{method:'POST',body:{operation_id:operation,filename:file.name||'media',bytes:file.size,...(purpose?{purpose}:{})},signal});
  const whole=new SHA256();let offset=0;
  while(offset<file.size){
   if(signal?.aborted)throw new DOMException('Upload paused.','AbortError');

@@ -1,4 +1,5 @@
 import time
+from copy import deepcopy
 import pytest
 from spl.personal.search import SearchIndex
 from spl.personal.search.normalize import normalize, variants, distance
@@ -76,3 +77,91 @@ def test_auto_voice_and_language_requirements_filter_before_a_profile_is_pinned(
     profiles=load_catalog()['profiles']
     assert [p['id'] for p in profiles if accepts_options(p,'tts.speak',{'voice':'female_0','language':'ru'})]==['vosk-tts-ru-0.9-multi']
     assert not any(accepts_options(p,'tts.speak',{'voice':'female_0','language':'en'}) for p in profiles)
+
+
+def response_documents():
+    def model(entity,title,size,language,task,state,fit,used,recommended):
+        return {'id':entity,'kind':'model_profile','title':title,'bytes':size,'last_used':used,'recommended':recommended,
+            'profile':{'components':[{'path':'weights.bin','parts':['accepted']}],
+                'fit':{'terms':{'resident_bytes':size}},'metadata':{'tags':['accepted']}},
+            'facets':{'language':[language],'task':[task],'status':[state],'fit':[fit],
+                'placement':['host'],'license':['commercial'],'size':['under_1gb'],'verified':['qualified']}}
+    return [model('m-a','Alpha',20,'en','chat','ready','fits',10,True),
+        model('m-b','Charlie',10,'ru','asr.transcribe','in_cache','wont_fit',20,False),
+        {'id':'a','kind':'studio_action','title':'Bravo','url':'#studio/preset/controlled','facets':{'task':['asr.transcribe']}},
+        {'id':'f','kind':'function','title':'Delta','url':'#function/controlled','facets':{}}]
+
+
+def response_row(doc,*,score=0,matched=()):
+    return {**deepcopy(doc),'score':score,'matched':list(matched)}
+
+
+def response_counts(*,english_only=False,russian_only=False):
+    return {'task':{'chat':1} if english_only else {'asr.transcribe':1} if russian_only else {'asr.transcribe':1,'chat':1},
+        'fit':{'fits':1} if english_only else {'wont_fit':1} if russian_only else {'fits':1,'wont_fit':1},
+        'placement':{'host':1 if english_only or russian_only else 2},
+        'license':{'commercial':1 if english_only or russian_only else 2},
+        'language':{'ru':1} if russian_only else {'en':1,'ru':1},
+        'size':{'under_1gb':1 if english_only or russian_only else 2},
+        'status':{'ready':1} if english_only else {'in_cache':1} if russian_only else {'in_cache':1,'ready':1},
+        'verified':{'qualified':1 if english_only or russian_only else 2}}
+
+
+def test_constructor_and_rebuild_keep_nested_source_snapshots_isolated():
+    source=response_documents();accepted=deepcopy(source);idx=SearchIndex(source);baseline=idx.search('',sort='name')
+    source[0]['title']='Caller edit';source[0]['profile']['components'][0]['parts'].append('caller')
+    source[0]['profile']['fit']['terms']['resident_bytes']=999;source[0]['facets']['language'].append('changed')
+    assert idx.documents=={d['id']:d for d in accepted} and idx.search('',sort='name')==baseline
+    replacement=deepcopy(accepted);replacement[0]['title']='Accepted update';replacement[0]['profile']['metadata']['tags'].append('new version')
+    saved=deepcopy(replacement);idx.rebuild(replacement)
+    replacement[0]['profile']['metadata']['tags'].append('later caller mutation');replacement[0]['facets']['language'].clear()
+    assert idx.documents=={d['id']:d for d in saved}
+    row=next(r for r in idx.search('',sort='name')['results'] if r['id']=='m-a')
+    assert row==response_row(saved[0])
+
+
+def test_search_response_nested_mutation_is_isolated_and_row_group_alias_is_preserved():
+    source=response_documents();accepted=deepcopy(source);idx=SearchIndex(source);facets={'language':['en','ru']}
+    first=idx.search('',sort='name',facets=facets);second=idx.search('',sort='name',facets=facets);baseline=deepcopy(second)
+    row=next(r for r in first['results'] if r['id']=='m-a')
+    group=next(g for g in first['groups'] if g['scope']=='models');group_row=next(r for r in group['results'] if r['id']=='m-a')
+    assert row is group_row
+    row['profile']['components'][0]['parts'].append('response edit');row['profile']['fit']['terms']['resident_bytes']=999
+    row['facets']['language'].clear();row['matched'].append('response only')
+    first['parsed_facets']['task']=['changed'];first['facet_counts']['language']['en']=999
+    assert group_row['profile']['components'][0]['parts']==['accepted','response edit']
+    assert second==baseline and idx.search('',sort='name',facets=facets)==baseline
+    assert idx.documents=={d['id']:d for d in accepted} and source==accepted and facets=={'language':['en','ru']}
+
+
+def test_search_pages_keep_exact_full_metadata_groups_counts_and_explanations():
+    docs=response_documents();idx=SearchIndex(docs)
+    assert idx.search('',sort='name',offset=1,limit=1)=={'query':'','parsed_facets':{},'total':4,
+        'results':[response_row(docs[2])],'groups':[{'scope':'actions','total':1,'results':[]},
+            {'scope':'models','total':2,'results':[response_row(docs[1])]},
+            {'scope':'functions','total':1,'results':[]}],'facet_counts':response_counts()}
+    filtered=response_row(docs[0],matched=['language:en'])
+    assert idx.search('',scope='models',sort='name',facets={'language':['en']},limit=1)=={
+        'query':'','parsed_facets':{},'total':1,'results':[filtered],
+        'groups':[{'scope':'models','total':1,'results':[filtered]}],'facet_counts':response_counts(english_only=True)}
+
+
+@pytest.mark.parametrize('sort,expected',[('best_match',['m-a','m-b']),('smallest',['m-b','m-a']),
+    ('largest',['m-a','m-b']),('name',['m-a','m-b']),('recommended',['m-a','m-b']),('recent',['m-b','m-a'])])
+def test_search_sort_keeps_complete_rows_after_page_selection(sort,expected):
+    docs=response_documents();by_id={d['id']:d for d in docs};result=SearchIndex(docs).search('',scope='models',sort=sort)
+    assert result['results']==[response_row(by_id[entity]) for entity in expected]
+    assert result['groups']==[{'scope':'models','total':2,'results':result['results']}]
+    assert result['facet_counts']==response_counts() and result['total']==2
+
+
+def test_semantic_only_query_counts_keep_exact_metadata_score_and_isolation():
+    docs=response_documents();idx=SearchIndex(docs);scores={'m-b':.9};query='zzzzzzzzzzzzzzzzz'
+    row=response_row(docs[1],score=1/61,matched=['semantic description'])
+    expected={'query':query,'parsed_facets':{},'total':1,'results':[row],
+        'groups':[{'scope':'models','total':1,'results':[row]}],'facet_counts':response_counts(russian_only=True)}
+    result=idx.search(query,scope='models',semantic_scores=scores,query_counts=True)
+    assert result==expected
+    result['results'][0]['profile']['components'][0]['parts'].append('response edit')
+    assert idx.search(query,scope='models',semantic_scores=scores,query_counts=True)==expected
+    assert scores=={'m-b':.9} and idx.documents=={d['id']:d for d in docs}

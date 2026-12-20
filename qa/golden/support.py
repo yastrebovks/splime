@@ -16,6 +16,9 @@ import uuid
 import re
 import psutil
 from threading import Event,Thread
+from native_scope import install_guard,require_docker
+
+install_guard()
 
 ROOT = Path(__file__).resolve().parents[3]
 PREFIX = '/personal/v1'
@@ -133,6 +136,8 @@ class Personal(contextlib.AbstractContextManager):
                         ('Origin', 'Content-Type', 'X-CSRF-Token', 'X-SPL-Generation')}
 
     def request(self, path, body=None, *, method=None):
+        if isinstance(body,dict) and body.get('placement')=='docker':require_docker('Personal Docker placement '+path)
+        if path.endswith(('/approve-sandbox','/image')) and path.startswith(('/sandbox','/functions/')) and body is not None:require_docker('Personal Docker sandbox '+path)
         req = urllib.request.Request(self.origin + PREFIX + path,
             data=None if body is None else json.dumps(body).encode(),
             headers=self.headers, method=method)
@@ -158,6 +163,7 @@ class Personal(contextlib.AbstractContextManager):
                             {'operation_id': operation(), 'source_digest': saved['source_digest']})
 
     def run(self, saved, arguments, *, timeout=30, key=None):
+        if saved.get('trust_mode')=='docker_sandbox':require_docker('Personal generated-code Docker execution')
         return self.request('/python/tasks', {'operation_id': key or operation(),
             'solution_id': saved['id'], 'arguments': arguments, 'timeout_seconds': timeout})
 

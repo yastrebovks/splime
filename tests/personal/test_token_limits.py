@@ -62,11 +62,15 @@ def test_budget_clipped_output_explains_budget_instead_of_response_setting(pytho
     assert saved['token_accounting']['committed_tokens']==146
 
 
-def test_multimodal_counter_uses_native_full_template_and_rejects_missing_count():
+@pytest.mark.parametrize('part',[
+    {'type':'image_url','image_url':{'url':'data:image/png;base64,AA=='}},
+    {'type':'file','file':{'filename':'opaque.bin','file_data':'data:application/octet-stream;base64,AP8='}},
+])
+def test_multimodal_counter_uses_native_full_template_and_rejects_missing_count(part):
     seen=[]
     class AI:
         def _json(self,method,path,value):seen.append((path,value));return {'input_tokens':385}
-    payload={'messages':[{'role':'user','content':[{'type':'text','text':'Describe'},{'type':'image_url','image_url':{'url':'data:image/png;base64,AA=='}}]}],
+    payload={'messages':[{'role':'user','content':[{'type':'text','text':'Describe'},part]}],
              'tools':[{'type':'function','function':{'name':'safe'}}],'thinking':'on','schema':{'type':'object'}}
     assert count_prompt(AI(),payload)==389
     path,body=seen[0];assert path=='/v1/chat/completions/input_tokens'

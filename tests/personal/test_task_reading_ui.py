@@ -63,3 +63,15 @@ const row={id:'silence',source:'Studio',task:'asr.transcribe',state:'succeeded',
 let html=s.result(row);if(!html.includes('No speech detected')||!html.includes('Check the recording')||html.includes('&quot;segments&quot;')||html.includes('"segments"'))throw Error('Empty successful ASR displays raw JSON or no next step');
 if(!html.includes('Reuse input and settings'))throw Error('Silence lost its reusable source');
 html=s.result({...row,state:'running',end_confirmed:false});if(html.includes('No speech detected')||!html.includes('No speech transcribed yet'))throw Error('An unfinished recording was declared silent');''')
+
+
+def test_identified_speakers_show_seek_controls_with_transcript():
+    js(r'''import assert from 'node:assert/strict';
+const {transcriptView}=await import(ROOT_URI+'/task-transcript.js');
+const result={text:'Ready',segments:[{start:5,end:6,speaker:'A',text:'Ready'}]};
+assert.doesNotMatch(transcriptView(result),/<details[^>]* open/);
+result.speakers=[{id:'A',label:'Presenter'}];
+const html=transcriptView(result);
+assert.match(html,/<details class="task-transcript-timing" open>/);
+assert.match(html,/data-tm="seek" data-id="5"/);
+assert.match(html,/<strong>Presenter<\/strong>/);''')

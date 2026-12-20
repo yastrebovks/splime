@@ -44,6 +44,7 @@ class TaskModels:
     def __init__(self,service):
         self.service=service;self.owner=service.local_ai;self.lock=RLock();self.root=self.owner.root/'task-runs';os.close(safe_directory(self.root))
         self.sampled={};self.threads={};self.cancels={};self.force_stops=set();self.processes={};self.generations={};self.guards={};self.holds={};self.wakeup=Event();self.closing=False
+        self._queue_projection=()
         from .linux_memory import MemoryPressure
         self.pressure=MemoryPressure()
         with service.store.transaction() as conn:rows=[decode(r[0]) for r in conn.execute("SELECT body FROM task_model_runs WHERE coalesce(json_extract(body,'$.end_confirmed'),0)=0")]
@@ -62,6 +63,9 @@ class TaskModels:
                 try:proven=bool(self.owner.generation(row['generation_id']).get('request_end_confirmed')) and (proven or not row.get('process_directory'))
                 except PythonFailure:proven=False
             self._update(row['id'],state='interrupted' if proven else 'unknown',end_confirmed=proven,error_code=None if proven else 'task_end_unknown',error='Personal restarted. This task is not replayed.')
+            if proven and row.get('preparation_kind')=='chat_document':
+                from .chat_preparation import cleanup
+                cleanup(self.root/row['id'])
             if proven and row['task'] in {'tts.speak','image.remove_background','image.generate','image.edit','image.upscale'} and not row.get('result'):
                 self._settle_data_partial(row['id'])
             if row.get('companion_task_id') and not self._read(row['companion_task_id']).get('end_confirmed'):
@@ -94,7 +98,20 @@ class TaskModels:
                 if row.get('input_preparation') and row['state']=='succeeded':row['phase']='Model input prepared · no inference'
             elif row.get('state')=='unknown':row['phase']='Status needs checking · waiting for runtime END'
             if row.get('timings',{}).get('total_ms') is not None:row['duration_seconds']=row['timings']['total_ms']/1000
-            conn.execute('UPDATE task_model_runs SET body=? WHERE id=?',(encode(row),entity));return row
+            conn.execute('UPDATE task_model_runs SET body=? WHERE id=?',(encode(row),entity));self._project_queue(row);return row
+
+    def _project_queue(self,row):
+        # Immutable lifecycle projection permits native readers to order work
+        # without taking Store or Task locks under the model owner lock. It
+        # contains no demands, reservations, inputs or second execution owner.
+        rows=[r for r in getattr(self,'_queue_projection',()) if r['id']!=row['id']]
+        if (row.get('state') in {'queued','waiting_resources'} and not row.get('end_confirmed')
+                and not row.get('admitted_at') and not row.get('hold')):
+            rows.append({k:row[k] for k in ('id','created_at','queue_order_at','profile_id','state') if k in row})
+        updated=tuple(sorted(rows,key=lambda r:r['id']))
+        changed=updated!=getattr(self,'_queue_projection',())
+        self._queue_projection=updated
+        if changed:self.owner._wake_resources()
     def list(self):
         with self.service.store.transaction() as conn:return [decode(r[0]) for r in conn.execute("SELECT body FROM task_model_runs WHERE coalesce(json_extract(body,'$.input_preparation'),0)=0 ORDER BY rowid DESC LIMIT 100")]
     def unfinished(self,profile=None):
@@ -107,15 +124,21 @@ class TaskModels:
             queued=timings.get('queued_ms',0) if row.get('admitted_at') else elapsed
             row['timings']={**timings,'total_ms':elapsed,'queued_ms':queued,'run_ms':max(0,elapsed-queued-timings.get('prepare_ms',0))}
             row['duration_seconds']=elapsed/1000
-        return row
+        from .task_queue import status
+        return status(self,row)
+    def queue_action(self,entity,value):
+        from .task_queue import action
+        return action(self,entity,value)
     def reservation(self):
         holds=tuple(self.holds.values())
         return {key:sum(h.get(key,0) for h in holds) for key in ('memory_bytes','cpu_millicores','processes')}
     def _guard(self,entity):
         self.pressure.check()
         if self.closing or self.cancels[entity].is_set():raise PythonFailure('task_cancelled',409,'The task was stopped.')
-        row=self._read(entity);decision=next((d for d in self.service.placements.list() if d['id']==row['placement_id']),None)
-        if decision is None or decision['revoked_at'] is not None:raise PythonFailure('placement_consent_required',403,'The runtime placement consent was revoked.')
+        row=self._read(entity)
+        if row.get('preparation_kind')!='chat_document':
+            decision=next((d for d in self.service.placements.list() if d['id']==row['placement_id']),None)
+            if decision is None or decision['revoked_at'] is not None:raise PythonFailure('placement_consent_required',403,'The runtime placement consent was revoked.')
         guard=self.guards.get(entity)
         if guard:guard()
     @staticmethod
@@ -207,7 +230,7 @@ class TaskModels:
         if guard:guard()
         entity=new_id();directory=self.root/entity;os.close(safe_directory(directory))
         bound=deepcopy(value['input'])
-        grants={ref:self.service.media.grant(ref,scope,('task',entity))['media_ref'] for ref in refs}
+        grants={ref:self.service.media.grant(ref,scope,('task',entity),preserve_filename=True)['media_ref'] for ref in refs}
         def replace(v):
             if isinstance(v,str):return grants.get(v,v)
             if isinstance(v,dict):return {k:replace(c) for k,c in v.items()}
@@ -220,12 +243,18 @@ class TaskModels:
              'placement':placement['placement'],'placement_id':placement['id'],'accelerator_preference':placement['accelerator'],'accelerator':'cpu','input':bound,'options':value.get('options',{}),
              'state':'queued','created_at':time.time(),'end_confirmed':False,'exit_confirmed':False,'dispatched':False,'result':None,'hold':{},'completed_units':0,'total_units':None,
              'timings':{'queued_ms':0,'prepare_ms':0,'run_ms':0},'usage':{},'error':None,'error_code':None}
+        if scope and scope[0]=='task':
+            parent=self._read(scope[1]);row['queue_order_at']=parent.get('queue_order_at',parent['created_at']);row['resource_parent_id']=parent['id']
         row['input_scope']=list(scope);row['input_media']=[{**m,'media_ref':grants[m['media_ref']]} for m in input_media]
         from .telemetry_generation import task_model_snapshot
         row['telemetry_requested_model']=task_model_snapshot(profile)
         names=[m['filename'] for m in input_media if m.get('filename') and m['filename']!='Source media']
         if names:row['name']+=' · '+names[0][:160]+(' +'+str(len(names)-1) if len(names)>1 else '')
         row['chat_context']=replace(deepcopy(chat_context))
+        if row['engine']=='llama.cpp':
+            from .generation_identity import resolved
+            row['accepted_configuration']=self._configuration(row)
+            row['accepted_model_identity']=resolved(profile)
         row['qualification_id']=qualification
         if input_preparation:row.update(input_preparation=True,name='Prepare images for Agent')
         if task=='tts.speak':row.update(usage={'characters':len(value['input']['text'])},prepared_speech_text='\n'.join(prepared_speech))
@@ -240,6 +269,7 @@ class TaskModels:
                 conn.execute("DELETE FROM media_refs WHERE scope_kind='task' AND scope_id=?",(entity,))
                 return saved
             conn.execute('INSERT INTO task_model_runs VALUES(?,?,?)',(entity,operation,encode(row)))
+            self._project_queue(row)
             self.guards[entity]=guard;self.cancels[entity]=Event();thread=Thread(target=self._run,args=(entity,guard),daemon=True,name='task-model-'+entity)
         started=False
         try:
@@ -265,10 +295,11 @@ class TaskModels:
             try:
                 with self.service.local_python.lock,self.owner.lock,self.lock:
                     row=self._read(entity)
+                    if not self.owner._queue_turn(entity):self.owner._resource_wait('an earlier accepted model or Studio task')
                     self.owner._qualification_wait(row['profile_id'],row.get('qualification_id'))
                     from .memory_admission import preflight
                     demand={**demand,'profile_id':row['profile_id']}
-                    preflight(self.service,demand)
+                    preflight(self.service,demand,capacity_only=True)
                     if not demand.get('resident_auxiliary'):
                         # The owner is the requester for a one-shot task, not
                         # the model being loaded. Its own idle resident is an
@@ -284,7 +315,7 @@ class TaskModels:
     def _process(self,entity,command,*,output=None,environment=None,stdout_path=None):
         self._guard(entity);folder=self.root/entity/('process-'+new_id())
         self._update(entity,process_directory=str(folder),process_identity=None,dispatched=True)
-        process=OwnedProcess(folder,command,timeout=7200,environment=host_environment(environment),memory_bytes=self._read(entity).get('hold',{}).get('memory_bytes',512<<20),stdout_path=stdout_path)
+        process=OwnedProcess(folder,command,timeout=7200,environment=host_environment(environment),memory_bytes=self._read(entity).get('hold',{}).get('memory_bytes',512<<20),stdout_path=stdout_path,process_limit=self.service.host.policy()['limits']['processes'])
         with self.lock:self.processes[entity]=process
         self._update(entity,process_directory=str(folder),process_identity=process.identity,dispatched=True)
         while process.process.poll() is None:
@@ -531,14 +562,23 @@ class TaskModels:
         self._update(entity,usage=value.get('usage',self._read(entity).get('usage',{})))
         return result
     def _configuration(self,row):
+        if row.get('accepted_configuration'):return deepcopy(row['accepted_configuration'])
         context=row.get('chat_context')
         if context:return deepcopy(context['configuration'])
         runtime=self.owner.runtime_for(row['profile_id'])
         if runtime.loaded and runtime.loaded['context_tokens']<=8192:return deepcopy(runtime.loaded['configuration'])
         return {'context_tokens':min(8192,self.owner.profile(row['profile_id']).get('context_tokens') or 8192),'run_on':'auto','gpu_layers':-1}
+    def _model_wait(self,entity,reason):
+        row=self._read(entity);changes={'state':'waiting_resources','queue_reason':reason,'queue_stage':'model_admission'}
+        if row.get('accepted_configuration'):
+            from .chat_settings import runtime_plan
+            plan=runtime_plan(self.service,row['profile_id'],row['accepted_configuration'])
+            changes.update(memory_demand=plan['memory_demand'],memory_assessment=plan['memory_assessment'])
+        self._update(entity,**changes)
     def _vision(self,entity,row,pages,prompt):
         used=self._read(entity).get('usage',{});allowance=row.get('limits',{}).get('max_total_tokens')
         configuration=self._configuration(row)
+        memory_trial=(row.get('chat_context') or {}).get('memory_trial') is True
         def prepare(ai,value):
             content=[{'type':'text','text':prompt}]
             for page in pages:
@@ -558,10 +598,24 @@ class TaskModels:
         from .local_ai import count_prompt
         from .token_limits import capacity
         runtime=self.owner.runtime_for(row['profile_id'])
-        while not runtime.request_lock.acquire(timeout=.05):self._guard(entity)
-        try:
-            runtime.load({'profile_id':row['profile_id'],'configuration':configuration},aborted=lambda:self.cancels[entity].is_set(),qualification=row.get('qualification_id'))
+        current=self._read(entity)
+        self._update(entity,queue_stage='model_admission',generation_id=None,native_dispatch_started=False,media_preparation_end_confirmed=True)
+        if not current.get('queue_deadline_at'):
+            self._update(entity,wait_started_at=time.time(),queue_deadline_at=time.time()+1800)
+        def preload_guard():
             self._guard(entity)
+            from .generation_identity import resolved
+            if row.get('accepted_model_identity') and resolved(self.owner.profile(row['profile_id']))!=row['accepted_model_identity']:raise PythonFailure('task_scope_denied',403,'The accepted model or artifacts changed while this task was waiting. No inference was dispatched; review it before a new attempt.')
+            if 'profile_revision' in row and self.owner.profile(row['profile_id']).get('revision')!=row['profile_revision']:raise PythonFailure('task_scope_denied',403,'The pinned model revision changed while this task was waiting. No inference was dispatched; review it before a new attempt.')
+            if time.time()>=self._read(entity)['queue_deadline_at']:raise PythonFailure('model_queue_timeout',409,'Timed out waiting for model preparation. Your input is kept; explicitly wait again to create a linked new attempt.')
+        waiting_lock=False
+        while not runtime.request_lock.acquire(timeout=.05):
+            preload_guard()
+            if not waiting_lock:self._update(entity,state='waiting_resources',queue_reason='Waiting for the current model preparation to finish. Starts automatically.');waiting_lock=True
+        try:
+            runtime.load({'profile_id':row['profile_id'],'configuration':configuration},aborted=lambda:self.cancels[entity].is_set(),qualification=row.get('qualification_id'),memory_trial=memory_trial,
+                         on_resource_wait=lambda reason:self._model_wait(entity,reason),queue_deadline=lambda:self._read(entity).get('queue_deadline_at'),guard=preload_guard)
+            preload_guard()
             input_bound=count_prompt(runtime,{**value,'messages':prepare(runtime,value)})
             maximum,limit=capacity(input_bound,configuration['context_tokens'],value['max_tokens'],**({('agent_remaining' if row.get('limits',{}).get('_token_budget_kind')=='agent_budget' else 'function_remaining'):allowance-used.get('tokens',0)} if allowance is not None else {}))
             if row.get('input_scope',[None])[0]=='chat':limit.update(conversation_id=row['input_scope'][1],output_limit_owner='chat')
@@ -575,7 +629,8 @@ class TaskModels:
                 nonlocal accepted_request
                 accepted_request=True;accepted(generation)
             try:
-                with self.service.local_python.lock:generation=self.owner.chat(value,request_label=row['name'],on_accepted=accepted_counted,configuration=configuration,prepare_messages=prepare,task_kind=row['task'],qualification=row.get('qualification_id'),guard=lambda:self._guard(entity),options={**(row.get('chat_context') or {}).get('sampling',{}),'allow_length':True,'check_context':True})
+                preload_guard()
+                with self.service.local_python.lock:generation=self.owner.chat(value,request_label=row['name'],on_accepted=accepted_counted,configuration=configuration,prepare_messages=prepare,task_kind=row['task'],qualification=row.get('qualification_id'),guard=lambda:self._guard(entity),options={**(row.get('chat_context') or {}).get('sampling',{}),'allow_length':True,'check_context':True},memory_trial=memory_trial,queue_seconds=min(86400,max(.001,self._read(entity)['queue_deadline_at']-time.time())))
             finally:
                 if not accepted_request:self._update(entity,usage=used)
         finally:runtime.request_lock.release()
@@ -596,7 +651,7 @@ class TaskModels:
                 if time.monotonic()-unknown_since>=3:break
             else:unknown_since=None
             waiting=bool(generation.get('queue_reason')) and generation['state'] in {'queued','loading'}
-            self._update(entity,state='waiting_resources' if waiting else 'running',queue_reason=generation.get('queue_reason') if waiting else None)
+            self._update(entity,state='waiting_resources' if waiting else 'running',queue_stage='model_request' if waiting else None,native_dispatch_started=generation.get('native_dispatch_started',False),memory_demand=generation.get('memory_demand'),memory_assessment=generation.get('memory_assessment'),queue_deadline_at=generation.get('queue_deadline_at'),queue_reason=generation.get('queue_reason') if waiting else None)
             if row['task']=='vision.describe' and not row['options'].get('schema'):
                 text=generation.get('text','')
                 if isinstance(text,str) and len(text)<=32768 and text!=self._read(entity).get('stream_text',''):
@@ -648,7 +703,7 @@ class TaskModels:
             accepted_request=True;accepted(generation)
         try:
             with self.service.local_python.lock:
-                generation=self.owner.embed_async({'profile_id':row['profile_id'],'texts':row['input']['texts']},request_label=row['name'],on_accepted=counted,guard=lambda:self._guard(entity),qualification=row.get('qualification_id'),configuration=self._configuration(row),max_total_tokens=allowance,task_kind='text.embed')
+                generation=self.owner.embed_async({'profile_id':row['profile_id'],'texts':row['input']['texts']},request_label=row['name'],on_accepted=counted,guard=lambda:self._guard(entity),qualification=row.get('qualification_id'),configuration=self._configuration(row),max_total_tokens=allowance,task_kind='text.embed',resource_parent_id=entity)
         finally:
             if not accepted_request:self._update(entity,usage=used)
         generation=self._wait_generation(entity,row,generation,used)
@@ -676,7 +731,7 @@ class TaskModels:
                 from .memory_admission import preflight
                 # Refuse an impossible model before any PDF/image decoding.
                 plan=runtime_plan(self.service,row['profile_id'],self._configuration(row))
-                preflight(self.service,plan['memory_demand'])
+                preflight(self.service,plan['memory_demand'],capacity_only=True)
             demand={'memory_bytes':640<<20,'cpu_millicores':1000,'processes':2,'resident_auxiliary':True} if row['engine']=='llama.cpp' else adapter.estimate(profile,row['options'],row['placement'],accelerator).admission()
             if row['task'] in {'text.rerank','text.embed'}:
                 # This task only coordinates the resident model: it launches
@@ -751,10 +806,21 @@ class TaskModels:
                 if child['state']!='succeeded':raise PythonFailure(child.get('error_code') or 'runtime_unavailable',422,'The speaker task could not finish.')
                 result=align_speakers(result,child['result'])
             if not row.get('input_preparation'):validate_output(row['task'],result)
-            current=self._read(entity)
-            self._update(entity,state='succeeded',phase='Model input prepared · no inference' if row.get('input_preparation') else 'Completed',queue_reason=None,result=result,completed_units=current.get('total_units') or 1,total_units=current.get('total_units') or 1,finished_at=time.time())
+            # A connection/Function guard can acquire another owner's locks;
+            # keep it outside this owner's cancellation/commit critical section.
+            if guard:guard()
+            with self.lock:
+                cancel=self.cancels.get(entity)
+                if cancel and cancel.is_set():raise PythonFailure('task_cancelled',409,'The task was stopped.')
+                current=self._read(entity)
+                self._update(entity,state='succeeded',phase='Model input prepared · no inference' if row.get('input_preparation') else 'Completed',queue_reason=None,result=result,completed_units=current.get('total_units') or 1,total_units=current.get('total_units') or 1,finished_at=time.time())
         except (PythonFailure,ModelError,OSError,ValueError,KeyError) as error:
-            code=getattr(error,'code','runtime_unavailable');ended=code!='task_end_unknown'
+            code=getattr(error,'code','runtime_unavailable')
+            cancel=self.cancels.get(entity)
+            if code=='model_load_aborted' and cancel and cancel.is_set():
+                code='task_cancelled'
+                error=PythonFailure(code,409,'The task was stopped.')
+            ended=code!='task_end_unknown'
             current=self._read(entity);partial=current.get('result') and row['task'] in {'ocr.document','asr.transcribe','tts.speak','image.remove_background','image.generate','image.edit','image.upscale'}
             message=getattr(error,'public_message','The task could not finish. Check the input and model setup.')
             if code=='system_out_of_memory' and row['task']=='image.remove_background':message='The background-removal runtime exhausted its memory reservation. Open the model measurements and choose a profile that fits this placement. Your input is kept.'
@@ -779,7 +845,13 @@ class TaskModels:
                 current=self._read(entity)
                 elapsed=(time.monotonic()-started)*1000;timings=current.get('timings',{})
                 queued_ms=timings.get('queued_ms',0) if before is not None else elapsed
-                self._update(entity,end_confirmed=ended,exit_confirmed=ended,scratch_bytes=scratch_bytes,state=current['state'] if ended else 'unknown',timings={**timings,'queued_ms':queued_ms,'prepare_ms':prepare_ms,'run_ms':max(0,elapsed-queued_ms-prepare_ms),'total_ms':elapsed})
+                state=current['state']
+                cancel=self.cancels.get(entity)
+                if ended and cancel and cancel.is_set() and state in {'cancelling','succeeded'}:
+                    partial=current.get('result') and row['task'] in {'ocr.document','asr.transcribe','tts.speak','image.remove_background','image.generate','image.edit','image.upscale'}
+                    known_error=current.get('error_code') not in {None,'task_cancelled','request_cancelled'}
+                    state='partial' if partial else 'failed' if known_error else 'cancelled'
+                self._update(entity,end_confirmed=ended,exit_confirmed=ended,scratch_bytes=scratch_bytes,state=state if ended else 'unknown',timings={**timings,'queued_ms':queued_ms,'prepare_ms':prepare_ms,'run_ms':max(0,elapsed-queued_ms-prepare_ms),'total_ms':elapsed})
                 if not ended:self.wakeup.set()
                 self.guards.pop(entity,None)
     def speaker_labels(self,entity,labels):
@@ -901,6 +973,9 @@ class TaskModels:
         if row.get('companion_task_id'):proven=self.cancel(row['companion_task_id'],force=force).get('end_confirmed',False) and proven
         if proven:
             self.holds.pop(entity,None);self.processes.pop(entity,None);self.force_stops.discard(entity)
+            if row.get('preparation_kind')=='chat_document':
+                from .chat_preparation import cleanup
+                cleanup(self.root/entity)
             if row['task'] in {'tts.speak','image.remove_background','image.generate','image.edit','image.upscale'} and not row.get('result'):
                 self._settle_data_partial(entity);row=self._read(entity)
         known_error=row.get('error_code') not in {None,'task_end_unknown'}

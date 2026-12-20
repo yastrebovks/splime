@@ -100,7 +100,8 @@ def test_oversized_vision_refuses_before_decoding_or_process_dispatch(python_ser
     monkeypatch.setattr(tasks,'_admit',lambda *a,**kw:pytest.fail('Dispatched preprocessing before model memory preflight'))
     tasks._run('oversized',None)
     assert row['error_code']=='model_exceeds_memory_limit' and row['end_confirmed'] and not row['dispatched']
-    assert 'weights:' in row['error'] and 'Use GPU' in row['error']
+    assert 'weights:' in row['error'] and 'Personal memory limit:' in row['error']
+    assert 'Review this limit or the selected configuration.' in row['error'] and 'Use GPU' not in row['error']
 
 
 def test_ocr_blocks_are_ordered_text_without_fictional_layout_coordinates():

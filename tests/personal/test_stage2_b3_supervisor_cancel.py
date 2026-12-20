@@ -5,6 +5,19 @@ from types import SimpleNamespace
 from spl.personal.local_python import supervisor
 from spl.personal.local_python.environment import write_json
 
+def _confirmed_fixture_end(directory):
+    def ended(child, *, observed):
+        assert child.poll() is not None
+        assert isinstance(observed, supervisor.ObservedTree)
+        assert observed.directory == directory
+        assert observed.owner['pid'] == os.getpid()
+        assert observed.owner['kernel_started_at'] == supervisor.process_metadata(supervisor.psutil.Process())['kernel_started_at']
+        assert observed.owner['owned_tree_tracking'] == 1
+        # The fake is already terminal and is not a newly spawned OS child.
+        assert observed.members == {} and observed.ended()
+        return True
+    return ended
+
 def test_cancel_saved_as_the_worker_exits_still_returns_cancelled(tmp_path,monkeypatch):
     read_fd,owner_fd=os.pipe()
     job=tmp_path/'job.json'
@@ -19,7 +32,7 @@ def test_cancel_saved_as_the_worker_exits_still_returns_cancelled(tmp_path,monke
             r,w=os.pipe();os.close(w);streams[name]=os.fdopen(r,'rb')
         return SimpleNamespace(pid=os.getpid(),returncode=0,poll=lambda:0,**streams)
     monkeypatch.setattr(supervisor.subprocess,'Popen',exited_worker)
-    monkeypatch.setattr(supervisor,'end_tree',lambda _:True)
+    monkeypatch.setattr(supervisor,'end_tree',_confirmed_fixture_end(tmp_path))
     monkeypatch.setattr(sys,'argv',['supervisor',str(job),str(read_fd)])
     try:supervisor.main()
     finally:os.close(owner_fd)
@@ -39,7 +52,7 @@ def test_worker_result_cannot_replace_model_accounting_or_process_authority(tmp_
             r,w=os.pipe();os.close(w);streams[name]=os.fdopen(r,'rb')
         return SimpleNamespace(pid=os.getpid(),returncode=0,poll=lambda:0,**streams)
     monkeypatch.setattr(supervisor.subprocess,'Popen',exited_worker)
-    monkeypatch.setattr(supervisor,'end_tree',lambda _:True)
+    monkeypatch.setattr(supervisor,'end_tree',_confirmed_fixture_end(tmp_path))
     monkeypatch.setattr(sys,'argv',['supervisor',str(job),str(read_fd)])
     try:supervisor.main()
     finally:os.close(owner_fd)
@@ -58,7 +71,7 @@ def _function_exit(tmp_path,monkeypatch,*,code,payload):
             r,w=os.pipe();os.close(w);streams[name]=os.fdopen(r,'rb')
         return SimpleNamespace(pid=os.getpid(),returncode=code,poll=lambda:code,**streams)
     monkeypatch.setattr(supervisor.subprocess,'Popen',exited)
-    monkeypatch.setattr(supervisor,'end_tree',lambda _:True)
+    monkeypatch.setattr(supervisor,'end_tree',_confirmed_fixture_end(tmp_path))
     monkeypatch.setattr(sys,'argv',['supervisor',str(job),str(read_fd)])
     try:supervisor.main()
     finally:os.close(owner_fd)

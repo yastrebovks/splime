@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,sqlite3,time,urllib.request,urllib.parse,statistics
 from support import Personal,APIError,operation,wait
+from native_scope import require_docker,placements,docker_enabled,not_run
 
 FIXTURES=Path(__file__).parent/'fixtures/task-models'
 OUT=Path(os.environ.get('SPL_GOLDEN_EVIDENCE',Path(__file__).parents[3]/'qa/evidence/task-models-0.7'))
@@ -29,6 +30,7 @@ def upload(app,filename,raw=None):
 
 
 def setup(app,entity,placement='host'):
+    if placement=='docker':require_docker('Task setup '+entity)
     catalog=app.request('/local-ai/catalog');profile=next(p for p in catalog['profiles'] if p['id']==entity)
     assert profile['state'] in {'in_cache','ready','needs_setup'},'The approved model cache must be prepared before the gate: '+entity
     app.request('/local-ai/models/'+entity+'/install',{'catalog_digest':catalog['digest'],'placement':placement,'confirmations':['host_not_isolated'] if placement=='host' else []})
@@ -51,22 +53,75 @@ def qualify(app,entity,task):
     return {'state':q['state'],'task':task,'metrics':q['metrics'],'checks':q['checks']}
 
 
+def legacy27_fixture(db):
+    """Reconstruct only a disposable known-v30 golden home as exact historical27."""
+    from spl.personal import migrations
+    assert migrations.SCHEMA_VERSION == 30, 'Review this historical fixture for a new current schema.'
+    with sqlite3.connect(db) as current, sqlite3.connect(':memory:') as template, sqlite3.connect(':memory:') as legacy:
+        assert current.execute('PRAGMA user_version').fetchone()[0] == 30
+        for statement in migrations.STATEMENTS:template.execute(statement)
+        for version in range(1,27):
+            for statement in getattr(migrations,'UPGRADE_'+str(version)+'_TO_'+str(version+1)):template.execute(statement)
+        schema=template.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name").fetchall()
+        assert all(kind in {'table','index','trigger'} for kind,_,_,_ in schema)
+        tables=[(name,sql) for kind,name,_,sql in schema if kind=='table']
+        # Exact historical table definitions restore old JSON/size constraints;
+        # creating the schema anew avoids deleting arbitrary current/future DDL.
+        for name,sql in tables:
+            if name!='sqlite_sequence':legacy.execute(sql)
+        for name,_ in tables:
+            quoted='"'+name.replace('"','""')+'"'
+            columns=[r[1] for r in template.execute('PRAGMA table_info('+quoted+')')]
+            assert [r[1] for r in current.execute('PRAGMA table_info('+quoted+')')]==columns
+            rows=current.execute('SELECT * FROM '+quoted).fetchall()
+            if name=='sqlite_sequence':
+                # SQLite creates this internal table for historical AUTOINCREMENT
+                # tables. Keep only their sequence rows, not later telemetry.
+                rows=[row for row in rows if row[0] in {table for table,_ in tables}]
+                legacy.execute('DELETE FROM sqlite_sequence')
+            legacy.executemany('INSERT INTO '+quoted+' VALUES('+','.join('?' for _ in columns)+')',rows)
+            assert legacy.execute('SELECT * FROM '+quoted).fetchall()==rows
+        for kind,_,_,sql in schema:
+            if kind!='table':legacy.execute(sql)
+        assert legacy.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name").fetchall()==schema
+        assert legacy.execute('PRAGMA foreign_key_check').fetchall()==[]
+        assert legacy.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        legacy.execute('PRAGMA user_version=27');legacy.commit()
+        # Current Personal is stopped; backup replaces this synthetic DB's full
+        # schema/rows in-place, with the exact approved Function/identity rows.
+        legacy.backup(current)
+        assert current.execute('PRAGMA user_version').fetchone()[0]==27
+        assert current.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name").fetchall()==schema
+    return schema
+
+
 def gp60():
     with Personal() as app:
         saved=app.solution('def retained(value: int) -> int:\n    return value + 1\n');app.approve(saved)
         app.stop()
         db=app.home/'personal.sqlite3'
-        # Construct the exact pre-additive schema; retain canonical approved
-        # Function rows to verify forward-only upgrade without replay.
+        from spl.personal import migrations
         with sqlite3.connect(db) as c:
-            for table in ('model_blob_refs','task_model_settings','task_model_runs','media_uploads','media_refs','media_objects','runtime_placements'):c.execute('DROP TABLE '+table)
-            c.execute('PRAGMA user_version=27')
+            approved=c.execute('SELECT * FROM function_versions WHERE id=?',(saved['id'],)).fetchone()
+            assert approved and json.loads(approved[-1])['state']=='approved'
+            assert c.execute('SELECT count(*) FROM python_tasks').fetchone()[0]==0
+        legacy27_fixture(db)
         app.start()
         assert next(f for f in app.request('/functions') if f['id']==saved['id'])['state']=='approved'
-        with sqlite3.connect(db) as c:assert c.execute('PRAGMA user_version').fetchone()[0]==28
+        with sqlite3.connect(db) as c:
+            assert c.execute('PRAGMA user_version').fetchone()[0]==migrations.SCHEMA_VERSION
+            assert c.execute('SELECT * FROM function_versions WHERE id=?',(saved['id'],)).fetchone()==approved
+            tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            assert {'runtime_placements','media_objects','media_refs','media_uploads','task_model_runs',
+                'task_model_settings','model_blob_refs','telemetry_state','telemetry_outbox','telemetry_counts',
+                'telemetry_subjects','telemetry_markers','telemetry_capture','telemetry_gaps'}<=tables
+            assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+            assert c.execute('PRAGMA foreign_key_check').fetchall()==[]
+            assert all(c.execute('SELECT count(*) FROM '+table).fetchone()[0]==0 for table in ('python_tasks','task_model_runs','agent_runs'))
+        assert not app.request('/studio/runs')
         catalog=app.request('/local-ai/catalog');assert len(catalog['profiles'])>=25
         for p in catalog['profiles']:assert p['tasks'] and p['risk'] and p['license_details'] and p['components']
-        note(60,{'schema_before':27,'schema_after':28,'approved_function_preserved':True,'profiles':len(catalog['profiles']),'catalog_digest':catalog['digest']})
+        note(60,{'schema_before':27,'schema_after':migrations.SCHEMA_VERSION,'approved_function_preserved':True,'exact_approved_row_preserved':True,'task_replay':False,'profiles':len(catalog['profiles']),'catalog_digest':catalog['digest']})
 
 
 def gp61():
@@ -75,9 +130,29 @@ def gp61():
     from copy import deepcopy
     evaluation=json.loads((FIXTURES.parent/'search_eval.json').read_text());dataset=evaluation['queries'];ranks={'tasks':[],'catalog':[],'advanced':[]}
     with Personal() as app:
+        # The evaluation keeps stable task semantics. Studio now publishes the
+        # corresponding saved builtin preset, whose exact UUID belongs to this
+        # home; resolve that identity through the public API, never a loose kind
+        # match or a relaxed ranking threshold.
+        builtins=app.request('/studio/presets?scope=builtin&limit=100')
+        assert not builtins['has_more'],'Page all builtin presets before evaluating search.'
+        task_ids={e for q in dataset+evaluation.get('advanced_queries',[]) for e in q['expected'] if e.startswith('task:')}
+        expected_ids={}
+        for entity in task_ids:
+            task=entity.removeprefix('task:')
+            matches=[p for p in builtins['items'] if p.get('builtin')==task]
+            assert len(matches)==1,(task,matches)
+            preset=matches[0]
+            assert preset['config']['kind']=='native' and preset['config']['task']==task,preset
+            expected_ids[entity]='preset:'+preset['id']
+        assert len(set(expected_ids.values()))==len(expected_ids)
         for query in dataset+evaluation.get('advanced_queries',[]):
             result=app.request('/search?'+urllib.parse.urlencode({'q':query['query'],'scope':query.get('scope','all')}))
-            rank=next((i+1 for i,r in enumerate(result['results']) if r['id'] in query['expected']),1000)
+            expected=[expected_ids.get(e,e) for e in query['expected']]
+            rank=next((i+1 for i,r in enumerate(result['results']) if r['id'] in expected),1000)
+            if rank!=1000 and result['results'][rank-1]['id'] in expected_ids.values():
+                matched=result['results'][rank-1]
+                assert matched['kind']=='studio_action' and matched['url']=='#studio/preset/'+matched['id'].removeprefix('preset:'),matched
             group=query.get('evaluation_group','advanced');ranks[group].append(rank)
         profiles=app.request('/local-ai/catalog')['profiles']
         assert len(profiles)==45 and len({p['description_short'] for p in profiles})==45
@@ -99,7 +174,7 @@ def gp61():
             before=time.perf_counter();index.search(q['query'],scope=q.get('scope','all'));times.append((time.perf_counter()-before)*1000)
         metrics={group:{'queries':len(values),'top3':sum(r<=3 for r in values)/len(values),'mrr':sum(1/r for r in values)/len(values)} for group,values in ranks.items() if values}
         p95=sorted(times)[int(len(times)*.95)]
-        note(61,{'groups':metrics,'documents':len(docs),'p95_ms':p95,'chat_recommendation_16gb':low,'chat_recommendation_64gb':high,'phrase_order':'PASS'})
+        note(61,{'groups':metrics,'documents':len(docs),'p95_ms':p95,'chat_recommendation_16gb':low,'chat_recommendation_64gb':high,'phrase_order':'PASS','exact_builtin_ids':expected_ids})
         assert metrics['catalog']['queries']>=30 and metrics['catalog']['top3']>=.90 and metrics['catalog']['mrr']>=.8,metrics
         assert metrics['tasks']['queries']>=75 and metrics['tasks']['top3']>=.95 and metrics['tasks']['mrr']>=.85,metrics
         assert all(r<=3 for r in ranks['advanced']) and p95<30,(metrics,p95)
@@ -150,6 +225,7 @@ def gp63():
 
 
 def gp64():
+    require_docker('GP64 isolated ASR and resident Docker runtime')
     from spl.daemon.docker_source import pin_engine
     with Personal() as app:
         setup(app,'whisper-base','docker');media=upload(app,'jfk.wav');accepted=app.request('/task-models/run',{'task':'asr.transcribe','profile':'whisper-base','input':{'audio':media['media_ref']},'options':{'language':'en'}})
@@ -186,18 +262,37 @@ def gp65():
         accepted=app.request('/chats/'+c['id']+'/send',{'text':'Read the Invoice ID exactly.','attachments':[media['media_ref']]})
         c=wait(lambda:app.request('/chats/'+c['id']),lambda c:not c['active'],seconds=180)
         assert c['messages'][-1]['state']=='succeeded' and '729314' in c['messages'][-1]['content']
-        context=app.request('/task-models/'+accepted['active'])['chat_context']
-        assert [m['role'] for m in context['messages']]==['system','user','assistant','user']
-        assert context['messages'][0]['content']=='Answer concisely.' and context['messages'][-1]['images']
+        response=c['messages'][-1]
+        assert response['request_kind']=='local' and response['request_id']==accepted['active'] and not c.get('active_kind')
+        native=app.request('/local-ai/generations/'+accepted['active'])
+        assert native['id']==accepted['active'] and native['profile_id']=='qwen3.5-4b'
+        assert native['state']=='succeeded' and native['request_end_confirmed'] and native['native_dispatch_started']
+        context=response['accepted_request'];messages=context['messages']
+        assert [m['role'] for m in messages]==['system','user','assistant','user']
+        assert messages[0]['content']=='Answer concisely.' and messages[-1]['content']=='Read the Invoice ID exactly.'
+        refs=messages[-1]['attachments'];assert len(refs)==1 and refs[0]!=media['media_ref']
+        image=messages[-1]['attachment_metadata'][refs[0]]
+        assert image['media_ref']==refs[0] and image['filename']=='document.png'
+        assert image['media_type']=='image/png' and image['bytes']==(FIXTURES/'document.png').stat().st_size
+        assert context['user']['attachments']==refs and context['user']['attachment_metadata'][refs[0]]==image
+        assert not app.request('/task-models'),'Native image chat must not silently substitute a task-model run.'
         again=app.request('/chats/'+c['id']+'/send',{'text':'Read the same Invoice ID again.'})
         c=wait(lambda:app.request('/chats/'+c['id']),lambda c:not c['active'],seconds=180)
         assert c['messages'][-1]['state']=='succeeded' and '729314' in c['messages'][-1]['content']
-        note(65,{'vision_chat':'PASS','structured_history_and_prior_images':'PASS','nonce_matched':True,'end_confirmed':c['messages'][-1]['end_confirmed']})
+        repeated=c['messages'][-1];prior=repeated['accepted_request']['messages']
+        assert repeated['request_kind']=='local' and repeated['request_id']==again['active']
+        assert [m['role'] for m in prior]==['system','user','assistant','user','assistant','user']
+        assert prior[0]['content']=='Answer concisely.' and prior[3]['attachments']==refs
+        assert prior[3]['attachment_metadata'][refs[0]]==image and not prior[-1].get('attachments')
+        final_native=app.request('/local-ai/generations/'+again['active'])
+        assert final_native['id']==again['active'] and final_native['profile_id']=='qwen3.5-4b'
+        assert final_native['state']=='succeeded' and final_native['request_end_confirmed'] and final_native['native_dispatch_started']
+        note(65,{'vision_chat':'PASS','structured_history_and_prior_images':'PASS','nonce_matched':True,'native_generation_ids':[native['id'],final_native['id']],'native_dispatch_started':True,'accepted_chat_refs_preserved':True,'end_confirmed':c['messages'][-1]['end_confirmed']})
 
 
 def gp66():
     measurements={}
-    for placement in ('host','docker'):
+    for placement in placements(66):
         with Personal() as app:
             setup(app,'glm-ocr',placement);q=qualify(app,'glm-ocr','ocr.document');media=upload(app,'document.pdf')
             result=run(app,'ocr.document','glm-ocr',{'document':media['media_ref']})
@@ -209,6 +304,7 @@ def gp66():
             partial=wait(lambda:app.request('/task-models/'+partial['id']),lambda r:r['end_confirmed'],seconds=30)
             assert partial['state']=='partial' and partial['result']['pages']
             measurements[placement]={'qualification':q,'pdf_pages':2,'stop_state':partial['state'],'end_confirmed':partial['end_confirmed']}
+    if not docker_enabled():measurements['docker']=not_run('GP66 Docker OCR qualification/PDF/cancel')
     note(66,measurements)
 
 
@@ -220,7 +316,7 @@ def gp67():
     buffer=io.BytesIO()
     with wave.open(buffer,'wb') as out:out.setparams(params);out.writeframes(frames*8)
     measurements={}
-    for placement in ('host','docker'):
+    for placement in placements(67):
         with Personal() as app:
             setup(app,'whisper-base',placement);q=qualify(app,'whisper-base','asr.transcribe')
             media=upload(app,'repeated-jfk.wav',buffer.getvalue());accepted=app.request('/task-models/run',{'task':'asr.transcribe','profile':'whisper-base','input':{'audio':media['media_ref']}})
@@ -250,6 +346,7 @@ def gp67():
             app.request('/task-models/'+accepted['id']+'/cancel',{})
             final=wait(lambda:app.request('/task-models/'+accepted['id']),lambda r:r['end_confirmed'],seconds=30)
             assert final['state']=='cancelled';measurements[placement]={'qualification':q,'cancel_state':final['state'],'cancelled_during_engine_process':True,'end_confirmed':True}
+    if not docker_enabled():measurements['docker']=not_run('GP67 Docker ASR qualification/cancel')
     note(67,measurements)
 
 

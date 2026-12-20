@@ -29,7 +29,7 @@ class NativeArtifacts:
             from .task_import_facts import SUFFIXES
             import re
             name=file.get('name','')
-            if not isinstance(name,str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,40}\.(?:gguf|onnx|safetensors|pt|pth|bin|ckpt|txt|json|data|dict|vocab)',name):raise ModelError('import_artifact_invalid')
+            if not isinstance(name,str) or not re.fullmatch(r'(?:[a-z][a-z0-9_]{0,40}\.(?:gguf|onnx|safetensors|pt|pth|bin|ckpt|txt|json|data|dict|vocab)|weights-[0-9]{5}-of-[0-9]{5}\.gguf)',name):raise ModelError('import_artifact_invalid')
             return self.owner.imports.managed(file['import_id'])/file['name']
         blob=self.cache/'models'/'blobs'/file['sha256']
         if file.get('format') in {'gguf','ggml','onnx','safetensors','pth','txt','data'} and blob.is_file():return blob

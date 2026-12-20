@@ -1,6 +1,7 @@
 """Generated media stays bounded, task-scoped, and fenced until proven END."""
 import json
 from threading import Event
+from types import SimpleNamespace
 import wave
 import pytest
 from spl.personal.task_data import checkpoint,output_path,function_result,job
@@ -38,6 +39,7 @@ def test_progress_audio_is_immutable_and_combined_partial_stays_task_scoped(pyth
     row=service.task_models._update(entity,input_scope=['function','parent'],end_confirmed=True)
     value=function_result(service,row,'parent');assert value['result']['audio']!=result['audio']
     assert service.media.resolve(value['result']['audio'],('function','parent'))['duration_s']==1
+    assert service.media.metadata(value['result']['audio'],('function','parent'))['filename']=='speech.wav'
     assert function_result(service,row,'other')==row
 
 
@@ -52,6 +54,65 @@ def test_unknown_end_holds_partial_then_exact_end_promotes_without_replay(python
     current=tasks.cancel(entity)
     assert current['end_confirmed'] and current['state']=='partial' and current['result']['duration_s']==1
     assert entity not in tasks.holds
+
+
+@pytest.mark.parametrize('with_partial',[False,True])
+@pytest.mark.parametrize('ended',[False,True])
+def test_revoke_during_final_process_close_never_publishes_cancelling_with_end(python_service,monkeypatch,with_partial,ended):
+    service=python_service.service;tasks=service.task_models
+    row=progress(service) if with_partial else saved(service,task='tts.speak',profile_id='kokoro-en-v1-int8',
+        engine='sherpa-onnx',state='queued',end_confirmed=False,result=None,input={'text':'Hello'},input_media=[],usage={})
+    entity=row['id'];tasks.cancels[entity]=Event()
+    monkeypatch.setattr(tasks,'_admit',lambda *a:tasks.holds.update({entity:{'memory_bytes':4096}}))
+    monkeypatch.setattr(service.local_ai,'model',lambda _: {})
+    def revoked(*args):raise PythonFailure('request_cancelled',409,'The Model API request was cancelled.')
+    monkeypatch.setattr(tasks,'_data_native',revoked)
+    # Precisely the observed race: failure is saved, then cancellation arrives
+    # while the accepted worker is still draining, before positive END commit.
+    class Closing:
+        def close(self,force=False):
+            tasks.cancel(entity)
+            assert tasks._read(entity)['state']=='cancelling'
+            return ended
+    tasks.processes[entity]=Closing();tasks.threads[entity]=SimpleNamespace(is_alive=lambda:True)
+    try:
+        tasks._run(entity,None);current=tasks.status(entity)
+        assert current['end_confirmed'] is ended and current['exit_confirmed'] is ended
+        expected=('partial' if with_partial else 'cancelled') if ended else 'unknown'
+        assert current['state']==expected
+        assert (entity not in tasks.holds) is ended
+        if with_partial and ended:assert current['result']['duration_s']==1
+    finally:
+        tasks.threads.pop(entity,None)
+        # The controlled worker has now ended. Supply that positive fact only
+        # after checking that unknown END retained its reservation above.
+        tasks.processes[entity]=SimpleNamespace(close=lambda force=False:True)
+        tasks.cancel(entity)
+
+
+def test_cancel_after_output_publication_cannot_be_overwritten_by_success(python_service,monkeypatch):
+    service=python_service.service;tasks=service.task_models;row=progress(service);entity=row['id']
+    tasks.cancels[entity]=Event();tasks.threads[entity]=SimpleNamespace(is_alive=lambda:True)
+    monkeypatch.setattr(tasks,'_admit',lambda *a:tasks.holds.update({entity:{'memory_bytes':4096}}))
+    monkeypatch.setattr(service.local_ai,'model',lambda _: {})
+    def publish_then_cancel(*args):
+        result=checkpoint(tasks,entity,final=True)
+        tasks.cancel(entity)
+        return result
+    monkeypatch.setattr(tasks,'_data_native',publish_then_cancel)
+    try:
+        tasks._run(entity,None);current=tasks.status(entity)
+        assert current['state']=='partial' and current['end_confirmed'] and current['result']['duration_s']==1
+        assert current['error_code']=='task_cancelled' and entity not in tasks.holds
+    finally:tasks.threads.pop(entity,None)
+
+
+def test_completed_task_is_immutable_when_cancel_arrives_after_positive_end(python_service):
+    service=python_service.service;tasks=service.task_models;row=saved(service)
+    tasks.cancels[row['id']]=Event()
+    assert tasks.cancel(row['id'])==row
+    assert not tasks.cancels[row['id']].is_set()
+    assert tasks.status(row['id'])['state']=='succeeded' and tasks.status(row['id'])['result']==row['result']
 
 
 def test_generated_paths_refuse_external_files_parent_traversal_and_aliases(tmp_path):

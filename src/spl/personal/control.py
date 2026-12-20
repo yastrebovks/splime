@@ -83,6 +83,9 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             if method=='PUT' and re.fullmatch(re.escape(prefix)+r'/media/uploads/[a-f0-9-]+/chunks',path):
                 from .media import CHUNK_BYTES
                 kwargs['max_content_length']=CHUNK_BYTES
+            elif method=='PUT' and re.fullmatch(re.escape(prefix)+r'/local-ai/imports/uploads/[a-f0-9-]+/chunks',path):
+                from .model_imports import UPLOAD_CHUNK_BYTES
+                kwargs['max_content_length']=UPLOAD_CHUNK_BYTES
             elif method=='POST' and path in {'/v1/audio/transcriptions','/v1/audio/speech','/v1/images/generations','/v1/images/edits','/v1/rerank'}:
                 kwargs['max_content_length']=25<<20
             elif method=='POST' and path=='/mcp':kwargs['max_content_length']=14<<20
@@ -261,6 +264,13 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
             if isinstance(storage,dict) and all(type(storage.get(k)) is int and storage[k]>=0 for k in numbers) and all(type(storage.get(k)) is bool for k in flags):
                 out['details']={'storage':{k:storage[k] for k in numbers|flags}}
         if code=='model_exceeds_memory_limit' and hasattr(exc,'details'):out['details']=exc.details
+        if code in {'process_columns_missing','process_header_unverified','process_file_contract'}:
+            detail=getattr(exc,'details',None)
+            if isinstance(detail,dict) and isinstance(detail.get('filename'),str):
+                out['details']={'filename':detail['filename']}
+                columns=detail.get('columns')
+                if isinstance(columns,list) and all(isinstance(c,str) for c in columns):
+                    out['details']['columns']=columns
         if code in {'task_unsupported_input','task_pages_exceeded','task_limit_exceeded'}:
             details=getattr(exc,'details',None);field=details.get('field') if isinstance(details,dict) else None
             if field in {'input.audio','input.document','input.images','input.image','options.pages'}:out['details']={'field':field}
@@ -369,6 +379,9 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def chat_provider_test(entity):
         await body(set())
         return jsonify(envelope(await asyncio.to_thread(service.chats.test_provider,entity)))
+    @app.post(prefix+'/chat-providers/<entity>/probe')
+    async def chat_provider_probe(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.probe_model,entity,await body(None))))
     @app.delete(prefix+'/chat-providers/<entity>')
     async def chat_provider_delete(entity):
         await body(set())
@@ -382,6 +395,17 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.get(prefix+'/chats/<entity>')
     async def chat_get(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.get,entity)))
+
+    @app.get(prefix+'/chats/<entity>/workspace')
+    async def chat_workspace_get(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.workspace,entity)))
+
+    @app.post(prefix+'/chats/<entity>/workspace')
+    async def chat_workspace_set(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.workspace,entity,await body(None))))
+    @app.get(prefix+'/chats/<entity>/messages/<message_id>/details')
+    async def chat_message_details(entity,message_id):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.message_details,entity,message_id)))
     @app.get(prefix+'/chats/<entity>/settings')
     async def chat_settings(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.settings,entity)))
@@ -400,13 +424,21 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.post(prefix+'/chats/<entity>/attachment-task')
     async def chat_attachment_task(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.attachment_task,entity,await body(None))))
+    @app.post(prefix+'/chats/<entity>/task')
+    async def chat_task_command(entity):
+        from .task_chat import command
+        return jsonify(envelope(await asyncio.to_thread(command,service.chats,entity,await body(None))))
+
     @app.post(prefix+'/chats/<entity>/send')
     async def chat_send(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.send,entity,await body(None))))
     @app.post(prefix+'/chats/<entity>/stop')
     async def chat_stop(entity):
-        await body(set())
-        return jsonify(envelope(await asyncio.to_thread(service.chats.stop,entity)))
+        return jsonify(envelope(await asyncio.to_thread(service.chats.stop,entity,await body(None))))
+
+    @app.post(prefix+'/chats/<entity>/queue')
+    async def chat_queue_action(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.chats.queue_action,entity,await body(None))))
 
     @app.post(prefix+'/chats/<entity>/decision')
     async def chat_decision(entity):
@@ -422,6 +454,13 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def experience_starter_status():
         from .experience import starter_status
         return jsonify(envelope(starter_status((await asyncio.to_thread(service.local_ai.catalog))['profiles'])))
+    @app.route(prefix+'/experience/languages', methods=['GET', 'POST'])
+    async def interface_languages():
+        from .interface_languages import languages
+        no_query()
+        change = await body(None) if request.method == 'POST' else None
+        return jsonify(envelope(await asyncio.to_thread(languages, service.store, change)))
+
     @app.get(prefix+'/experience/preferences')
     async def experience_preferences():
         return jsonify(envelope(service.experience.preferences()))
@@ -499,7 +538,15 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         docker=sandbox.status() if sandbox else {'available':False,'ready':False,'reason':'Docker source execution is unavailable in this controller.'}
         execution = feature(ready, 'python_setup_required', 'Runs on this computer with your user permissions. Not a sandbox.')
         return {**legacy, 'execution': execution,
-                'agents':feature(chat_ready,'model_setup_required','Agents use a Ready chat model and only their approved Function versions; each Function keeps its reviewed execution mode.'),
+                'processes':{**legacy['processes'],'available':bool(allowed and legacy['processes']['available']),
+                    'workspace_version':1,'presentation_version':1,'conversation_context_version':1,
+                    'reason':legacy['processes']['reason'] if allowed else 'personal_unavailable'},
+                'sources':{**legacy['sources'],'available':bool(allowed and legacy['sources']['available']),
+                    'reason':legacy['sources']['reason'] if allowed else 'personal_unavailable'},
+                'agents':{**feature(chat_ready,'model_setup_required','Agents use a Ready chat model and only their approved Function versions; each Function keeps its reviewed execution mode.'),
+                    'management':{'version':1,'default_enabled':False,'mcp_exposed':False,
+                        'process_format':'spl.personal.process.v1','scope':'exact_saved_version_grant',
+                        'schedule_targets':['function','agent','preset','process']}},
                 'registry_functions':{**feature(True,'personal_unavailable','Versioned Functions can be reviewed and approved. Running checks the selected Python or Docker runtime.'),'versioned': True, 'mcp_transports': ['stdio','streamable-http']},
                 'admission11':feature(True,'personal_unavailable','Local models, Functions and Agents share resource admission and accounting. This does not claim OS hard limits.'),
                 'scheduler':{**legacy['scheduler'],'available':bool(service.engine is not None and allowed),'reason':'once_daily_skip300_no_overlap' if service.engine is not None else 'advanced_vm_schedule_setup_required','trust_mode':'advanced_vm'},
@@ -1144,6 +1191,10 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def native_schedules_list():
         return jsonify(envelope(await asyncio.to_thread(service.native_schedules.list)))
 
+    @app.get(prefix + '/native-schedules/receipts/<operation>')
+    async def native_schedule_receipt(operation):
+        return jsonify(envelope(await asyncio.to_thread(service.native_schedules.receipt,operation)))
+
     @app.post(prefix + '/native-schedules')
     async def native_schedule_save():
         return jsonify(envelope(await asyncio.to_thread(service.native_schedules.save,await body(None))))
@@ -1641,6 +1692,10 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def agent_continue(entity):
         return jsonify(envelope(await asyncio.to_thread(service.agents.continue_run,entity,await body(None))))
 
+    @app.post(prefix + '/agents/runs/<entity>/queue')
+    async def agent_queue_action(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.agents.queue_action,entity,await body(None))))
+
     @app.post(prefix + '/agents/runs/<entity>/decision')
     async def agent_decision(entity):
         return jsonify(envelope(await asyncio.to_thread(service.agents.decision,entity,await body(None))))
@@ -1844,6 +1899,35 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.post(prefix+'/local-ai/imports/uploads')
     async def model_upload_start():
         return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.upload_start,await body(None))))
+    @app.get(prefix+'/local-ai/imports/uploads')
+    async def model_upload_list():
+        if set(request.args)-{'operation_id'} or len(request.args.getlist('operation_id'))>1:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.upload_list,request.args.get('operation_id'))))
+    @app.get(prefix+'/local-ai/imports/uploads/<entity>')
+    async def model_upload_status(entity):
+        no_query()
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.upload_status,entity)))
+    @app.put(prefix+'/local-ai/imports/uploads/<entity>/chunks')
+    async def model_upload_binary(entity):
+        import tempfile
+        from .local_python.service import PythonFailure
+        from .model_imports import UPLOAD_CHUNK_BYTES
+        service.local_python._mutation()
+        if request.mimetype!='application/octet-stream':raise PythonFailure('invalid_upload_chunk',415,'Send the file chunk as application/octet-stream.')
+        if set(request.args)!={'offset'} or len(request.args.getlist('offset'))!=1 or re.fullmatch('[0-9]{1,16}',request.args['offset']) is None:
+            raise PythonFailure('invalid_upload_chunk',422,'Provide one nonnegative integer upload offset.')
+        if len(request.headers.getlist('X-Content-SHA256'))!=1:raise PythonFailure('invalid_upload_chunk',422,'Provide one SHA256 for the binary file chunk.')
+        # Consume Quart's supported body iterator. get_data() retains a complete
+        # cached body in the request context; repeated large blocks can leave a
+        # large allocator footprint. This owned anonymous spool is always closed.
+        with tempfile.TemporaryFile() as incoming:
+            length=0
+            async with asyncio.timeout(request.body_timeout):
+                async for raw in request.body:
+                    length+=len(raw)
+                    if length>UPLOAD_CHUNK_BYTES:raise PythonFailure('invalid_upload_chunk',413,'Upload file chunks up to 32 MiB.')
+                    await asyncio.to_thread(incoming.write,raw)
+            return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.upload_stream,entity,incoming,int(request.args['offset']),request.headers['X-Content-SHA256'],length)))
     @app.post(prefix+'/local-ai/imports/uploads/<entity>/chunks')
     async def model_upload_chunk(entity):
         return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.upload_chunk,entity,await body(None))))
@@ -1859,6 +1943,15 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.post(prefix+'/local-ai/imports/preview')
     async def model_import_preview():
         return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.preview,await body(None))))
+    @app.post(prefix+'/local-ai/imports/hf/analyze')
+    async def model_import_analyze_hf():
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.analyze_hf,await body(None))))
+    @app.post(prefix+'/local-ai/imports/vision/discover')
+    async def model_import_discover_vision():
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.discover_vision,await body(None))))
+    @app.get(prefix+'/local-ai/imports/vision/discover')
+    async def model_import_local_vision():
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.discover_vision,{'existing_profile_id':request.args.get('existing_profile_id')})))
     @app.get(prefix+'/local-ai/imports')
     async def model_import_list():
         return jsonify(envelope(service.local_ai.imports.list()))
@@ -1872,6 +1965,13 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def model_import_cancel(entity):
         await body(set())
         return jsonify(envelope(service.local_ai.imports.cancel(entity)))
+    @app.post(prefix+'/local-ai/imports/<entity>/retry')
+    async def model_import_retry(entity):
+        await body(set())
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.retry,entity)))
+    @app.post(prefix+'/local-ai/imports/<entity>/repair')
+    async def model_import_repair(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.repair,entity,await body(None))))
     @app.delete(prefix+'/local-ai/imports/<entity>')
     async def model_import_delete(entity):
         return jsonify(envelope(await asyncio.to_thread(service.local_ai.imports.delete,entity,await body(None))))
@@ -1896,6 +1996,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     @app.get(prefix + '/local-ai/models/<entity>')
     async def local_ai_model(entity):
         return jsonify(envelope(service.local_ai.model(entity)))
+
+    @app.post(prefix + '/local-ai/models/<entity>/display-name')
+    async def local_ai_model_display_name(entity):
+        from .model_inventory import display_name
+        return jsonify(envelope(await asyncio.to_thread(display_name,service,entity,await body({'display_name'}))))
 
     @app.post(prefix + '/local-ai/models/<entity>/qualify')
     async def qualify_model(entity):
@@ -2080,6 +2185,12 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         register_tasks(app,service,body,envelope,prefix)
         from .studio_http import register as register_studio
         register_studio(app,service,body,envelope,prefix)
+        if getattr(service,'sources',None) is not None:
+            from .source_http import register as register_sources
+            register_sources(app,service,body,envelope,prefix)
+        if getattr(service,'processes',None) is not None:
+            from .process_http import register as register_processes
+            register_processes(app,service,body,envelope,prefix)
         if getattr(service,'registry_mcp',None) is not None:
             from .task_mcp_media import register as register_mcp_media
             register_mcp_media(app,service.registry_mcp,auth.origin)

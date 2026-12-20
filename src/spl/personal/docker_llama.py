@@ -1,6 +1,6 @@
 """Resident Docker placement subordinate to the existing native model owner."""
 from pathlib import Path
-import json,os,shutil,socket,stat,sys,time
+import json,os,re,shutil,socket,stat,sys,time
 from .inference_adapter import BoundedConnection
 from .local_python.supervisor import OwnedProcess
 from .local_python.environment import write_json
@@ -50,6 +50,16 @@ class DockerProcess(OwnedProcess):
         except (OSError,ValueError,DockerSourceError):return False
 
 
+def model_components(data):
+    components=dict(data.get('task_components',{}));components.setdefault('weights',data['model_path'])
+    shards=data.get('model_paths',[])
+    if len(shards)>1 and all(re.fullmatch(r'weights-[0-9]{5}-of-[0-9]{5}\.gguf',Path(p).name) for p in shards):
+        # Keep sibling split names inside the container, just as on the host.
+        components.pop('weights',None)
+        components.update({Path(p).name:p for p in shards})
+    return components
+
+
 def start(ai,data,command,memory,threads,gpu=None,*,process_directory=None):
     engine=pin_engine();folder=process_directory or ai.root/('process-'+new_id());folder.mkdir(mode=0o700)
     outputs=folder/'outputs';inputs=folder/'inputs';scripts=folder/'worker'
@@ -59,7 +69,7 @@ def start(ai,data,command,memory,threads,gpu=None,*,process_directory=None):
     binary=Path(data['runtime_path']);root=binary.parent.parent if binary.parent.name=='bin' else binary.parent
     for path in root.rglob('*'):
         if not path.is_symlink():path.chmod(0o755 if path.is_dir() or path.stat().st_mode&0o111 else 0o644)
-    components=dict(data.get('task_components',{}));components.setdefault('weights',data['model_path'])
+    components=model_components(data)
     mapped={str(binary):'/opt/splime/engine/'+str(binary.relative_to(root))}
     for role,filename in components.items():Path(filename).chmod(0o644);mapped[filename]='/models/'+role
     if '--chat-template-file' in command:

@@ -2,9 +2,12 @@
 """Bounded three-engine browser smoke; six screenshots, never media/results."""
 from pathlib import Path
 from contextlib import ExitStack
+from urllib.parse import urlsplit
 import json,os,re
 from support import Personal,main,operation
 from task_models_support import setup,note,FIXTURES
+from browser_engine_support import BrowserErrors
+from axe_csp_support import run_axe
 from spl.personal.desktop import handoff
 from playwright.sync_api import sync_playwright,expect
 
@@ -36,15 +39,18 @@ def check(engines=None):
                 setup(app,'qwen3.5-4b');setup(app,'pyannote-3.0-campplus');setup(app,'glm-ocr')
                 chat=app.request('/chats',{'backend':'local','model':'qwen3.5-4b'})
                 context=browser.new_context(viewport={'width':width,'height':1000},color_scheme=theme);stack.callback(context.close)
-                page=context.new_page();errors=[];sends=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                page=context.new_page();errors=BrowserErrors(page,personal_signin=True);sends=[]
+                page.on('response',lambda response:errors.append('Asset HTTP '+str(response.status)+': '+urlsplit(response.url).path) if response.status>=400 and urlsplit(response.url).path.startswith('/assets/') else None)
                 # Bind only the microphone source before app modules load in
                 # every document; keep the browser's recorder and native clicks.
                 page.add_init_script(MICROPHONE_SOURCE.replace('__ENGINE__',json.dumps(engine_name)))
                 page.on('request',lambda request:sends.append(True) if '/chats/' in request.url and request.url.endswith('/send') else None)
-                page.goto(handoff(app.home));page.get_by_role('heading',name='Home',exact=True).wait_for()
+                page.goto(handoff(app.home));page.get_by_role('heading',name='Home',exact=True).wait_for();errors.signed_in();errors.assert_clean()
                 page.evaluate('(theme)=>document.documentElement.dataset.theme=theme',theme)
                 def go(route,title):
                     page.goto(app.origin+'/#'+route)
+                    # Activate the navigated page for native pointer routing, including WebKit.
+                    page.bring_to_front()
                     heading=page.locator('#route-title')
                     expect(heading).to_have_text('Chat' if route.startswith('chat/') else title)
                     if route.startswith('chat/'):
@@ -52,8 +58,9 @@ def check(engines=None):
                     else:expect(heading).to_be_focused()
                     page.get_by_role('heading',name=title,exact=True).first.wait_for()
                 def axe(label):
-                    page.evaluate(AXE.read_text())
-                    violations=page.evaluate("async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.filter(v=>['critical','serious'].includes(v.impact)).map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}))")
+                    errors.assert_clean()
+                    result=run_axe(page,AXE)
+                    violations=[{'id':v['id'],'impact':v['impact'],'targets':[n['target'] for n in v['nodes']]} for v in result['violations'] if v['impact'] in {'critical','serious'}]
                     assert not violations,{'browser':engine_name,'width':width,'screen':label,'violations':violations}
                     observations.append({'browser':engine_name,'width':width,'theme':theme,'screen':label,'critical_serious':0})
                 go('chat/'+chat['id'],'New chat');page.locator('#chat-message').fill('Keep draft text')
@@ -61,7 +68,7 @@ def check(engines=None):
                 page.reload();expect(page.locator('#chat-message')).to_have_value('Keep draft text')
                 assert not sends,'Reloaded draft must not send a message'
                 go('library/models','Models')
-                page.get_by_role('button',name='Import a model',exact=True).click()
+                page.locator('summary').filter(has_text=re.compile('^Add model$')).click();page.get_by_role('menuitem',name='Task adapter bundle',exact=True).click()
                 try:expect(page.get_by_role('heading',name='Import a model',exact=True)).to_be_visible(timeout=10000)
                 except AssertionError:
                     print('GP77 import state',json.dumps({'errors':errors,'body':page.locator('main').inner_text()[:2500]}),flush=True)
@@ -72,32 +79,38 @@ def check(engines=None):
                 assert bounds and all(control['fits'] for control in bounds),{'browser':engine_name,'width':width,'import_control_bounds':bounds}
                 axe('import-bundle-bounds')
                 page.get_by_role('button',name='Back to models',exact=True).click()
-                page.get_by_label('Search models and tasks').fill('расшифровать');page.wait_for_timeout(300)
+                page.get_by_role('link',name='Discover',exact=True).click();page.get_by_label('Search Discover',exact=True).fill('расшифровать');page.wait_for_timeout(300)
                 expect(page.locator('.task-model-card')).to_have_count(5)
                 for name in ['Whisper base','Whisper small','Whisper large-v3-turbo','GigaAM v3 e2e · int8','NVIDIA Parakeet TDT 0.6B v3 · int8']:expect(page.get_by_role('heading',name=name,exact=True)).to_have_count(1)
                 assert page.evaluate('document.activeElement.id')=='task-model-query',{'browser':engine_name,'width':width,'focus':page.evaluate('document.activeElement.id')}
                 page.keyboard.press('Meta+k');query=page.get_by_role('combobox',name='Search Personal');query.fill('распознать');page.wait_for_timeout(300)
                 assert page.get_by_role('option').count()>0;page.keyboard.press('ArrowDown');axe('command-palette');page.keyboard.press('Escape')
                 assert page.evaluate('document.activeElement.id')=='task-model-query',{'browser':engine_name,'width':width,'focus':page.evaluate('document.activeElement.id')}
-                go('library/models?task=asr.transcribe','Models');card=page.locator('.task-model-card').filter(has_text='Whisper base').first
+                go('library/models?scope=discover&task=asr.transcribe','Models');card=page.locator('.task-model-card').filter(has_text='Whisper base').first
                 # Attribute a missing-toolkit Docker display to a fixture, not
                 # a claim about NVIDIA hardware on this Mac.
                 facts={'available':False,'memory_bytes':8<<30,'nvidia_runtime':False,'reason':"Docker isn't running. Start Docker Desktop, then choose Check again.",'gpu_reason':'Install NVIDIA Container Toolkit, then choose Check again.'}
                 def missing_docker(route):route.fulfill(headers={'X-SPL-Installation':app.session['installation_id'],'X-SPL-Generation':app.headers['X-SPL-Generation']},json={'schema_version':1,'installation_id':app.session['installation_id'],'generation':app.headers['X-SPL-Generation'],'revision':1,'data':facts})
                 page.route('**/personal/v1/local-ai/docker',missing_docker)
-                card.get_by_role('button',name='Set up',exact=True).click();page.get_by_role('button',name='Continue',exact=True).click()
+                page.route('**/personal/v1/local-ai/docker/rescan',missing_docker)
+                profile=app.request('/local-ai/catalog?scope=discover&task=asr.transcribe&model=whisper-base')['selected_profile']
+                assert profile['state']!='ready','This fresh-home fixture must review setup before preparing Whisper'
+                library=profile.get('library',{})
+                setup_label='Set up' if library.get('files_status')=='complete' or profile['state']=='in_cache' or library.get('member') else 'Download'
+                card.get_by_role('button',name=setup_label,exact=True).click();page.get_by_role('button',name='Continue',exact=True).click()
                 assert page.get_by_role('radio',name=re.compile('In Docker')).is_checked()
                 assert page.get_by_role('button',name='Continue',exact=True).is_disabled()
                 assert page.get_by_text('Install NVIDIA Container Toolkit, then choose Check again.',exact=True).is_visible()
                 axe('placement-unavailable')
-                page.unroute('**/personal/v1/local-ai/docker',missing_docker)
                 page.get_by_role('button',name='Check again',exact=True).click()
+                assert page.get_by_role('button',name='Continue',exact=True).is_disabled()
+                page.unroute('**/personal/v1/local-ai/docker',missing_docker)
+                page.unroute('**/personal/v1/local-ai/docker/rescan',missing_docker)
                 page.get_by_role('radio',name=re.compile('On this computer')).check();page.get_by_role('button',name='Continue',exact=True).click()
-                assert page.get_by_role('button',name=re.compile('^(Download and set up|Set up using cached files)$')).is_disabled()
+                assert page.get_by_role('button',name='Set up using cached files',exact=True).is_disabled()
                 page.get_by_label('I understand this runtime is not isolated and I accept the risk.',exact=True).check();axe('host-confirmation')
-                page.get_by_role('button',name=re.compile('^(Download and set up|Set up using cached files)$')).click()
-                card=page.locator('.task-model-card').filter(has_text='Whisper base').first
-                card.get_by_role('link',name='Try in Studio',exact=True).wait_for(timeout=120000);card.get_by_role('link',name='Try in Studio',exact=True).click()
+                page.get_by_role('button',name='Set up using cached files',exact=True).click()
+                page.get_by_role('link',name='Use in Studio',exact=True).wait_for(timeout=120000);page.get_by_role('link',name='Use in Studio',exact=True).click()
                 page.get_by_role('heading',name='Transcribe',exact=True).first.wait_for();page.locator('#studio-files').set_input_files(FIXTURES/'two-speakers-en.wav')
                 expect(page.get_by_label('Language',exact=True).locator('option[value=ja]')).to_have_count(1)
                 page.get_by_label('Language',exact=True).select_option('en');page.get_by_label('Find speakers',exact=True).check()
@@ -115,7 +128,10 @@ def check(engines=None):
                 before=len(sends);page.get_by_role('button',name='Insert into Chat',exact=True).click();page.locator('#chat-message').wait_for()
                 draft=page.locator('#chat-message').input_value();assert draft.startswith('Keep draft text') and len(draft)>30 and len(sends)==before
                 page.locator('#chat-message').fill('Editable result stays here');axe('chat-attachments')
-                page.get_by_text('Attach files or dictate',exact=True).click();page.locator('#chat-attachment').set_input_files(FIXTURES/'kokoro-en-0.wav');page.get_by_role('button',name='Transcribe',exact=True).click()
+                with page.expect_file_chooser() as chosen:page.get_by_role('button',name='Attach file',exact=True).click()
+                chosen.value.set_files(FIXTURES/'kokoro-en-0.wav')
+                attachment=page.locator('.chat-attachment-chip').filter(has_text='kokoro-en-0.wav')
+                attachment.get_by_label('Attachment details: kokoro-en-0.wav',exact=True).click();attachment.get_by_role('button',name='Transcribe',exact=True).click()
                 page.locator('.chat-task-card').wait_for();assert '#chat/' in page.url
                 expect(page.locator('#chat-message')).to_have_value(re.compile(r'^Editable result stays here[\s\S]{11,}$'),timeout=120000)
                 assert len(sends)==before and page.locator('.chat-task-card').get_by_role('link',name='Open in Studio',exact=True).count()==1
@@ -151,7 +167,7 @@ def check(engines=None):
                 # No task or attachment body is ever captured as evidence.
                 final_route,final_title=('library/models','Models') if width==1440 else ('studio','Studio')
                 go(final_route,final_title);axe(final_route)
-                assert not errors,{'browser':engine_name,'width':width,'page_errors':errors}
+                errors.assert_clean()
                 assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),{'browser':engine_name,'width':width,'horizontal_overflow':True}
                 if os.environ.get('SPL_BROWSER_SCREENSHOTS','1')=='1':targets.append((f'gp77-{engine_name}-{width}-{theme}.png',page))
         output=Path(os.environ['SPL_GOLDEN_EVIDENCE']);output.mkdir(parents=True,exist_ok=True)

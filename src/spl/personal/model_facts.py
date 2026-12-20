@@ -16,7 +16,7 @@ METADATA_BOUND = 16 << 20
 SCALARS = {0:'B',1:'b',2:'H',3:'h',4:'I',5:'i',6:'f',7:'B',10:'Q',11:'q',12:'d'}
 
 
-def gguf(reader: Any, *, imported=False, projector=False, features=False, limits=None) -> dict[str, Any]:
+def gguf(reader: Any, *, imported=False, projector=False, features=False, limits=None, split=None) -> dict[str, Any]:
     from .workload_limits import current
     limits=limits or current()
     metadata_bound=limits['metadata_bytes']
@@ -90,11 +90,18 @@ def gguf(reader: Any, *, imported=False, projector=False, features=False, limits
         if memory_used>memory_budget:limit(memory_used,memory_budget,'estimated retained metadata memory bytes')
     arch=values.get('general.architecture')
     if imported:
-        if (not isinstance(arch,str) or re.fullmatch('[a-z][a-z0-9_.-]*',arch) is None
+        if split is not None:
+            if (type(split) is not dict or set(split)!={'index','count'} or any(type(v) is not int for v in split.values())
+                or not 0<=split['index']<split['count']<=1024 or split['count']<2
+                or type(values.get('split.no')) is not int or type(values.get('split.count')) is not int
+                or values.get('split.no')!=split['index'] or values.get('split.count')!=split['count']
+                or type(values.get('split.tensors.count')) is not int or values['split.tensors.count']<tensors):
+                raise ModelError('gguf_split_invalid')
+        if (not split or split['index']==0) and (not isinstance(arch,str) or re.fullmatch('[a-z][a-z0-9_.-]*',arch) is None
             or not projector and ('tokenizer.ggml.tokens' not in rows
                 or type(values.get(arch+'.context_length')) is not int or values[arch+'.context_length']<=0)):
             raise ModelError('gguf_identity_unavailable')
-        if type(values.get('split.count',1)) is not int or values.get('split.count',1)!=1:raise ModelError('gguf_split_unsupported')
+        if split is None and (type(values.get('split.count',1)) is not int or values.get('split.count',1)!=1):raise ModelError('gguf_split_unsupported')
         if any(type(v) is float and not math.isfinite(v) or type(v) is int and abs(v)>9007199254740991 for v in values.values()):
             raise ModelError('gguf_metadata_invalid')
         template=values.get('tokenizer.chat_template')
@@ -102,13 +109,16 @@ def gguf(reader: Any, *, imported=False, projector=False, features=False, limits
     elif arch not in ('qwen2','llama') or 'tokenizer.chat_template' not in rows or 'tokenizer.ggml.tokens' not in rows or not isinstance(values.get(arch+'.context_length'),int):
         raise ModelError('gguf_identity_unavailable')
     tokenizer={k:{x:v[x] for x in ('type','bytes','sha256')} for k,v in rows.items() if k.startswith('tokenizer.') and k!='tokenizer.chat_template'}
-    result=dict(format='gguf-metadata-v1',architecture=arch,context_tokens=values.get(arch+'.context_length'),tensor_count=tensors,
+    result=dict(format='gguf-metadata-v1',architecture=arch,context_tokens=values.get(str(arch)+'.context_length'),tensor_count=tensors,
                 metadata=rows,metadata_bytes=count,metadata_digest=digest(rows),tokenizer_digest=digest(tokenizer),template_digest=rows.get('tokenizer.chat_template',{}).get('sha256'),
                 tensor_integrity='covered_by_whole_file_sha_only',runtime_self_test='NOT_RUN')
     if imported:
+        if split is not None:result['split']={**split,'total_tensors':values['split.tensors.count']}
         keys=['general.name','general.license','general.file_type','general.quantized_by','general.size_label',
-              arch+'.block_count',arch+'.embedding_length',arch+'.attention.head_count',arch+'.attention.head_count_kv',
-              arch+'.attention.key_length',arch+'.attention.value_length']
+              str(arch)+'.block_count',str(arch)+'.embedding_length',str(arch)+'.attention.head_count',str(arch)+'.attention.head_count_kv',
+              str(arch)+'.attention.key_length',str(arch)+'.attention.value_length']
+        keys += [key for key in values if key.startswith(str(arch)+'.') and
+                 ('.ssm.' in key or '.recurrent.' in key or key.endswith('.attention.sliding_window') or key.endswith('.full_attention_interval'))]
         result['facts']={k:values[k] for k in keys if k in values and isinstance(values[k],(str,int,float,bool))}
         result['template_source']='embedded' if 'tokenizer.chat_template' in rows else 'Not provided'
     if features:result['thinking_supported']=isinstance(values.get('tokenizer.chat_template'),str) and 'enable_thinking' in values['tokenizer.chat_template']

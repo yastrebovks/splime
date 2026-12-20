@@ -209,9 +209,9 @@ jobs:
           from urllib.parse import urlparse
           from urllib.request import urlopen
           fixtures = [
-              ('index.html', 'https://splime.io/', '091b6478a95cc7271680f2ca29b02fe4bb864a653fca4145aea1aec08abbaeda'),
-              ('privacy.html', 'https://splime.io/privacy', '661dde6610aa14cb9166a1a00555c5ea585e0c83802e0862e33c87675503dd47'),
-              ('terms.html', 'https://splime.io/terms', '5bbc83df97a4326a2e7eab0cbd1cef2ee4324c78465bab7a2441968c8d3ab789'),
+              ('index.html', 'https://splime.io/', 'd111a0b980ea31e60cb13a5bcd4511b8253d4298ed83366f2477f62b7a0e93db'),
+              ('privacy.html', 'https://splime.io/privacy', '582e051ac01c118430e2b9322ea8df67cba0254e813c31d13aed7f3f1ca3252e'),
+              ('terms.html', 'https://splime.io/terms', '5c2f8b82b453c85a1eebe686a4138342dbeced5b01408e9c06d123a0378b088f'),
           ]
           verified = {}
           for name, url, expected in fixtures:
@@ -270,6 +270,15 @@ jobs:
               assert not direct.get("dir_info", {}).get("editable", False)
           print("Exact SDK and pinned Server installed noneditably:", expected)
           PY
+
+      - name: Prepare the actual browser engines and pinned axe before SDK tests
+        if: hashFiles('**/tests/personal/test_golden_axe_csp.py') != ''
+        run: |
+          "${SPL_QA_PYTHON}" -m playwright install --with-deps firefox webkit
+          npm install --prefix "${RUNNER_TEMP}/sdk-axe" --no-audit --no-fund --ignore-scripts --no-save axe-core@4.14.1
+          AXE="${RUNNER_TEMP}/sdk-axe/node_modules/axe-core/axe.min.js"
+          test -s "${AXE}"
+          echo "SPL_AXE_MODULE=${AXE}" >> "${GITHUB_ENV}"
 
       # Correct only the test fixture for this already-signed source tag. The
       # source-chain and build jobs continue to use the unchanged signed tree.

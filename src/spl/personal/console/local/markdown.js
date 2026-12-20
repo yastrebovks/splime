@@ -1,3 +1,5 @@
+import {chatButton} from './chat-controls.js';
+import {t} from './studio-messages.js';
 import {escapeText as e} from './client.js';
 function inline(text){
  return String(text).split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map(x=>{
@@ -26,11 +28,11 @@ function blocks(text){
   const h=line.match(/^(#{1,4})\s+(.*)/);if(h){out.push(`<h${Math.min(6,h[1].length+2)}>${inline(h[2])}</h${Math.min(6,h[1].length+2)}>`);continue;}
   if(/^[-*] /.test(line)){out.push(`<p class="chat-list-item">• ${inline(line.slice(2))}</p>`);continue;}
   if(line.startsWith('> ')){out.push(`<blockquote>${inline(line.slice(2))}</blockquote>`);continue;}
-  out.push(line?`<p>${inline(line)}</p>`:'<br>');
+  out.push(line?`<p>${inline(line)}</p>`:'');
  }
  return out.join('');
 }
-export function markdown(text){
+export function markdown(text,{key='standalone',feedback}={}){
  const parts=String(text||'').split(/```[^\n]*\n([\s\S]*?)(?:```|$)/g);
- return parts.map((part,i)=>i%2?`<div class="chat-code"><pre tabindex="0" aria-label="Code block"><code>${e(part)}</code></pre><button class="button secondary" data-chat="copy-code">Copy code</button></div>`:blocks(part)).join('');
+ return parts.map((part,i)=>i%2?`<div class="chat-code"><pre tabindex="0" aria-label="Code block"><code>${e(part)}</code></pre>${chatButton('copy-code',t('chat.copyCode'),'','data-copy-key="'+e(key+':code:'+i)+'"',feedback?.state(key+':code:'+i))}</div>`:blocks(part)).join('');
 }

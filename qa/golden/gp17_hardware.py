@@ -6,44 +6,109 @@ import psutil
 from support import Personal, main
 
 
+def assessment_constraints(m):
+    """Check the numeric assessment even when placement overrides its labels."""
+    memory=m['fit'].get('memory_assessment');constraints=[]
+    if not memory:return constraints
+    demand=memory['memory_bytes'];limits=memory['limits'];hard=memory['hard_exceeded']
+    minimum=memory['physical_minimum_bytes']
+    assert type(demand) is int and demand>=0 and isinstance(hard,list),m['id']
+    assert all(value is None or type(value) is int and value>=0 for value in limits.values()),m['id']
+    assert type(limits['Personal memory limit']) is int,m['id']
+    assert minimum is None or type(minimum) is int and minimum>=0,m['id']
+    assert memory['known_lower_bound_bytes']==minimum,m['id']
+    assert memory['planned_reservation_bytes']==memory['reserved_bytes']==demand,m['id']
+    assert memory['reservation_confirmed'] is False,m['id']
+    # A planned reservation exceeding a configured budget is a hard policy
+    # limit. Only a verified lower bound proves physical impossibility; an
+    # estimate alone must not be relabelled as hardware capacity.
+    expected=set()
+    if demand>limits['Personal memory limit']:expected.add('Personal memory limit')
+    physical=limits['physical memory after the OS reserve']
+    if minimum is not None and physical is not None and minimum>physical:expected.add('physical memory after the OS reserve')
+    vm=limits.get('Docker VM memory')
+    if vm is not None and demand>vm:expected.add('Docker VM memory')
+    assert set(hard)==expected and len(hard)==len(expected),m['id']
+    assert type(memory['physical_memory_bytes']) is int and memory['physical_memory_bytes']>0,m['id']
+    if 'Personal memory limit' in hard:constraints.append('configured_budget')
+    if 'physical memory after the OS reserve' in hard:constraints.append('hardware_capacity')
+    if 'Docker VM memory' in hard:constraints.append('docker_allocation')
+    return constraints
+
+
 def validate_fit(m):
     """Assert resource facts, then their presentation; a budget is not hardware."""
     fit=m['fit'];capacity=fit['capacity']['status'];available=fit['availability']['status']
-    required=fit['terms']['resident_bytes'];memory=fit.get('memory_assessment');constraints=[]
-    assert type(required) is int and required>=0, m['id']
+    required=fit['terms']['resident_bytes'];memory=fit.get('memory_assessment')
+    constraints=assessment_constraints(m)
+    assert required is None or type(required) is int and required>=0,m['id']
     assert type(fit['capacity']['bytes']) is int and fit['capacity']['bytes']>=0, m['id']
     docker=fit['estimate_placement']=='docker'
     if docker and capacity=='Not assessed: Docker is unavailable':
         assert fit['status']=='Unknown' and fit['capacity']['bytes']==0,m['id']
         assert available=='Waiting for Docker' and fit['availability']['hint'],m['id']
-        return {'blocking_constraints':['runtime_unavailable']}
-    if docker and capacity=="Won't fit in this Docker VM":
-        assert required>fit['capacity']['bytes'] and fit['capacity']['bytes']<=fit['memory_class_bytes'],m['id']
-        assert fit['status']=="Won't fit" and available.startswith('Needs ') and fit['availability']['hint'],m['id']
-        return {'blocking_constraints':['docker_allocation']}
+        return {'blocking_constraints':constraints+['runtime_unavailable']}
+    if required is None:
+        assert fit['status']=='Unknown' and fit['terms']['unknown_memory_terms'],m['id']
+        assert fit['terms']['physical_minimum_bytes'] is None,m['id']
+        assert capacity=='Not assessed: incomplete GGUF memory geometry',m['id']
+        assert available=='Not assessed: incomplete GGUF memory geometry',m['id']
+        return {'blocking_constraints':constraints+['estimate_incomplete']}
+    if docker:
+        assert type(fit['memory_class_bytes']) is int and fit['memory_class_bytes']>0,m['id']
+        assert memory,m['id']
+        personal=memory['limits']['Personal memory limit'];vm=fit['memory_class_bytes'];limit=min(vm,personal)
+        if required>limit:
+            assert fit['capacity']['bytes']==limit and capacity=='Reservation exceeds this placement limit',m['id']
+            assert fit['status']=="Won't fit",m['id']
+            assert fit['terms']['reserved_bytes']==memory['planned_reservation_bytes']==required,m['id']
+            assert available=='Reserves '+str(round(required/2**30,2))+' GiB; Docker can allocate '+str(round(vm/2**30,2))+' GiB',m['id']
+            assert 'not a verified physical minimum' in fit['availability']['hint'],m['id']
+            if required>vm and 'docker_allocation' not in constraints:constraints.append('docker_allocation')
+            if required>personal and 'configured_budget' not in constraints:constraints.append('configured_budget')
+            return {'blocking_constraints':constraints}
     if memory:
         demand=memory['memory_bytes'];limits=memory['limits'];hard=memory['hard_exceeded']
-        assert type(demand) is int and demand>=0 and isinstance(hard,list),m['id']
-        assert all(type(v) is int and v>=0 for v in limits.values()),m['id']
-        # The public assessment exposes each actual constraint separately.
-        # Confirm both directions; accepting a new label alone is insufficient.
-        expected={key for key,value in limits.items() if key!='sustainably available memory' and demand>value}
-        assert set(hard)==expected and len(hard)==len(expected),m['id']
-        assert memory['physical_memory_bytes']>0,m['id']
-        if 'Personal memory limit' in hard:constraints.append('configured_budget')
-        if 'physical memory after the OS reserve' in hard:constraints.append('hardware_capacity')
-        if 'Docker VM memory' in hard:constraints.append('docker_allocation')
         if memory['blocked']:
-            assert fit['status']=="Won't fit" and available==memory['message'] and memory['actions'],m['id']
-            assert fit['capacity']['bytes']==min(limits.values()),m['id']
+            assert available==memory['message'] and memory['actions'],m['id']
+            assert fit['capacity']['bytes']==min(n for n in limits.values() if type(n) is int),m['id']
             if 'Personal memory limit' in hard:
-                assert capacity=='Exceeds configured memory budget' and demand>limits['Personal memory limit'],m['id']
+                assert fit['status']=="Won't fit" and capacity=='Exceeds configured memory budget' and demand>limits['Personal memory limit'],m['id']
             elif hard:
-                assert capacity=="Won't fit on this computer",m['id']
+                assert fit['status']=="Won't fit" and capacity=="Won't fit on this computer",m['id']
             else:
-                assert memory['risk_required'] and not memory['risk_accepted'],m['id']
-                assert demand>limits['sustainably available memory'] and capacity=='Needs memory pressure review',m['id']
-                constraints.append('temporary_pressure')
+                reason=memory.get('reason_code');classification=memory.get('classification')
+                current=limits['sustainably available memory']
+                terms=memory.get('memory_terms',fit['terms'])
+                allowance=terms.get('uncertainty_bytes') or 0
+                core=max(0,demand-min(demand,allowance))
+                assert memory.get('summary') and memory.get('title'),m['id']
+                if reason=='memory_estimate_unknown':
+                    assert classification=='soft_estimate' and fit['status']=='Unknown',m['id']
+                    assert memory['unknown_memory_terms'] and memory['risk_required'] and not memory['risk_accepted'],m['id']
+                    assert type(current) is int and core<=current,m['id']
+                    assert capacity=='Not assessed: incomplete GGUF memory geometry',m['id']
+                    constraints.append('estimate_incomplete')
+                elif reason=='soft_memory_estimate':
+                    assert classification=='soft_estimate' and fit['status']=='Tight',m['id']
+                    assert memory['risk_required'] and not memory['risk_accepted'] and not memory.get('unknown_memory_terms'),m['id']
+                    physical=limits['physical memory after the OS reserve']
+                    assert type(current) is int and core<=current and (demand>current or physical is not None and demand>physical),m['id']
+                    assert capacity=='Needs memory pressure review',m['id']
+                    constraints.append('temporary_pressure')
+                elif reason=='transient_memory_pressure':
+                    assert classification=='transient' and fit['status']=='Tight' and not memory['risk_required'],m['id']
+                    assert type(current) is int and core>current and capacity=='Waiting for available memory',m['id']
+                    constraints.append('temporary_pressure')
+                elif reason=='memory_measurement_unavailable':
+                    assert classification=='measurement_unavailable' and fit['status']=='Unknown' and current is None,m['id']
+                    assert capacity=='Not assessed: memory reading unavailable' and not memory['risk_required'],m['id']
+                    constraints.append('measurement_unavailable')
+                elif reason=='memory_measurement_stale':
+                    assert classification=='measurement_stale' and fit['status']=='Unknown' and memory['measurement']['status']=='stale',m['id']
+                    assert capacity=='Not assessed: memory reading stale' and not memory['risk_required'],m['id']
+                    constraints.append('measurement_stale')
+                else:raise AssertionError((m['id'],'Blocked memory needs a typed reason',reason,classification))
             return {'blocking_constraints':constraints}
         assert not hard and (demand<=limits['sustainably available memory'] or memory['risk_accepted']),m['id']
     if docker:

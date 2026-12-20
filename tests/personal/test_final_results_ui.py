@@ -62,3 +62,15 @@ def test_nullable_string_can_be_null_or_literal_null_without_losing_draft_text()
 
 def test_union_input_distinguishes_number_from_text_and_invalid_json_cannot_run():
     js(r'''import assert from 'node:assert/strict';const {StudioPresets}=await import(ROOT_URI+'/studio-presets.js');let calls=0;const s=new StudioPresets({client:{call(){calls++;throw Error('Invalid JSON must not dispatch');},isSessionLoss:()=>false},h:{render(){},route:()=> 'studio/preset/p'}});s.queueDraft=()=>{};s.refreshPreview=()=>{};const f={id:'value',label:'Value',type:'multiline',value_schema:{anyOf:[{type:'string'},{type:'number'}]}};s.editor={config:{fields:[f]}};s.values={value:'3.5'};assert.match(s.form([f]),/JSON value/);s.input({dataset:{spValue:'value'},value:'3.5'});assert.equal(s.values.value,3.5);s.input({dataset:{spValue:'value'},value:'"3.5"'});assert.equal(s.values.value,'3.5');s.input({dataset:{spValue:'value'},value:'"unfinished'});await s.action('run');assert.equal(calls,0);assert.match(s.error,/valid JSON/);assert.match(s.form([f]),/unfinished/);''')
+
+
+def test_child_navigation_has_compact_button_actions_for_current_and_previous_attempts():
+    js(r'''import assert from 'node:assert/strict';const {StudioPresets}=await import(ROOT_URI+'/studio-presets.js');
+for(const [kind,task,prefix] of [['function',null,'#task/'],['text',null,'#chat/'],['native','vision.describe','#studio/vision.describe?run='],['agent',null,'#agent-run/']]){
+ const s=new StudioPresets({client:{call(){assert.fail('Rendering child navigation must not dispatch work.');}},h:{}}),step={kind,task};
+ s.run={id:'run',name:'Saved task',state:'succeeded',end_confirmed:true,usage:{tokens:0,calls:1},snapshot:{version:1,config:{...step,budgets:{tokens:1024,calls:2}}},steps:[{state:'succeeded',end_confirmed:true,child_id:'current',result:'Saved output',attempts:[{state:'failed',end_confirmed:true,child_id:'earlier',result:'Earlier output',provenance:{recorded:true}}]}]};
+ const before=JSON.stringify(s.run),html=s.runPage(),actionLinks=Array.from(html.matchAll(/<div class="local-actions sp-run-actions"><a class="button secondary" href="([^"]+)">/g),m=>m[1]);
+ assert.ok(actionLinks.includes(prefix+'current'),kind+' current child must be a bounded button action');assert.ok(actionLinks.includes(prefix+'earlier'),kind+' prior attempt must keep its exact bounded child action');
+ assert.match(s.previousAttempts(s.run.steps[0],step),/<summary>Exact inputs, configuration and provenance<\/summary>/);assert.equal(JSON.stringify(s.run),before);
+ s.run.end_confirmed=false;s.run.state='running';s.run.steps[0].state='waiting_for_answer';const waiting=s.runPage();assert.ok(waiting.includes('class="button secondary" href="'+prefix+'current"'));assert.equal(s.run.steps[0].state,'waiting_for_answer');
+}''')

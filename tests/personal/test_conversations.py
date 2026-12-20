@@ -2,11 +2,12 @@ from types import SimpleNamespace
 from copy import deepcopy
 import pytest
 from spl.personal.chat import Conversations, endpoint
+from spl.personal.experience import Experience
 from spl.personal.local_python.service import PythonFailure
 
 class Local:
     def __init__(self):self.record={};self.calls=[]
-    def profile(self,id):return {'kind':'chat'}
+    def profile(self,id):return {'id':id,'revision':'fixture-r1','kind':'chat','engine':{'id':'llama.cpp'}}
     def model(self,id):return {'state':'ready'}
     def chat(self,payload,**kw):
         self.calls.append((deepcopy(payload),kw))
@@ -20,6 +21,7 @@ class Local:
 def conversations(store):
     local=Local()
     service=SimpleNamespace(store=store,local_ai=local,local_python=SimpleNamespace(_mutation=lambda:None),host=SimpleNamespace(policy=lambda:{'limits':{'model_context_tokens':4096}}))
+    service.experience=Experience(service)
     return Conversations(service)
 
 def test_local_messages_persist_and_stop_does_not_claim_end(conversations):
@@ -42,16 +44,73 @@ def test_unknown_generation_is_not_false_cancelled(conversations):
     assert x.get(c['id'])['messages'][-1]['state']=='unknown'
     assert not x.get(c['id'])['messages'][-1]['end_confirmed']
 
-def test_context_omits_oldest_whole_turn_preserves_saved_history(conversations):
+def test_context_compacts_oldest_whole_turn_preserves_saved_history(conversations):
     x=conversations;c=x.create({'backend':'local','model':'cached'})
-    messages=[{'role':'system','content':'rules'},{'role':'user','content':'old'*60},{'role':'assistant','content':'old'*20},{'role':'user','content':'new'}]
-    result=x._trim(c['id'],messages,150,30,lambda rows:sum(len(m['content']) for m in rows))
-    assert [r['content'] for r in result]==['rules','new']
-    assert x.get(c['id'])['context']['dropped_turns']==1
-    assert 'no summary' in x.get(c['id'])['context']['notice']
+    messages=[{'role':'system','content':'rules'},{'role':'user','content':'old'*6000},{'role':'assistant','content':'old'*2000},{'role':'user','content':'new'}]
+    result=x._trim(c['id'],messages,4096,512,lambda rows:sum(len(m['content']) for m in rows))
+    assert result[0]==messages[0] and result[-1]==messages[-1]
+    assert len(result)==3 and 'archived conversation evidence' in result[1]['content']
+    assert x.get(c['id'])['context']['compacted_turns']==1
+    assert x.get(c['id'])['context']['dropped_turns']==0
+    assert 'extracts' in x.get(c['id'])['context']['notice']
     assert len(messages)==4
     with pytest.raises(PythonFailure,match='chat_context_full'):
         x._trim(c['id'],[{'role':'user','content':'a'*200}],150,30,lambda rows:sum(len(m['content']) for m in rows))
+
+
+@pytest.mark.parametrize('estimated',[False,True])
+def test_minimum_input_context_failure_explains_files_and_records_the_actual_count(conversations,estimated):
+    x=conversations;c=x.create({'backend':'local','model':'cached'})
+    messages=[{'role':'system','content':'Keep these instructions.'},
+              {'role':'user','content':'Summarize this file.','attachments':['scoped-file-ref']}]
+    original=deepcopy(messages);counts=[]
+    def count(rows):counts.append(deepcopy(rows));return 3264
+    with pytest.raises(PythonFailure) as caught:x._trim(c['id'],messages,4096,1365,count,estimated=estimated)
+    error=caught.value
+    assert error.code=='chat_context_full'
+    assert 'attachments' in error.public_message and 'reserved for the reply' in error.public_message
+    assert 'Increase the chat context' in error.public_message and 'retry with saved settings' in error.public_message
+    assert 'start a new chat' not in error.public_message
+    assert error.details=={'context_tokens':4096,'reserved_output_tokens':1365,'input_budget_tokens':2731,
+                           'native_input_tokens':None if estimated else 3264,
+                           'estimated_input_tokens':3264 if estimated else None,
+                           'attachments_included':True,'limit':'context_tokens'}
+    assert counts==[original] and messages==original and x._read(c['id'])['messages']==[]
+
+
+def test_minimum_input_byte_guard_never_invents_a_native_token_count(conversations):
+    x=conversations;c=x.create({'backend':'local','model':'cached'})
+    x.service._workload_limits={'request_bytes':1024}
+    messages=[{'role':'system','content':'Original rules.'},{'role':'user','content':'x'*1024}]
+    original=deepcopy(messages)
+    with pytest.raises(PythonFailure) as caught:
+        x._trim(c['id'],messages,4096,1365,lambda rows:pytest.fail('Byte guard must run before native counting.'))
+    error=caught.value
+    assert error.code=='chat_context_full' and 'request size limit' in error.public_message
+    assert 'parsing and transport budgets in Resources' in error.public_message and 'start a new chat' not in error.public_message
+    assert error.details=={'context_tokens':4096,'reserved_output_tokens':1365,'input_budget_tokens':2731,
+                           'native_input_tokens':None,'estimated_input_tokens':None,
+                           'attachments_included':False,'limit':'request_bytes'}
+    assert messages==original and x._read(c['id'])['messages']==[]
+
+
+def test_remote_context_refusal_keeps_budget_details_without_provider_dispatch(conversations,monkeypatch):
+    from threading import Event
+    x=conversations;c=x.create({'backend':'local','model':'cached'})
+    sent=x.send(c['id'],{'text':'Short input.'});request=sent['active']
+    details={'context_tokens':4096,'reserved_output_tokens':1365,'input_budget_tokens':2731,
+             'native_input_tokens':None,'estimated_input_tokens':4000,'attachments_included':True,'limit':'context_tokens'}
+    def prepare():
+        error=PythonFailure('chat_context_full',422,'The attachments exceed the available input budget.')
+        error.details=deepcopy(details);raise error
+    monkeypatch.setattr(x,'_connection',lambda *a,**kw:pytest.fail('Context refusal must not contact a provider.'))
+    record={'cancel':Event(),'connection':None,'prepare_messages':prepare}
+    x.remote[request]=record
+    x._remote(c['id'],request,{},[],1365,record)
+    saved=x._read(c['id']);message=saved['messages'][-1]
+    assert saved['active'] is None and message['state']=='failed' and message['end_confirmed']
+    assert message['error_code']=='chat_context_full' and message['error_details']==details
+    assert request not in x.remote and record['connection'] is None
 
 def test_provider_url_never_embeds_a_key_or_follows_plain_http_remote():
     for url in ['https://key@example.org','https://example.org/?api_key=secret','http://example.org/v1','file:///tmp/key','https://example.org/#key']:
@@ -79,6 +138,7 @@ def test_provider_removal_deletes_secret_and_keeps_old_messages_readable(store):
         def put(self,label,value):self.values['ref']=value;return 'ref'
         def delete(self,ref):self.values.pop(ref)
     secrets=Secrets();service=SimpleNamespace(store=store,mcp=SimpleNamespace(secrets=secrets),local_python=SimpleNamespace(_mutation=lambda:None),host=SimpleNamespace(policy=lambda:{'limits':{}}))
+    service.experience=Experience(service)
     chats=Conversations(service)
     p=chats.add_provider({'name':'Fixture','base_url':'https://example.org','api_key':'test-key'})
     c=chats.create({'backend':'remote','provider_id':p['id'],'model':'fixture'})
@@ -190,3 +250,27 @@ def test_inherited_chat_context_keeps_profile_checks_and_a_bounded_response(conv
     with pytest.raises(PythonFailure) as caught:x.create({'backend':'local','model':'cached'})
     assert caught.value.code=='invalid_chat'
     assert x.service.local_ai.calls==[]
+
+
+def test_new_request_leaves_stopped_work_in_history_only(conversations):
+    x=conversations
+    entity=x.create({'backend':'local','model':'cached'})['id']
+    x.send(entity,{'text':'An abandoned request'})
+    x.stop(entity)
+    x.service.local_ai.record.update(state='cancelled',text='Partial reply',request_end_confirmed=True)
+    assert not x.get(entity)['active']
+    x.send(entity,{'text':'Another question'})
+    rows=x._read(entity)['messages']
+    assert rows[0]['content']=='An abandoned request' and rows[1]['state']=='cancelled'
+    accepted=rows[-1]['accepted_request']
+    assert accepted['dropped_turns']==1
+    assert accepted['messages']==accepted['image_turns']==[{'role':'user','content':'Another question'}]
+
+
+def test_continued_and_retried_turns_keep_their_prompt():
+    from spl.personal.chat import conversation_turns
+    stopped=[{'role':'user','content':'Write a story'},
+             {'role':'assistant','state':'cancelled','end_confirmed':True,'content':'Once'}]
+    for following in [[{'role':'user','action':'continue'}],
+                      [{'role':'assistant','state':'succeeded'},{'role':'user','content':'Next'}]]:
+        assert conversation_turns(stopped+following)==(stopped+following,0)

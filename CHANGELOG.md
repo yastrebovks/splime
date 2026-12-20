@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-20
+
+- Plan multi-step tasks in Personal, review proposed changes, undo edits and reuse approved processes with new inputs.
+- Keep clarification answers and attached files through planning retries. Check that saved parameters match the steps that use them.
+- Use local and remote models with explicit decisions about data transfer and tool execution.
+- Switch interface languages under Settings → General. English is the default. Chat language follows the conversation independently.
+- Keep the Server and Console on the same release identity. The main database remains at schema 54 and the collector at schema 2.
+
 ## [0.7.3] - 2026-12-11
 
 - Restore reviewed recipe and historical producer source bytes: these texts are content-addressed inputs, not formatting-only implementation details.

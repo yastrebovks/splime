@@ -1,0 +1,146 @@
+/** Only authored interface strings belong here. Never pass conversation text,
+ * saved titles, user-defined parameters, file names or generated values. */
+const ru={
+ 'Interface language':'Язык интерфейса',
+ 'Applies to this Personal home. Chat replies follow the conversation language.':'Настройка меняет меню и кнопки этой установки Personal. Ответы остаются на языке беседы.',
+ 'Add a language':'Добавить язык',
+ 'Use a trusted JSON pack up to 384 KB. Missing translations appear in English.':'Выберите проверенный JSON до 384 КБ. Если перевода нет, текст останется на английском.',
+ 'Language pack':'Языковой пакет',
+ 'Install and use':'Установить и применить',
+ 'Replace and use':'Заменить и применить',
+ 'Saving…':'Сохранение…',
+ 'Language saved':'Язык сохранён',
+ 'Choose a valid Personal language pack.':'Выберите корректный языковой пакет Personal.',
+ 'Could not save the language. Try again.':'Не удалось сохранить язык. Попробуйте ещё раз.',
+ 'Could not load language settings.':'Не удалось загрузить настройки языка.',
+ 'Retry':'Повторить',
+ 'Skip to content':'К содержимому',
+ "Desktop launcher":"Ярлык приложения",
+ "Open this Personal home from an icon.":"Открывайте Personal с рабочего стола.",
+ "Install desktop launcher":"Создать ярлык",
+ "Uninstall launcher":"Удалить ярлык",
+ "Installed for this Personal home.":"Ярлык создан для этой установки Personal.",
+ "Start splime at login (optional)":"Открывать splime при входе в систему",
+ "Remote models":"Внешние модели",
+ "Manage resources":"Настроить ресурсы",
+ "About Personal":"О Personal",
+ "Installation and version details":"Версия и сведения об установке",
+ "Run your Python solutions and local models with splime.":"Запускайте Python-функции и локальные модели в splime.",
+ "Personal runs tasks on this computer. Your solutions, inputs and results stay in this installation.":"Personal хранит процессы и результаты на этом компьютере. Если выбрать внешнюю модель, данные запроса будут переданы её провайдеру.",
+ "Functions table":"Таблица функций",
+ "No Agents yet. Create one using your approved Functions.":"Создайте первого агента и выберите для него одобренные функции.",
+ "New Agent version":"Новая версия агента",
+ "All statuses":"Все статусы",
+ "Active":"Активные",
+ "Attention":"Требуют внимания",
+ "Partial":"Частичный результат",
+ "Task history":"История задач",
+ "Search native tasks":"Поиск по задачам",
+ "Kind":"Тип",
+ "Newest first":"Сначала новые",
+ "Oldest first":"Сначала старые",
+ "Worker Run history":"Запуски на Worker",
+ "Back to native tasks":"Вернуться к задачам",
+ "No active tasks.":"Сейчас нет активных задач.",
+ "No tasks match these filters.":"По этим условиям задач нет.",
+ "Clear filters and view history":"Сбросить фильтры",
+ "First page":"В начало",
+ "Next page":"Далее",
+ "End of saved history for these filters.":"Больше задач по этим условиям нет.",
+ "Up to 50 tasks per page.":"До 50 задач на странице.",
+ "Task options":"Дополнительно",
+ "Advanced VM history · separate task system":"История задач Advanced VM",
+ "Worker Runs from configured connections.":"Запуски на подключённых устройствах Worker.",
+ "Native Functions, Agents and Studio. Search covers saved names, types, models and IDs; audio, OCR and result contents are excluded.":"Поиск по названию, типу, модели и идентификатору. Содержимое файлов и результатов в поиск не входит.",
+ "Image":"Изображение",
+ "Images":"Изображения",
+ "Prompt":"Запрос",
+ "Negative prompt":"Исключить",
+ "Document":"Документ",
+ "Documents":"Документы",
+ "Audio":"Аудио",
+ "Query":"Запрос",
+ "Text":"Текст",
+ "Embeddings":"Эмбеддинги",
+ "Input saved locally and restored after refresh. ":"Введённые данные сохранены на этом компьютере.",
+ "Advanced VM message":"Сообщение Advanced VM",
+ "Schedule an Agent, Function or saved process":"Запланировать запуск агента, функции или процесса",
+
+ 'System prompt (optional)':'Контекст беседы (необязательно)','How should the model respond?':'Как должна отвечать модель?',
+ 'Clear search':'Очистить поиск','No matching chats':'Чаты не найдены','No remote provider.':'Нет подключённых провайдеров.',
+ 'Add a remote model provider':'Подключить провайдера','No approved Agent.':'Пока нет одобренных агентов.',
+ 'Create and approve an Agent':'Создать и одобрить агента','Model settings':'Настройки модели',
+ 'No models have been added to this library yet.':'В библиотеке пока нет моделей.',
+ 'No models for this task have been added yet. Add a model or browse Models.':'Добавьте модель для этой задачи или выберите её в каталоге.',
+
+ Home:'Главная',Chat:'Чат',Studio:'Студия',Tasks:'Задачи',Hub:'Hub',Library:'Библиотека',Settings:'Настройки',
+ General:'Основные','Privacy & usage':'Конфиденциальность',Resources:'Ресурсы',Advanced:'Дополнительно',
+ 'Model runtimes':'Среды запуска',Devices:'Устройства',Integrations:'Интеграции',Context:'Контекст',
+ Diagnostics:'Диагностика',About:'О программе',Models:'Модели',Functions:'Функции',Agents:'Агенты',Recipes:'Рецепты',
+ All:'Все',Running:'В работе','Needs attention':'Требуют внимания',Scheduled:'По расписанию',Drafts:'Черновики',
+ Inbox:'Входящие','Scheduled tasks':'Расписание','New task':'Новая задача',More:'Ещё',Setup:'Настройка',
+ 'Main navigation':'Разделы', 'Search Personal':'Поиск в Personal','Change theme':'Сменить тему',
+ 'Collapse sidebar':'Свернуть панель','Expand sidebar':'Развернуть панель','Finish setup':'Завершить настройку',
+ 'Search results':'Результаты поиска','Close search':'Закрыть поиск','Searching…':'Идёт поиск…',
+ 'Tasks, models, Functions, Agents, settings…':'Задачи, модели, функции, агенты, настройки…',
+ 'No results. Try a task or model name.':'Ничего не найдено. Попробуйте другое название.',
+ '↑ ↓ Select · Enter Open · ⌘/Ctrl Enter Details · Esc Close':'↑ ↓ Выбор · Enter Открыть · ⌘/Ctrl Enter Подробнее · Esc Закрыть',
+ 'Page not found':'Страница не найдена',Task:'Задача',Function:'Функция',Agent:'Агент',Schedule:'Расписание',
+ 'Agent run':'Запуск агента',Draft:'Черновик', 'Hub trust':'Доверенные источники Hub',
+ 'Set up':'Настроить','Setup needed':'Нужна настройка',Paused:'Приостановлено','Execution enabled':'Запуск разрешён','Python ready':'Python готов',
+ 'Start a chat':'Начать чат','Run a Function or Agent':'Запустить функцию или агента',
+ 'Run a task':'Запуск задачи','Function or Agent':'Функция или агент','Choose a Function or Agent':'Выберите функцию или агента',
+ 'Recent conversations':'Недавние чаты','Recent tasks':'Последние задачи','View all tasks':'Все задачи',
+ 'About safety and limits':'Безопасность и ограничения','Options':'Параметры запуска','Timeout (seconds)':'Лимит времени в секундах',
+ 'Advanced task options':'Расширенные параметры','Run':'Запустить','Your results will appear here.':'Здесь появятся результаты.',
+ 'Local':'Локально','Remote':'Облако','Name':'Название',Status:'Статус','Function / model':'Функция или модель',Device:'Устройство',
+ Time:'Время',Duration:'Длительность',Failed:'Ошибка',Completed:'Завершено',Succeeded:'Завершено',Queued:'В очереди',
+ 'Needs review':'Нужна проверка','Needs answer':'Нужен ответ','Needs approval':'Нужно согласие',Waiting:'Ожидание',
+ 'Waiting for your answer':'Ожидает ответа','Waiting for resources':'Ожидает ресурсов','Cancelled':'Отменено','Stopping':'Остановка',
+ 'Not recorded':'Нет данных','This computer':'Этот компьютер','Tasks table':'Таблица задач','No tasks yet.':'Пока нет задач.',
+ 'New chat':'Новый чат','Conversations':'Чаты','Search conversations':'Поиск по чатам','Talk to a model':'Начните разговор',
+ 'Chat with':'Собеседник','A model':'Модель','An approved Agent':'Одобренный агент','Approved Agent':'Одобренный агент',
+ 'Where to run':'Где запускать','Local · on this computer':'На этом компьютере','Remote · API provider':'Через внешний API',
+ 'Start chat':'Начать чат','Choose a local model':'Выберите модель','Model':'Модель','On this computer':'На этом компьютере',
+ 'My models':'Мои модели','Add model':'Добавить модель','Ready':'Готово','Needs setup':'Нужна настройка',
+ 'Prepare selected model':'Подготовить модель','Review selected model':'Проверить модель',
+ 'Ready for this task. The model loads into memory only when work starts.':'Модель загрузится в память при запуске.',
+ 'Choose the exact local variant to use.':'Выберите установленный вариант или добавьте модель.',
+ 'Remote · messages leave this computer':'Сообщения будут переданы внешнему провайдеру.',
+ 'Provider':'Провайдер','Model ID':'Идентификатор модели','Model context window (tokens)':'Окно контекста в токенах',
+ 'Enter a model ID':'Введите идентификатор модели','Unsent message':'Черновик сообщения',
+ 'Use the window documented by your provider. Counts are conservative estimates.':'Укажите размер окна по документации провайдера. Расход токенов оценивается с запасом.',
+ 'No conversations yet. Choose New chat to begin.':'Пока нет чатов. Нажмите «Новый чат», чтобы начать.',
+ 'Find in Hub':'Найти в Hub','Open':'Открыть','Pin to Home':'На Главную','Unpin from Home':'Убрать с Главной',
+ 'Transcribe':'Расшифровать аудио','Read text':'Распознать текст','Describe image':'Описать изображение',
+ 'Find speakers':'Определить спикеров','Rerank':'Ранжировать','Create image':'Создать изображение','Edit image':'Изменить изображение',
+ 'Remove background':'Убрать фон','Upscale':'Увеличить разрешение','Read aloud':'Озвучить',
+ 'Discover':'Каталог','All tasks':'Все задачи','Filters':'Фильтры','Availability':'Доступность','Sort':'Сортировка',
+ 'All saved models':'Все модели','Downloaded files':'Файлы загружены','Ready to use':'Готовы к работе',
+ 'Cards':'Карточки','List':'Список','Table':'Таблица','Model library':'Библиотека моделей','Search':'Поиск',
+ 'Name, task or Hugging Face URL':'Название или ссылка','New function':'Создать функцию','New Agent':'Создать агента',
+ 'Show Functions':'Показывать','All Functions':'Все функции','Approved and owner Functions':'Свои и одобренные',
+ 'Generated drafts':'Созданные черновики',Inputs:'Входы',Version:'Версия',Approved:'Одобрено','Open setup':'Открыть настройку'
+};
+export function isRu(locale=globalThis.document?.documentElement?.lang||'en'){return /^ru(?:-|$)/i.test(locale);}
+let activePack;
+export function setInterfaceLanguage(locale,strings={}){
+ const root=document.documentElement;
+ root.lang=locale;
+ activePack={locale,strings};
+ const link=document.querySelector?.('a.skip-link');
+ if(link)link.textContent=ui('Skip to content');
+}
+export function translated(text,locale=globalThis.document?.documentElement?.lang){
+ if(!activePack||activePack.locale!==locale||typeof text!=='string'||locale==='en'||locale==='ru')return;
+ return Object.hasOwn(activePack.strings,text)?activePack.strings[text]:text;
+}
+// Embedded views without a Personal shell can still supply their own locale.
+export function controlLocale(fallback){
+ return activePack?.locale||fallback||globalThis.document?.documentElement?.lang||'en';
+}
+export function ui(key,locale){
+ const translation=translated(key,locale);
+ if(translation!==undefined)return translation;
+ return isRu(locale)&&Object.hasOwn(ru,key)?ru[key]:key;
+}

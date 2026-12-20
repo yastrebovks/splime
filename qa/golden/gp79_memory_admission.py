@@ -21,10 +21,29 @@ def check():
             page.goto(handoff(app.home));page.get_by_role('heading',name='Home',exact=True).wait_for()
             page.goto(app.origin+'/#chat/'+c['id']);page.get_by_role('button',name='Model settings',exact=True).click()
             page.locator('[data-chat-setting=run_on]').select_option('cpu');page.locator('[data-chat-setting=context_tokens]').fill('16384')
-            panel=page.locator('#chat-model-settings');expect(panel).to_contain_text('exceeds Personal memory limit')
-            expect(panel.get_by_role('link',name='Raise limit',exact=True)).to_be_visible()
+            settings={**app.request('/chats/'+c['id']+'/settings')['settings'],'run_on':'cpu','context_tokens':16384}
+            preview=app.request('/chats/'+c['id']+'/settings/preview',settings)
+            memory=preview['plan']['memory_assessment']
+            assert memory['classification']=='hard_user_limit' and memory['reason_code']=='personal_memory_limit',memory
+            assert memory['hard_exceeded']==['Personal memory limit'] and memory['blocked'] and not memory['waitable'] and not memory['can_try'],memory
+            assert memory['limits']['Personal memory limit']==1<<30,memory
+            assert type(memory['planned_reservation_bytes']) is int and memory['planned_reservation_bytes']>1<<30,memory
+            assert memory['planned_reservation_bytes']==memory['reserved_bytes']==memory['memory_bytes'] and memory['reservation_confirmed'] is False,memory
+            assert memory['physical_minimum_bytes'] is None and memory['actions'][0]=='Review Personal limit',memory
+            panel=page.locator('#chat-model-settings');expect(panel).to_contain_text(memory['message'])
+            review=panel.get_by_role('link',name='Review Personal limit',exact=True)
+            expect(review).to_be_visible();expect(review).to_have_attribute('href','#settings/resources')
             expect(panel.locator('[data-chat=settings-save]')).to_be_disabled()
-            page.goto(app.origin+'/#library/models?run_on=cpu&context_tokens=16384')
+            # Discover's explicit hardware filter also enforces the configured
+            # Personal cap. This is a hard policy limit, not a physical-minimum claim.
+            query='scope=discover&task=chat&run_on=cpu&context_tokens=16384'
+            catalog=app.request('/local-ai/catalog?'+query)
+            model=next(p for p in catalog['profiles'] if p['id']=='qwen3.5-4b')
+            assert model['fit']['status']=="Won't fit" and model['fit']['memory_assessment']['hard_exceeded']==['Personal memory limit'],model['fit']
+            assert model['fit']['memory_assessment']['limits']['Personal memory limit']==1<<30,model['fit']
+            page.goto(app.origin+'/#library/models?scope=discover&filter_task=chat&run_on=cpu&context_tokens=16384')
+            expect(page.get_by_role('link',name='Discover',exact=True)).to_have_attribute('aria-current','page')
+            page.locator('details.model-filters > summary').click()
             page.get_by_role('combobox',name='Group cards',exact=True).select_option('none')
             page.get_by_label("Hide models that won't run on this computer").uncheck()
             expect(page.locator('[data-render-key="model-qwen3.5-4b"]')).to_have_count(1)

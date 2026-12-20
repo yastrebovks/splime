@@ -21,6 +21,7 @@ def test_embedding_task_dispatches_existing_owner_and_settles_exact_usage(python
     vectors=[[.25]*1024,[-.5]*1024];calls=[]
     def embed(value,**kw):
         calls.append(value)
+        assert kw.get('resource_parent_id')==row['id']
         assert value['texts']==['first','second']
         assert holds[-1]['cpu_millicores']==holds[-1]['processes']==0
         assert 'docker_memory_bytes' not in holds[-1]

@@ -23,6 +23,61 @@ def uploaded(media,raw=None,scope=('owner','owner')):
     return media.finish(media.chunk(job['id'],raw,0,hashlib.sha256(raw).hexdigest(),scope)['id'],hashlib.sha256(raw).hexdigest(),scope)
 
 
+def test_explicit_media_grants_keep_the_exact_filename_across_scopes_and_restart(store):
+    media=MediaStore(store)
+    raw=wav()
+    def named(filename,scope):
+        job=media.start({'operation_id':new_id(),'filename':filename,'bytes':len(raw)},scope)
+        media.chunk(job['id'],raw,0,hashlib.sha256(raw).hexdigest(),scope)
+        return media.finish(job['id'],hashlib.sha256(raw).hexdigest(),scope)['media_ref']
+    try:
+        original=named('Meeting notes.wav',('owner','one'))
+        unrelated=named('Private other name.wav',('owner','two'))
+        preset=media.bind({'audio':original},('owner','one'),('preset','saved'),preserve_filename=True)['audio']
+        with store.transaction() as conn:
+            task=media.bind({'nested':[preset,preset]},('preset','saved'),('task','running'),conn=conn,preserve_filename=True)['nested']
+        assert task[0]==task[1]
+        assert media.metadata(preset,('preset','saved'))['filename']=='Meeting notes.wav'
+        assert media.metadata(task[0],('task','running'))['filename']=='Meeting notes.wav'
+        other=media.grant(unrelated,('owner','two'),('task','other'),preserve_filename=True)['media_ref']
+        assert media.metadata(other,('task','other'))['filename']=='Private other name.wav'
+        private=media.grant(preset,('preset','saved'),('chat','other'))['media_ref']
+        assert media.metadata(private,('chat','other'))['filename']=='Source media'
+        with pytest.raises(PythonFailure) as error:media.metadata(task[0],('task','other'))
+        assert error.value.code=='media_scope_denied'
+        media.close();media=MediaStore(store)
+        assert media.metadata(task[0],('task','running'))['filename']=='Meeting notes.wav'
+    finally:media.close()
+
+
+def test_media_filename_provenance_is_removed_with_collected_references(store):
+    media=MediaStore(store)
+    try:
+        original=uploaded(media,scope=('owner','one'))['media_ref']
+        granted=media.grant(original,('owner','one'),('task','done'),preserve_filename=True)['media_ref']
+        assert media.metadata(granted,('task','done'))['filename']=='audio.wav'
+        with store.transaction() as conn:
+            assert conn.execute("SELECT count(*) FROM experience WHERE id LIKE 'media-filename/%'").fetchone()[0]==1
+        media.cleanup([('task','done')],execute=True,now=time.time()+31*86400)
+        with store.transaction() as conn:
+            assert conn.execute("SELECT count(*) FROM experience WHERE id LIKE 'media-filename/%'").fetchone()[0]==0
+    finally:media.close()
+
+
+def test_legacy_media_reference_never_guesses_a_name_from_another_upload(store):
+    media=MediaStore(store)
+    try:
+        original=uploaded(media,scope=('owner','other'))
+        with store.transaction() as conn:
+            legacy=media._new_ref(conn,original['sha256'],('preset','old'))
+        assert media.metadata(legacy,('preset','old'))['filename']=='Source media'
+        child=media.grant(legacy,('preset','old'),('task','new'),preserve_filename=True)['media_ref']
+        assert media.metadata(child,('task','new'))['filename']=='Source media'
+        with store.transaction() as conn:
+            assert conn.execute("SELECT count(*) FROM experience WHERE id LIKE 'media-filename/%'").fetchone()[0]==0
+    finally:media.close()
+
+
 def test_scope_dedupe_chunk_resume_and_safe_metadata(store):
     m=MediaStore(store);raw=wav();scope=('chat','one')
     try:

@@ -33,7 +33,7 @@ def register(app,service,body,envelope,prefix):
     @app.get(prefix+'/studio/runs')
     async def preset_history():return jsonify(envelope(await asyncio.to_thread(service.studio.history,request.args.get('preset'))))
     @app.get(prefix+'/studio/runs/<entity>')
-    async def preset_status(entity):return jsonify(envelope(await asyncio.to_thread(service.studio.run,entity)))
+    async def preset_status(entity):return jsonify(envelope(await asyncio.to_thread(service.studio.run_view,entity)))
     @app.post(prefix+'/studio/runs/<entity>/<action>')
     async def preset_run_action(entity,action):
         b=await body(None)

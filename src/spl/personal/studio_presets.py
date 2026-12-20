@@ -16,8 +16,27 @@ from referencing import Registry
 from referencing.exceptions import Unresolvable
 from .database import encode, decode
 from .validation import new_id, digest, validate
-from .local_python.service import PythonFailure
+from .local_python.service import PythonFailure, TERMINAL as PYTHON_TERMINAL
 from .task_contracts import contracts, contract
+
+# Search aliases for the localized titles and summaries in Studio.
+_SEARCH_ALIASES = {
+    "asr.transcribe": "расшифровать аудио · аудио или видео в текст",
+    "audio.diarize": "определить спикеров · разделение записи по голосам",
+    "ocr.document": "распознать текст · текст с изображения или страницы pdf",
+    "vision.describe": "описать изображение · описание содержимого изображения",
+    "tts.speak": "озвучить · аудиозапись по тексту",
+    "image.remove_background": "убрать фон · объект на прозрачном фоне",
+    "image.generate": "создать изображение · изображение по описанию",
+    "image.edit": "изменить изображение · правка изображения по инструкции",
+    "image.upscale": "увеличить разрешение · увеличение изображения",
+    "text.rerank": "ранжировать · сортировка документов по запросу",
+}
+
+
+def _casefold(value):
+    return str(value or "").casefold().replace("ё", "е")
+
 
 VARIABLE = re.compile(r'\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}')
 KINDS = {'native', 'text', 'function', 'agent', 'workflow'}
@@ -115,6 +134,15 @@ class StudioPresets:
         self.seeded=False
         with self.store.transaction() as c:
             self.active.update(r[0] for r in c.execute("SELECT json_extract(body,'$.id') FROM experience WHERE id LIKE 'studio-run/%' AND json_extract(body,'$.end_confirmed')=0"))
+            for entity in tuple(self.active):
+                saved=self.read('studio-run/'+entity,c)
+                if saved and saved.get('snapshot',{}).get('process_graph_version')==1:
+                    if saved['state']=='paused':
+                        self.active.discard(entity)
+                        continue
+                    saved['recovery_required']=True
+                    self.write('studio-run/'+entity,saved,c)
+                    self.active.discard(entity)
 
     def ensure_builtins(self):
         if self.seeded:return
@@ -169,8 +197,26 @@ class StudioPresets:
         self.ensure_builtins()
         # SQL pagination avoids loading every prompt for a large collection.
         with self.store.transaction() as c:
-            rows = c.execute("SELECT body FROM experience WHERE id LIKE 'studio-preset/%' AND coalesce(json_extract(body,'$.archived'),0)=? AND (?='all' OR (?='builtin' AND json_extract(body,'$.builtin') IS NOT NULL) OR (?='my' AND json_extract(body,'$.builtin') IS NULL)) AND (instr(lower(json_extract(body,'$.name')),lower(?))>0 OR instr(lower(json_extract(body,'$.description')),lower(?))>0 OR instr(lower(json_extract(body,'$.tags')),lower(?))>0) ORDER BY json_extract(body,'$.pinned') DESC,json_extract(body,'$.position'),json_extract(body,'$.created_at') LIMIT ? OFFSET ?",
-                (int(archived), scope, scope, scope, query, query, query, limit+1, offset)).fetchall()
+            # SQLite lower() covers ASCII only. Keep normalization local to
+            # search, before pagination and without changing saved metadata.
+            sql = """
+                SELECT body FROM experience
+                WHERE id LIKE 'studio-preset/%' AND coalesce(json_extract(body,'$.archived'),0)=?
+                AND (?='all' OR (?='builtin' AND json_extract(body,'$.builtin') IS NOT NULL)
+                OR (?='my' AND json_extract(body,'$.builtin') IS NULL))
+            """
+            args = [int(archived), scope, scope, scope]
+            if query:
+                c.create_function('studio_casefold', 1, _casefold, deterministic=True)
+                sql += """ AND (instr(studio_casefold(json_extract(body,'$.name')),?)>0
+                    OR instr(studio_casefold(json_extract(body,'$.description')),?)>0
+                    OR instr(studio_casefold(json_extract(body,'$.tags')),?)>0
+                    OR json_extract(body,'$.builtin') IN (SELECT value FROM json_each(?)))"""
+                key = _casefold(query)
+                args.extend([key, key, key, encode([k for k,v in _SEARCH_ALIASES.items() if key in v])])
+            sql += """ ORDER BY json_extract(body,'$.pinned') DESC,json_extract(body,'$.position'),
+                        json_extract(body,'$.created_at') LIMIT ? OFFSET ?"""
+            rows = c.execute(sql, (*args, limit + 1, offset)).fetchall()
             items = [self.get(decode(r[0])['id'], c=c) for r in rows[:limit]]
         return {'items': items, 'offset': offset, 'has_more': len(rows)>limit}
 
@@ -361,6 +407,14 @@ class StudioPresets:
                 eligible=[p for p in profiles if task in p.get('tasks',{}) and (task=='chat' or accepts_options(p,task,step.get('options',{}),known_input if known_input.get('text') or task!='tts.speak' else {'text':'Проверка голоса.' if p.get('languages')==['ru'] else 'Voice test.'}))]
                 chosen=recommendations(eligible,memory,ready_only=True).get(task)
                 if chosen is None:fail('No Ready permitted model matches '+task+'. Set up a compatible model and return; inputs are kept.',field=field_prefix+'profile',code='preset_needs_setup',status=409)
+            from .remote_profiles import external,resolve
+            if step['kind']=='text' and external(chosen):
+                from .chat_settings import checked_settings
+                profile=resolve(self.service,chosen)
+                step['settings']=checked_settings(step.get('settings',{}),{},'remote')
+                pins.append(dict(step=step.get('id'),profile=chosen,revision=profile['revision'],
+                                 placement_id=profile['provider_id'],placement='remote'))
+                continue
             profile=self.service.local_ai.profile(chosen)
             model=self.service.local_ai.model(chosen)
             if task not in profile['tasks']:fail('The selected model does not implement '+task+'. Choose another model explicitly.',field_prefix+'profile')
@@ -391,6 +445,8 @@ class StudioPresets:
                 problem=next(Draft202012Validator(schema).iter_errors(self.bound(step,{'snapshot':{'inputs':values}})),None)
             if problem:fail('Check inputs for '+step.get('name',schema.get('title',step['task']))+': '+problem.message,('steps.'+str(index)+'.' if config['kind']=='workflow' else '')+'bindings')
         pins=self.resolve_models(config,values)
+        if scheduled and any(pin['placement']=='remote' for pin in pins):
+            fail('External text steps require a manual run in Studio.',code='remote_studio_consent',status=403)
         from .native_schedules import NativeSchedules
         dependencies=[]
         steps=config.get('steps',[]) if config['kind']=='workflow' else [config]
@@ -408,7 +464,14 @@ class StudioPresets:
                 'configuration_digest':digest(config),'run_override':override is not None,**({'draft_id':entity} if draft else {})}
 
     def verify_snapshot(self,snapshot):
+        from .remote_profiles import external,resolve
         for pin in snapshot['models']:
+            if external(pin['profile']):
+                row=resolve(self.service,pin['profile'])
+                if (pin['profile'] not in snapshot.get('remote_profiles',[]) or pin['revision']!=row['revision']
+                        or pin['placement_id']!=row['provider_id'] or pin['placement']!='remote'):
+                    fail('Review the external model for this run in Studio.',code='remote_studio_consent',status=403)
+                continue
             p=self.service.local_ai.profile(pin['profile']);decision=self.service.placements.resolve(p)
             if p['revision']!=pin['revision'] or not decision or decision['id']!=pin['placement_id']:fail('A pinned model or placement changed. Review the dependency; no replacement was used.',code='preset_pin_changed',status=409)
         for dep in snapshot.get('dependencies',[]):
@@ -434,12 +497,16 @@ class StudioPresets:
                 if saved_draft['revision']!=body.get('draft_revision'):fail('The draft changed. Review it before testing this exact configuration.',code='preset_draft_conflict',status=409)
                 draft=saved_draft['value']
             snapshot=deepcopy(snapshot or self.snapshot(body.get('preset_id') or body['draft_id'],body.get('inputs',{}),version=body.get('version'),override=body.get('configuration'),draft=draft))
-            self.verify_snapshot(snapshot)
+            try:
+                self.verify_snapshot(snapshot)
+            except PythonFailure as exc:
+                exc.before_acceptance=True
+                raise
             entity=new_id();steps=snapshot['config'].get('steps',[]) if snapshot['config']['kind']=='workflow' else [snapshot['config']]
             run={'id':entity,'kind':'preset','name':snapshot['name'],'source':source,'snapshot':snapshot,'created_at':time.time(),'state':'queued','end_confirmed':False,
                  'steps':[{'id':s.get('id','step'),'operation_id':new_id(),'state':'pending','child_id':None,'end_confirmed':False,'result':None} for s in steps],
                  'usage':{'tokens':0,'calls':0},'effective_budgets':deepcopy(snapshot['config']['budgets']),'cancel_requested':False,'error':None}
-            snapshot['inputs']=self.service.media.bind(snapshot['inputs'],input_scope or ('owner',self.store.owner_id),('preset',entity))
+            snapshot['inputs']=self.service.media.bind(snapshot['inputs'],input_scope or ('owner',self.store.owner_id),('preset',entity),preserve_filename=True)
             with self.store.transaction() as c:
                 self.write('studio-run/'+entity,run,c);self.write('studio-operation/'+body['operation_id'],{'id':entity,'digest':request_digest},c)
             self.active.add(entity)
@@ -459,6 +526,26 @@ class StudioPresets:
             if changed:
                 if run['state'] in {'succeeded','answer_completed_action_denied'} and any(s.get('provenance',{}).get('action_outcome',{}).get('failed_calls') for s in run['steps']):run['state']='answer_completed_action_failed'
                 self.write('studio-run/'+entity,run)
+        return run
+
+    def run_view(self,entity):
+        """Owner detail readback of the exact inputs; never persist or grant."""
+        from .task_models import TaskModels
+        run=deepcopy(self.run(entity));scope=('preset',run['id'])
+        def sources(value):
+            result=[]
+            for ref in dict.fromkeys(TaskModels._refs(value)):
+                try:
+                    result.append(self.service.media.metadata(ref,scope))
+                except PythonFailure as error:
+                    if error.code not in {'media_missing','media_scope_denied'}:raise
+                    result.append({'media_ref':ref,'available':False})
+            return result
+        run['input_media']=sources(run['snapshot'].get('inputs',{}))
+        for saved in run['steps']:
+            if 'actual_input' in saved:saved['input_media']=sources(saved['actual_input'])
+            for previous in saved.get('previous_attempts',[]):
+                if 'actual_input' in previous:previous['input_media']=sources(previous['actual_input'])
         return run
 
     def history(self,entity=None):
@@ -489,7 +576,16 @@ class StudioPresets:
         return result
 
     def _dispatch(self,run,step,saved):
-        bound=self.bound(step,run);saved['actual_input']=deepcopy(bound);kind=step['kind'];source='Studio preset '+run['id']
+        if run['snapshot'].get('agent_context'):
+            from .agent_process import guard_process_dispatch
+            guard_process_dispatch(self.service,run)
+        bound=self.bound(step,run)
+        if run['snapshot'].get('process_graph_version')==1:
+            from .task_selection import select_arguments
+            bound=select_arguments(run,step,bound)
+        saved['actual_input']=deepcopy(bound)
+        kind=step['kind']
+        source='Studio preset '+run['id']
         def accepted(child,c=None):
             saved['child_id']=child['id'];saved['state']='running';self.write('studio-run/'+run['id'],run,c)
         budgets=run.get('effective_budgets',run['snapshot']['config']['budgets'])
@@ -501,43 +597,84 @@ class StudioPresets:
         elif kind=='function':
             f=self.service.local_python.functions.get(step['entity'])
             if (f.get('model_access') or {}).get('tokens',0)>remaining:fail('The remaining preset allowance cannot reserve this Function’s approved model budget. Increase the preset allowance or review a smaller Function version.',code='preset_token_budget',status=429)
+            if run['snapshot'].get('process_graph_version')==1:
+                access=f.get('model_access') or {}
+                if access.get('calls',0)>budgets['calls']-run['usage']['calls']:
+                    fail('The remaining process allowance cannot reserve this Function’s approved model call budget. Review a smaller Function version or increase the process allowance.',code='process_call_budget',status=429)
             if 'function_arguments' not in saved:
                 from .function_inputs import arguments_for
                 args=arguments_for(f['input_schema'],bound)
-                saved['function_arguments']=self.service.media.bind(args,('preset',run['id']),('owner',self.store.owner_id))
+                saved['function_arguments']=self.service.media.bind(args,('preset',run['id']),('owner',self.store.owner_id),preserve_filename=True)
                 if f.get('model_access'):saved['model_plan']=self.service.local_python.model_calls.plan(f,saved['function_arguments'])
                 self.write('studio-run/'+run['id'],run)
+            if run['snapshot'].get('process_graph_version')==1:
+                from .task_lineage import verify_arguments
+                verify_arguments(self.service,run,step,bound,saved)
+                from .task_selection import scoped
+                if scoped(run,step['id']) and digest(bound)!=digest(saved['function_arguments']):
+                    fail('The selected records changed. Review the input.',code='task_selection_invalid')
             r=self.service.local_python.run({'operation_id':saved['operation_id'],'solution_id':step['entity'],'arguments':saved['function_arguments'],'timeout_seconds':budgets['seconds'],**({'model_plan_digest':saved['model_plan']['digest']} if saved.get('model_plan') else {})},source=source)
             accepted(r)
         elif kind=='agent':
             prompt_fields=run['snapshot']['config']['fields'];prompt_fields=prompt_fields+[{'id':k,'type':'multiline'} for k in bound if k not in {f['id'] for f in prompt_fields}]
             prompt=render_template(step.get('prompt','{{task}}'),{**run['snapshot']['inputs'],**bound},prompt_fields)
             if 'agent_media' not in saved:
-                saved['agent_media']=self.service.media.bind(bound.get('media',[]),('preset',run['id']),('owner',self.store.owner_id))
+                saved['agent_media']=self.service.media.bind(bound.get('media',[]),('preset',run['id']),('owner',self.store.owner_id),preserve_filename=True)
                 self.write('studio-run/'+run['id'],run)
             approved=self.service.agents.get(step['entity'])['definition']['budgets']
             def accepted_agent(child,c):
+                context=run['snapshot'].get('agent_context')
+                if context:
+                    parent=self.service.agents._check(context['agent_run_id'])
+                    child.update(parent_run_id=parent['id'],root_run_id=parent['root_run_id'],depth=parent['depth']+1)
+                    child['budgets']['depth']=min(child['budgets']['depth'],parent['budgets']['depth'])
+                    child['budgets']['fanout']=min(child['budgets']['fanout'],parent['budgets']['fanout'])
+                    if child['depth']>parent['budgets']['depth'] or len(parent['children'])>=parent['budgets']['fanout']:
+                        fail('process_agent_budget','The parent Agent depth or child allowance is exhausted.',status=429)
+                    parent['children'].append(child['id']);self.service.agents._save(parent,c)
                 child['budgets']['tokens']=min(approved['tokens'],remaining)
                 child['budgets']['seconds']=min(approved['seconds'],budgets['seconds'])
+                if run['snapshot'].get('process_graph_version')==1:
+                    # Carve the remaining parent call/time allowance; the
+                    # Agent remains the owner of its nested reservations.
+                    calls=max(0,budgets['calls']-run['usage']['calls'])
+                    child['budgets']['steps']=min(approved['steps'],calls+1)
+                    child['budgets']['tool_calls']=min(approved['tool_calls'],max(0,calls-child['budgets']['steps']+1))
+                    child['budgets']['seconds']=min(child['budgets']['seconds'],max(1,int(budgets['seconds']-(time.time()-run.get('attempt_started_at',run['created_at'])))))
                 self.service.agents._save(child,c);accepted(child,c)
-            self.service.agents.start({'operation_id':saved['operation_id'],'agent_id':step['entity'],'prompt':prompt,'media':saved['agent_media']},on_accepted=accepted_agent,caller={'kind':'studio_preset','run_id':run['id'],'step_id':saved['id']})
+            self.service.agents.start({'operation_id':saved['operation_id'],'agent_id':step['entity'],'prompt':prompt,'media':saved['agent_media']},dialogue=run['snapshot'].get('dialogue'),on_accepted=accepted_agent,caller={'kind':'studio_preset','run_id':run['id'],'step_id':saved['id']})
         else:
             from .chat_settings import checked_settings
             fields=run['snapshot']['config']['fields'];values={**run['snapshot']['inputs'],**bound}
+            if run['snapshot'].get('graph',{}).get('task_context'):
+                from .task_handoff import current_material
+                values=current_material(run['snapshot'],step,values)
+                from .task_extract import prepare as prepare_evidence
+                values=prepare_evidence(run['snapshot'],step,values)
             # A previous output is an explicit text binding, never code evaluation.
             template_fields=fields+[{'id':k,'type':'multiline'} for k in bound if k not in {f['id'] for f in fields}]
             prompt=render_template(step.get('prompt',''),values,template_fields);saved['actual_input']={'prompt':prompt}
-            settings=checked_settings(step.get('settings',{}),self.service.chats._profile(step['profile']),'local')
+            from .remote_profiles import external,resolve
+            if external(step['profile']):
+                self.verify_snapshot(run['snapshot'])
+                row=resolve(self.service,step['profile'])
+                target=dict(backend='remote',provider_id=row['provider_id'],model=row['model'])
+                settings=checked_settings(step.get('settings',{}),{},'remote')
+            else:
+                target=dict(backend='local',model=step['profile'])
+                settings=checked_settings(step.get('settings',{}),self.service.chats._profile(step['profile']),'local')
             if not saved.get('chat_id'):
                 system=render_template(step.get('system_prompt',''),values,template_fields)
                 if step.get('output_format')=='json':system+='\nRequired output protocol: return one valid JSON value, with no code fence or surrounding commentary.'
                 elif step.get('output_format')=='text':system+='\nOutput format: plain text.'
-                chat=self.service.chats.create({'backend':'local','model':step['profile'],'system_prompt':system,'context_window':settings['context_tokens']})
+                chat=self.service.chats.create({**target,'system_prompt':system,'context_window':settings['context_tokens']})
                 saved['chat_id']=chat['id'];self.write('studio-run/'+run['id'],run)
                 # Store exactly the accepted settings; normal Chat runtime planning
                 # still enforces admission and consent on dispatch.
                 with self.service.chats.lock:
-                    stored=self.service.chats._read(chat['id']);stored['settings']=settings;stored['context_window']=settings['context_tokens'];self.service.chats._save(stored)
+                    stored=self.service.chats._read(chat['id'])
+                    if run['snapshot'].get('dialogue'):stored['internal_dialogue']=run['snapshot']['dialogue']
+                    stored['settings']=settings;stored['context_window']=settings['context_tokens'];self.service.chats._save(stored)
             chat=self.service.chats.get(saved['chat_id'])
             if not chat['messages']:
                 chat=self.service.chats.send(chat['id'],{'text':prompt},token_limit=remaining)
@@ -550,13 +687,16 @@ class StudioPresets:
             schema=self.service.local_python.functions.get(step['entity']).get('output_schema') if step else None
             if r.get('state')=='succeeded' and r.get('exit_confirmed') and schema is not None and not valid_value(schema,r.get('result')):
                 r={**r,'state':'failed','error':'The Function result did not match its declared output schema. Completed child output is preserved; dependent steps were not dispatched.'}
-            return {**r,'end_confirmed':r.get('exit_confirmed',False),'usage':{'tokens':r.get('model_usage',{}).get('tokens',0)}}
+            # Older supervisors can retain a preparation subprocess's exit
+            # marker while the accepted Function is still preparing/running.
+            ended=r.get('state') in PYTHON_TERMINAL-{'unknown'} and bool(r.get('exit_confirmed'))
+            return {**r,'end_confirmed':ended,'usage':{'tokens':r.get('model_usage',{}).get('tokens',0)}}
         if kind=='agent':
             child=self.service.agents.status(saved['child_id'])
             return {**child,'result':child['answer']}
         chat=self.service.chats.get(saved.get('chat_id') or saved['child_id']);last=next((m for m in reversed(chat['messages']) if m['role']=='assistant'),{})
         known=last.get('usage_confirmed',bool(last.get('input_tokens') or last.get('output_tokens')))
-        dispatched=last.get('native_dispatch_started',bool(last.get('content')))
+        dispatched=last.get('native_dispatch_started',bool(last.get('content'))) or bool((last.get('context_preparation') or {}).get('generation_id'))
         reserved=last.get('token_reservation',chat.get('context',{}).get('used',0)+chat.get('settings',{}).get('max_tokens',0))
         confirmed=last.get('input_tokens',0)+last.get('output_tokens',0)
         charged=confirmed if known else 0 if last.get('end_confirmed') and not dispatched else reserved
@@ -571,7 +711,12 @@ class StudioPresets:
         with self.lock:
             run=self.run(entity)
             if run['end_confirmed']:return run
+            paused=run['state']=='paused'
             run['cancel_requested']=True;run['state']='cancelling';self.write('studio-run/'+entity,run)
+            if paused:
+                from .process_runtime import tick_run
+                tick_run(self,run)
+                return self.read('studio-run/'+entity)
             steps=run['snapshot']['config'].get('steps',[]) if run['snapshot']['config']['kind']=='workflow' else [run['snapshot']['config']]
             for saved,step in zip(run['steps'],steps):
                 if saved['child_id'] and not saved['end_confirmed']:
@@ -583,6 +728,9 @@ class StudioPresets:
         # Explicitly retry only a failed END step; successful effects stay pinned.
         with self.lock:
             run=self.run(entity)
+            if run['snapshot'].get('process_graph_version')==1:
+                from .process_runtime import retry
+                return retry(self,run,body)
             if not run['end_confirmed'] or run['state']=='succeeded':fail('Wait for END before retrying an unsuccessful step.',code='preset_retry_unavailable',status=409)
             index=next((i for i,s in enumerate(run['steps']) if s['state']!='succeeded'),None)
             if index is None:fail('All steps are complete.')
@@ -604,6 +752,10 @@ class StudioPresets:
         with self.lock:
             for entity in tuple(self.active):
                 run=self.run(entity);config=run['snapshot']['config'];budgets=run.get('effective_budgets',config['budgets']);steps=config.get('steps',[]) if config['kind']=='workflow' else [config]
+                if run['snapshot'].get('process_graph_version')==1:
+                    from .process_runtime import tick_run
+                    tick_run(self,run)
+                    continue
                 index=next((i for i,s in enumerate(run['steps']) if s['state']!='succeeded' or not s.get('end_confirmed')),None)
                 if index is None:
                     run.update(state='answer_completed_action_failed' if any(s.get('provenance',{}).get('action_outcome',{}).get('failed_calls') for s in run['steps']) else 'answer_completed_action_denied' if any(s.get('provenance',{}).get('action_outcome',{}).get('denied_calls') for s in run['steps']) else 'succeeded',end_confirmed=True,finished_at=time.time())
@@ -627,7 +779,7 @@ class StudioPresets:
                                 # resource holds and unconfirmed runtime reservations.
                                 if not saved.get('settled'):
                                     if step['kind']=='native' and saved['result'] is not None:
-                                        saved['result']=self.service.media.bind(saved['result'],('task',saved['child_id']),('preset',run['id']))
+                                        saved['result']=self.service.media.bind(saved['result'],('task',saved['child_id']),('preset',run['id']),preserve_filename=True)
                                         from .task_models import TaskModels
                                         saved['media']=[self.service.media.metadata(ref,('preset',run['id'])) for ref in dict.fromkeys(TaskModels._refs(saved['result']))]
                                     run['usage']['tokens']+=child.get('usage',{}).get('tokens',0)

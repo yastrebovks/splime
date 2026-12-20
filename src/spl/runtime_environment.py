@@ -318,6 +318,7 @@ def validate_provided_dependencies(value: Sequence[str]) -> dict[str, str]:
     interpreter and checks every active declared dependency on each admission.
     """
     from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
     from packaging.version import InvalidVersion, Version
 
     authority = validate_framework_requirements(provided_framework_dependencies(value))
@@ -328,7 +329,10 @@ def validate_provided_dependencies(value: Sequence[str]) -> dict[str, str]:
         if requirement.url or requirement.extras:
             raise ValueError(f"Provided interpreter dependency {requirement} needs separately verified extras or artifacts. Use an explicitly prepared compatible interpreter; no code was executed.")
         try:
-            version = importlib.metadata.version(requirement.name)
+            # The verified wheel authority deliberately excludes source
+            # egg-info. Re-reading metadata here can select that unrelated
+            # checkout and contradict the framework check above.
+            version = authority['version'] if canonicalize_name(requirement.name) == 'splime' else importlib.metadata.version(requirement.name)
         except importlib.metadata.PackageNotFoundError as exc:
             raise ValueError(f"Provided interpreter is missing {requirement}. Prepare the required package in the interpreter used to launch Personal; no code was executed.") from exc
         try:

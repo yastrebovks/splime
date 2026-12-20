@@ -32,15 +32,29 @@ def test_model_filter_uses_existing_partial_offload_total_fit():
     # Current availability is intentionally low; total capacity is a separate fact.
     profile=dict(bytes=7<<30,kv_bytes_per_token=4096,recurrent_bytes=0,quantization='Q4_K_M',layers=32)
     host={'memory':{'total_bytes':8<<30,'available_bytes':1<<30},'gpus':[]}
-    assert estimate(profile,host)['capacity']['status']=="Won't fit on this computer"
+    soft=estimate(profile,host);required=(7<<30)+(4096*4096)+(512<<20)+(512<<20)
+    assert soft['terms']['resident_bytes']==soft['terms']['reserved_bytes']==required
+    assert soft['capacity']['bytes']==6<<30 and required>soft['capacity']['bytes']
+    assert soft['terms']['physical_minimum_bytes'] is None and soft['status']=='Tight'
+    assert soft['capacity']['status']=='Estimate exceeds memory capacity; review or try with warning'
     host['gpus']=[{'id':'0','backend':'Vulkan','available':True,'unified_memory':False,'discrete':True,'memory_bytes':4<<30,'available_memory_bytes':64<<20}]
     partial=estimate(profile,host)
     assert partial['capacity']['status']=='Fits on this computer'
     assert partial['availability']['status']=='Not enough free memory now'
+    assert partial['status']=='Tight' and partial['terms']['physical_minimum_bytes'] is None
+    assert partial['capacity']['bytes']==6<<30 and partial['terms']['available_bytes']==1<<30
+    assert partial['gpu']['vram_bytes']==0 and partial['gpu']['ram_bytes']==required
+    from spl.personal.gpu import offload_plan
+    total_gpu={k:v for k,v in host['gpus'][0].items() if k!='available_memory_bytes'}
+    total=offload_plan(profile,partial,total_gpu,'auto',-1)
+    assert total['layers']==15 and total['vram_bytes']==4_076_863_488 and total['ram_bytes']==4_529_848_320
+    assert total['ram_bytes']+total['vram_bytes']==required and total['ram_bytes']<=partial['capacity']['bytes']
     host['memory']['total_bytes']=32<<30
     fit=estimate(profile,host)
     assert fit['capacity']['status']=='Fits on this computer'
     assert fit['availability']['status']=='Not enough free memory now'
+    assert fit['capacity']['bytes']==30<<30 and fit['terms']['reserved_bytes']==required
+    assert fit['terms']['physical_minimum_bytes'] is None and fit['status']=='Tight'
 
 @pytest.mark.parametrize('point',['chat_migration_statement','chat_migration_before_version'])
 def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point):

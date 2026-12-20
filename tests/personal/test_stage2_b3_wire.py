@@ -16,15 +16,18 @@ def native_wire(python_service):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def do_GET(self):self.reply([{'id':0,'is_processing':False}])
-        def reply(self,value):
-            raw=json.dumps(value).encode();self.send_response(200)
+        def reply(self,value,status=200):
+            raw=json.dumps(value).encode();self.send_response(status)
             self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)))
             self.end_headers();self.wfile.write(raw)
         def do_POST(self):
             value=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            if self.path in wire.get('errors',{}):
+                status,error=wire['errors'][self.path];self.reply({'error':error},status);return
             if self.path.startswith('/slots/'):self.reply({'id_slot':0,'n_erased':1});return
             if self.path=='/apply-template':self.reply({'prompt':'bounded prompt'});return
             if self.path=='/tokenize':self.reply({'tokens':[1,2,3]});return
+            if self.path=='/v1/chat/completions/input_tokens':self.reply({'input_tokens':3});return
             assert self.path=='/v1/chat/completions'
             wire['requests'].append(value)
             delta={'content':wire['text'],'reasoning_content':wire['reasoning']}

@@ -4,6 +4,8 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import os
+import re
 import stat
 import subprocess
 import sys
@@ -33,14 +35,65 @@ SDK_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE = SDK_ROOT / "tests" / "fixtures" / "component-peers"
 
 
+def _staging_identity(receipt: dict, base_version: str) -> tuple[str, dict, dict]:
+    """Use only the explicitly selected, successfully verified staging receipt."""
+    assert receipt['status'] == 'PASS'
+    assert receipt['base_version'] == base_version
+    assert receipt['component_verified'] is True
+    assert receipt['packaged_source_bytes_equal'] is True
+    version=receipt['version'];component=receipt['manifests']['build_personal_components.py']
+    console=receipt['manifests']['build_personal_console.py']
+    assert isinstance(version,str) and version
+    assert component['sdk_version'] == version
+    assert type(component['component_files']) is int and component['component_files'] > 0
+    assert type(console['public_files']) is int and console['public_files'] > 0
+    assert isinstance(console['build_sha256'],str) and re.fullmatch('[0-9a-f]{64}',console['build_sha256'])
+    return version,component,console
+
+
 def test_installed_distribution_exposes_the_public_embedded_host_contract() -> None:
     from spl.daemon.worker import PUBLIC_EMBEDDED_HOST_CONTRACT
 
     declared = json.loads((Path(__file__).parents[2] / "release-contract.json").read_text(encoding="utf-8"))
     current = tomllib.loads((SDK_ROOT / "pyproject.toml").read_text())["project"]["version"]
     assert declared["version"] == current
-    assert importlib.metadata.version("splime") == current
+    expected=current
+    receipt_path=os.environ.get('SPL_TEST_STAGING_PREFLIGHT')
+    if receipt_path:
+        import spl
+        from spl.personal.mcp_wrapper14 import verify_component
+        expected,component,console=_staging_identity(json.loads(Path(receipt_path).read_text()),current)
+        package=Path(spl.__file__).resolve().parent
+        assert package.is_relative_to(Path(sys.prefix).resolve()), 'Staged identity requires the installed package, not source substitution.'
+        assert verify_component()['sdk_version']==expected
+        manifest=json.loads((package/'personal/mcp14-component.json').read_text())
+        assert len(manifest['files'])==component['component_files']
+        installed_console=json.loads((package/'personal/console/manifest.json').read_text())
+        assert installed_console['build_sha256']==console['build_sha256']
+        assert len(installed_console['files'])==console['public_files']
+    assert importlib.metadata.version("splime") == expected
     assert PUBLIC_EMBEDDED_HOST_CONTRACT == "spl.public_embedded_host.v1"
+
+
+@pytest.mark.parametrize('field,value',[
+    ('status','FAIL'),('base_version','0.6.3'),('component_verified',False),
+    ('packaged_source_bytes_equal',False),('version','other-exact-version'),
+    ('component_files',True),('component_version','other-exact-version'),
+    ('public_files',0),('build_sha256','invalid'),
+])
+def test_staging_identity_rejects_unverified_or_mismatched_receipts(field,value):
+    receipt={'status':'PASS','base_version':'0.7.0','version':'0.7.4.dev9+universal.20261216',
+        'component_verified':True,'packaged_source_bytes_equal':True,'manifests':{
+            'build_personal_components.py':{'sdk_version':'0.7.4.dev9+universal.20261216','component_files':232},
+            'build_personal_console.py':{'public_files':129,'build_sha256':'a'*64}}}
+    assert _staging_identity(receipt,'0.7.0')[0]==receipt['version']
+    target=receipt
+    if field in {'component_files','component_version'}:
+        target=receipt['manifests']['build_personal_components.py']
+        if field=='component_version':field='sdk_version'
+    elif field in {'public_files','build_sha256'}:target=receipt['manifests']['build_personal_console.py']
+    target[field]=value
+    with pytest.raises(AssertionError):_staging_identity(receipt,'0.7.0')
 
 
 def _wheel(

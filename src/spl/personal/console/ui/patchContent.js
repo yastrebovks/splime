@@ -14,7 +14,12 @@ export function patchContent(root, html) {
 }
 function key(node) {
   if (node.nodeType !== 1) return '';
-  return node.id || node.getAttribute('data-render-key') || node.getAttribute('data-task-href') || '';
+  const explicit=node.id || node.getAttribute('data-render-key') || node.getAttribute('data-task-href');
+  if(explicit)return explicit;
+  const control=['INPUT','TEXTAREA','SELECT'].includes(node.nodeName) ? node : node.nodeName==='LABEL' ? node.querySelector('input,textarea,select') : null;
+  if(!control)return '';
+  const address=Array.from(control.attributes).filter(a=>a.name==='name'||a.name.startsWith('data-')).map(a=>[a.name,a.value]);
+  return address.length ? node.nodeName+':'+control.nodeName+':'+JSON.stringify(address) : '';
 }
 function compatible(a, b) {
   return a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && key(a) === key(b);
@@ -23,7 +28,14 @@ function patchChildren(root, next) {
   const keyed = new Map(Array.from(root.childNodes).filter(key).map(n => [key(n), n]));
   let cursor = root.firstChild;
   for (const wanted of Array.from(next.childNodes)) {
-    const candidate = key(wanted) ? keyed.get(key(wanted)) : cursor;
+    let candidate = key(wanted) ? keyed.get(key(wanted)) : cursor;
+    // A status paragraph appearing/disappearing must not replace the following
+    // editor subtree (including the browser-owned FileList and IME state).
+    if(!key(wanted)&&!compatible(candidate,wanted)){
+      for(let next=cursor?.nextSibling;next;next=next.nextSibling){
+        if(compatible(next,wanted)){candidate=next;break;}
+      }
+    }
     if (compatible(candidate, wanted)) {
       if (candidate !== cursor) {
         if (typeof root.moveBefore === 'function') root.moveBefore(candidate, cursor);
@@ -55,10 +67,13 @@ function patchNode(current, next) {
     if (!(keepOpen && attr.name === 'open') && current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
   }
   const value = next.value, checked = next.checked;
+  const focused=current.ownerDocument.activeElement===current;
+  const caret=focused&&typeof current.selectionStart==='number' ? [current.selectionStart,current.selectionEnd,current.selectionDirection] : null;
   patchChildren(current, next);
   if (current.nodeName === 'INPUT' && current.type !== 'file') {
     if (current.value !== value) current.value = value;
     if (current.checked !== checked) current.checked = checked;
   }
   if (['TEXTAREA', 'SELECT'].includes(current.nodeName) && current.value !== value) current.value = value;
+  if(caret&&current.value===value&&typeof current.setSelectionRange==='function')current.setSelectionRange(...caret);
 }

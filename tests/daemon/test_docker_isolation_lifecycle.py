@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import hashlib
 import shutil
 import subprocess
@@ -68,6 +70,8 @@ def store(tmp_path: Path) -> Iterator[RegistryStore]:
 
 
 def _docker_available(*images: str) -> bool:
+    if os.environ.get("SPL_GOLDEN_DOCKER") == "0":
+        return False
     if shutil.which("docker") is None:
         return False
     try:

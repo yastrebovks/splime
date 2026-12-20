@@ -85,6 +85,9 @@ def main():
         facade=types.ModuleType('splime_task')
         facade.ModelGenerationError=sdk['ModelGenerationError']
         facade.client=types.SimpleNamespace(models=sdk['ModelClient'](transport=sdk['TaskTransport'](job.get('model_context'))))
+        if job.get('artifact_client'):
+            artifacts=runpy.run_path(job['artifact_client'])
+            facade.client.artifacts=artifacts['ArtifactClient'](job.get('artifact_context'))
         sys.modules['splime_task']=facade
     source_path = Path(job['source_path'])
     output = Path(job['worker_result'])

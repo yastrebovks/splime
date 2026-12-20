@@ -179,19 +179,65 @@ def validate_call(tools, call, *, limits=None):
         encoded = json.dumps(arguments, allow_nan=False)
         if len(encoded.encode()) > (limits or workload_limits())['request_bytes']//2:
             fail('tool_arguments_invalid', 'Tool arguments exceed the selected JSON request envelope.')
-        valid = isinstance(arguments, dict) and Draft202012Validator(
-            schemas[call["name"]], registry=Registry()
-        ).is_valid(arguments)
+        validator = Draft202012Validator(schemas[call["name"]], registry=Registry())
+        valid = isinstance(arguments, dict) and validator.is_valid(arguments)
     except (RecursionError, ValueError, TypeError):
         valid = False
+        validator = None
     if not valid:
-        fail("tool_arguments_invalid", "Arguments for " + call["name"] + " do not match its JSON Schema.")
+        exc=PythonFailure("tool_arguments_invalid",422,"Arguments for " + call["name"] + " do not match its JSON Schema.")
+        if validator and call['name'] in ('plan_task','revise_task'):
+            from .plan_checks import schema_report
+            exc.details=schema_report(validator,arguments)
+        raise exc
     return call
+
+
+
+def native_protocol_failure(path,status,raw,*,oversized=False):
+    """Closed diagnostics from an owned native endpoint, never request text.
+
+    Native error strings can echo prompts, paths or credentials. Retain only
+    recognized protocol reasons and bounded structural HTTP metadata.
+    """
+    message='';kind=None
+    if not oversized:
+        try:body=json.loads(raw)
+        except (ValueError,UnicodeError,RecursionError):body=None
+        error=body.get('error') if isinstance(body,dict) else None
+        if isinstance(error,dict):
+            message=error.get('message') if isinstance(error.get('message'),str) else ''
+            if isinstance(error.get('type'),str) and error['type'] in {'invalid_request_error','server_error','not_supported_error','not_found_error','authentication_error'}:kind=error['type']
+    details={'source':'owned native runtime','http_status':status,'endpoint':path.split('?',1)[0],
+             'native_error_type':kind,'response_exceeded_limit':oversized}
+    normalized=message.casefold()
+    if normalized.startswith('image input is not supported'):
+        code='model_image_input_unavailable'
+        public='This model runtime cannot read images in its current setup. Add its matching vision projector (mmproj) in Models, then explicitly retry. The attached image is kept.'
+        details.update(category='image_input_unavailable',native_message='image input is not supported - hint: if this is unexpected, you may need to provide the mmproj')
+    elif normalized.startswith('audio input is not supported'):
+        code='model_audio_input_unavailable'
+        public='This model runtime cannot read audio in its current setup. Review its audio components in Models, then explicitly retry. The attached file is kept.'
+        details.update(category='audio_input_unavailable',native_message='audio input is not supported - hint: if this is unexpected, you may need to provide the mmproj')
+    elif normalized.startswith('video input is not supported'):
+        code='model_video_input_unavailable'
+        public='This model runtime cannot read video in its current setup. Review its vision components in Models, then explicitly retry. The attached file is kept.'
+        details.update(category='video_input_unavailable',native_message='video input is not supported - hint: if this is unexpected, you may need to provide the mmproj')
+    elif normalized.startswith('unsupported content[].type'):
+        code='model_input_type_unsupported'
+        public='This model runtime does not accept this attachment content type. The attached file is kept; review the file format and model runtime before explicitly retrying.'
+        details.update(category='input_type_unsupported',native_message='unsupported content[].type')
+    else:
+        code='runtime_protocol_error'
+        public='The model runtime rejected the request (HTTP '+str(status)+'). Review the saved native diagnostic and model setup before explicitly retrying.'
+        details.update(category='native_response_too_large' if oversized else 'native_request_refused',native_message=None)
+    failure=ModelError(code);failure.public_message=public;failure.details=details
+    return failure
 
 
 def count_prompt(ai, value):
     """Count the same native template/options used by the accepted request."""
-    if any(isinstance(m.get('content'),list) and any(p.get('type')=='image_url' for p in m['content'] if isinstance(p,dict)) for m in value['messages']):
+    if any(isinstance(m.get('content'),list) and any(p.get('type')!='text' for p in m['content'] if isinstance(p,dict)) for m in value['messages']):
         payload=_prompt_payload(value)
         count=ai._json('POST','/v1/chat/completions/input_tokens',payload).get('input_tokens')
         if type(count) is not int or count<0:fail('model_tokens_unknown','The multimodal input token count was unavailable. No generation was dispatched.')
@@ -210,6 +256,25 @@ def native_connection(ai,seconds):
     return BoundedConnection(ai.port,timeout=seconds,seconds=seconds)
 
 
+
+def verified_component_paths(profile,paths):
+    """Hydrate only components present in the verified imported manifest.
+
+    A legacy top-level projector record never selected or verified a runtime
+    component. It cannot silently become a grant when an old home is reopened.
+    """
+    if profile.get('origin')!='imported':return {}
+    matched=[]
+    for file,path in zip(profile.get('files',[]),paths):
+        for component in profile.get('components',[]):
+            if component.get('role') in {'weights','projector'} and all(component.get(key)==file.get(key) for key in ('name','sha256','bytes')):
+                matched.append((component['role'],path));break
+    projectors=[path for role,path in matched if role=='projector']
+    weights=[path for role,path in matched if role=='weights']
+    if len(projectors)!=1 or not weights:return {}
+    return {'weights':weights[0],'projector':projectors[0]}
+
+
 def runtime_profile(profile,installed):
     if profile.get('origin')=='imported' and installed.get('trial_memory_bytes'):
         profile={**profile,'trial_memory_bytes':installed['trial_memory_bytes']}
@@ -220,62 +285,72 @@ def runtime_profile(profile,installed):
 
 
 def estimate(profile, host, context=4096, slots=1, gpu_use="auto", gpu_device=-1):
-    weights = profile["bytes"]
-    kv = (profile["kv_bytes_per_token"] or 0) * context * slots
-    recurrent = profile.get("recurrent_bytes", 0) * slots
-    workspace = max(512 << 20, weights // 20)
-    uncertainty = max(profile.get("estimate_margin_bytes",512 << 20), (weights + kv + recurrent + workspace) // 5)
+    weights=profile["bytes"];unknown=list(profile.get('unknown_memory_terms',[]))
+    kv_rate=profile.get('kv_bytes_per_token')
+    recurrent_rate=profile.get('recurrent_bytes',0)
+    # Recompute derived geometry from retained GGUF facts for older imports.
+    # Unrelated unknown expenses keep their original uncertainty designation.
+    if profile.get('origin')=='imported' and profile.get('metadata'):
+        from .model_import_profile import memory_geometry
+        facts=memory_geometry(profile['metadata'])
+        kv_rate=facts['kv_bytes_per_token'];recurrent_rate=facts['recurrent_bytes']
+        unknown=list(dict.fromkeys([key for key in unknown if key not in {'kv_bytes','recurrent_bytes'}]+facts['unknown_memory_terms']))
+    kv=kv_rate*context*slots if kv_rate is not None else None
+    recurrent=recurrent_rate*slots if recurrent_rate is not None else None
+    workspace=max(512 << 20,weights//20)
+    if profile.get('origin')=='imported':
+        from .model_import_profile import import_memory_margin
+        uncertainty=import_memory_margin(profile)
+    else:uncertainty=profile.get('estimate_margin_bytes',512 << 20)
     engine=profile.get('engine',{}).get('id','llama.cpp')
     if engine!='llama.cpp':
         from .task_adapters import task_adapter,ADAPTERS
         if engine in ADAPTERS:
             adapter=task_adapter(profile,next(iter(profile['tasks'])))
             demand=adapter.estimate(profile,{},'host','cpu').admission()['memory_terms']
-            weights=demand['weights_bytes'];workspace=demand['workspace_bytes'];kv=demand.get('kv_bytes',0);recurrent=0;uncertainty=demand['uncertainty_bytes']
+            weights=demand['weights_bytes'];workspace=demand['workspace_bytes'];kv=demand.get('kv_bytes',0)
+            recurrent=demand.get('recurrent_bytes',0);uncertainty=demand['uncertainty_bytes']
+            unknown=[k for k in ('kv_bytes','recurrent_bytes','workspace_bytes') if demand.get(k,0) is None]
             if not any(mode in adapter.accelerators for mode in ('metal','cuda','vulkan')):gpu_use='off'
         else:gpu_use='off'
-    reserve = max(2 * GIB, int(host["memory"]["total_bytes"] * 0.15))
-    resident = profile.get('trial_memory_bytes') or weights + kv + recurrent + workspace + uncertainty
+    if kv is None and 'kv_bytes' not in unknown:unknown.append('kv_bytes')
+    if recurrent is None and 'recurrent_bytes' not in unknown:unknown.append('recurrent_bytes')
+    known=weights+(kv or 0)+(recurrent or 0)+workspace
     trial=bool(profile.get('trial_memory_bytes'))
-    if trial:uncertainty=max(0,resident-weights-kv-recurrent-workspace)
-    capacity = max(0, host["memory"]["total_bytes"] - reserve)
-    available = host["memory"]["available_bytes"]
+    resident=profile.get('trial_memory_bytes') or known+uncertainty
+    if trial:uncertainty=max(0,resident-known)
+    # Fixed planning allowance only. Actual admission uses the owner's OS
+    # reserve once; MemAvailable is never reduced by another machine percentage.
+    reserve=host['memory'].get('os_reserve_bytes',2*GIB)
+    capacity=max(0,host['memory']['total_bytes']-reserve)
+    available=host['memory']['available_bytes']
     from .gpu import offload_plan,selected_gpu
     gpu=selected_gpu(host,gpu_device)
-    terms={'resident_bytes':resident,'kv_bytes':kv,'workspace_bytes':workspace,'recurrent_bytes':recurrent}
-    current_plan=offload_plan(profile,{'terms':terms},gpu,gpu_use,-1)
+    numeric={'resident_bytes':resident,'kv_bytes':kv,'workspace_bytes':workspace,'recurrent_bytes':recurrent}
+    current_plan=offload_plan(profile,{'terms':numeric},gpu,gpu_use,-1)
     machine_gpu={k:v for k,v in gpu.items() if k!='available_memory_bytes'} if gpu else None
-    capacity_plan=offload_plan(profile,{'terms':terms},machine_gpu,gpu_use,-1)
+    capacity_plan=offload_plan(profile,{'terms':numeric},machine_gpu,gpu_use,-1)
     ram=capacity_plan['ram_bytes'];current_ram=current_plan['ram_bytes']
-    capacity_status = "Won't fit on this computer" if ram > capacity else "Trial reservation; compatibility unproven" if trial else "Not assessed: incomplete GGUF memory geometry" if profile.get("compatibility_unknown") else "Fits on this computer"
-    availability_status = "Not assessed: incomplete GGUF memory geometry" if profile.get("compatibility_unknown") else "Not enough free memory now" if current_ram > available else "Enough free memory now"
-    status = "Won't fit" if ram > capacity else "Unknown" if profile.get("compatibility_unknown") else "Tight" if current_ram > available * .8 else "Fits"
+    incomplete=bool(unknown) and not trial
+    capacity_status='Not assessed: incomplete GGUF memory geometry' if incomplete else 'Trial reservation; compatibility unproven' if trial else 'Estimate exceeds memory capacity; review or try with warning' if ram>capacity else 'Fits on this computer'
+    availability_status='Not assessed: incomplete GGUF memory geometry' if incomplete else 'Memory reading unavailable' if available is None else 'Not enough free memory now' if current_ram>available else 'Enough free memory now'
+    status='Unknown' if incomplete or available is None else 'Tight' if ram>capacity or current_ram>available else 'Fits'
     return {
-        "status": status,
-        "trial_reservation_bytes":profile.get('trial_memory_bytes'),
-        "reason": "RAM and dedicated VRAM are assessed separately; unified memory is counted once. Speed is unmeasured.",
-        "gpu":current_plan,
-        "capacity": {"status": capacity_status, "bytes": capacity},
-        "availability": {"status": availability_status, "hint": "Close other apps or unload idle models to free memory." if current_ram > available else "Memory availability is checked again at launch."},
-        "recommended_quantization": profile["quantization"],
-        "speed": "Not measured on this computer",
-        "sampled_at": host.get("sampled_at"),
-        "terms": {
-            "weights_bytes": weights,
-            "kv_bytes": None if profile.get("compatibility_unknown") else kv,
-            "kv_method": profile.get("kv_method", "Conservative context estimate"),
-            "recurrent_bytes": recurrent,
-            "workspace_bytes": workspace,
-            "uncertainty_bytes": uncertainty,
-            "resident_bytes": None if profile.get("compatibility_unknown") and not trial else resident,
-            **({"resident_lower_bound_bytes":resident} if profile.get("compatibility_unknown") else {}),
-            "os_reserve_bytes": reserve,
-            "available_bytes": available,
-            "context_tokens": context,
-            "slots": slots,
-            "unified_memory_counted_once": any(g.get("unified_memory") for g in host.get("gpus", [])),
-        },
-    }
+        'status':status,'trial_reservation_bytes':profile.get('trial_memory_bytes'),
+        'reason':'RAM and dedicated VRAM are assessed separately; unified memory is counted once. Estimates and sampled process RSS are not a verified physical minimum.',
+        'gpu':current_plan,'capacity':{'status':capacity_status,'bytes':capacity},
+        'availability':{'status':availability_status,'hint':'Resources are checked again before launch. Waiting can release owned idle runtimes.'},
+        'recommended_quantization':profile['quantization'],'speed':'Not measured on this computer',
+        'sampled_at':host.get('sampled_at'),'estimate_source':profile.get('estimate_method','Catalog geometry and runtime allowances; not a measurement'),
+        'terms':{'weights_bytes':weights,'kv_bytes':kv,'kv_method':profile.get('kv_method','Conservative context estimate'),
+            'recurrent_bytes':recurrent,'workspace_bytes':workspace,'uncertainty_bytes':uncertainty,
+            'resident_bytes':None if profile.get('compatibility_unknown') and not trial else resident,'reserved_bytes':resident,
+            'known_components_estimate_bytes':known,'physical_minimum_bytes':None,
+            'loading_peak_bytes':None,'loading_peak_source':'Not measured; runtime allowance is reserved',
+            'unknown_memory_terms':unknown,'trial_reservation_bytes':profile.get('trial_memory_bytes'),
+            **({'resident_lower_bound_bytes':known,'resident_lower_bound_verified':False} if unknown else {}),
+            'os_reserve_bytes':reserve,'available_bytes':available,'context_tokens':context,'slots':slots,
+            'unified_memory_counted_once':bool(gpu and gpu.get('unified_memory'))}}
 
 
 class LocalAI(ModelPool, NativeArtifacts):
@@ -304,6 +379,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             from .model_imports import ModelImports
             self.imports=ModelImports(self)
         self.lock = model_owner.lock if model_owner else RLock()
+        self.resource_changed = model_owner.resource_changed if model_owner else Event()
         self.download_thread = None
         self.download_id = None
         self.cancel_download = Event()
@@ -321,6 +397,7 @@ class LocalAI(ModelPool, NativeArtifacts):
         selection = self.root / "selection.json"
         self.selected = json.loads(selection.read_text()) if selection.is_file() else []
         self.generations = {}
+        self.memory_observations = []
         self.guards = {}
         self.threads = {}
         self.cancels = {}
@@ -334,6 +411,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 )
                 write_json(path, data)
             self.generations[data["id"]] = self._history_summary(data)
+            self._remember_memory_observation(data)
         self._recovered_generations={entity for entity,g in self.generations.items() if not g.get("request_end_confirmed")}
         self._recover_generation_ends()
         self.request_lock = RLock()
@@ -501,6 +579,8 @@ class LocalAI(ModelPool, NativeArtifacts):
             value["catalog_digest"] = self.digest
             geometry=runtime_profile(value,self.owner.models.get(value["id"],{}))
             installed=self.model(value['id'])
+            if installed.get('id') and installed.get('placement_id'):
+                value['setup']={key:deepcopy(installed[key]) for key in ('id','operation_id','state','phase','end_confirmed','error','error_code','error_phase','source_host','component_role','downloaded_bytes','download_total_bytes','verified_bytes','verification_total_bytes','transfer_bytes_per_second','transfer_eta_seconds') if key in installed}
             target=placement or self.service.placements.preferred(value) or installed.get('placement') or ('docker' if docker_facts.get('available') else 'host')
             planning_gpu='off' if target=='docker' and not (platform.system()=='Linux' and docker_facts.get('nvidia_runtime')) else limits.get('gpu_use','auto')
             value["fit"] = estimate(geometry, host, limits.get("model_context_tokens", 4096), limits.get("model_slots", 1),planning_gpu,limits.get("gpu_device",-1))
@@ -528,9 +608,19 @@ class LocalAI(ModelPool, NativeArtifacts):
                 memory=assessment(self.service,{'profile_id':value['id'],'configuration':configuration,'memory_bytes':amount,'memory_terms':value['fit']['terms']},resources=memory_resources)
                 value['fit']['memory_assessment']=memory
                 if memory['blocked']:
-                    value['fit']['status']="Won't fit"
-                    value['fit']['capacity'].update(status='Exceeds configured memory budget' if 'Personal memory limit' in memory['hard_exceeded'] else 'Needs memory pressure review' if not memory['hard_exceeded'] else "Won't fit on this computer",bytes=min(memory['limits'].values()))
-                    value['fit']['availability'].update(status=memory['message'],hint='Use GPU, reduce context, choose a smaller model, or review Resources.')
+                    if memory['hard_exceeded']:
+                        status="Won't fit"
+                        capacity='Exceeds configured memory budget' if 'Personal memory limit' in memory['hard_exceeded'] else "Won't fit on this computer"
+                    elif memory['reason_code']=='memory_estimate_unknown':
+                        status='Unknown';capacity='Not assessed: incomplete GGUF memory geometry'
+                    elif memory['reason_code'] in {'memory_measurement_unavailable','memory_measurement_stale'}:
+                        status='Unknown';capacity='Not assessed: memory reading '+('unavailable' if memory['reason_code']=='memory_measurement_unavailable' else 'stale')
+                    else:
+                        status='Tight';capacity='Needs memory pressure review' if memory['reason_code']=='soft_memory_estimate' else 'Waiting for available memory'
+                    known_limits=[n for n in memory['limits'].values() if type(n) is int and n>=0]
+                    value['fit']['status']=status
+                    value['fit']['capacity'].update(status=capacity,bytes=min(known_limits))
+                    value['fit']['availability'].update(status=memory['message'],hint=memory['summary'])
             from .catalog_fit import project
             committed=sum(r.loaded.get('docker_memory_bytes',0) for r in self.owner._members() if r.loaded and r.loaded.get('profile_id')!=value['id'])+sum(h.get('docker_memory_bytes',0) for h in getattr(getattr(self.service,'task_models',None),'holds',{}).values())
             value['fit']=project(value['fit'],target,docker_facts,host['memory']['total_bytes'],limits['memory_cap_bytes'],committed=committed)
@@ -713,9 +803,15 @@ class LocalAI(ModelPool, NativeArtifacts):
                     blobs=getattr(self.service,'blobs',None)
                     if blobs:
                         component=next(c for c in profile['components'] if c['sha256']==file['sha256'])
-                        path=blobs.adopt(profile['id'],component,path)
+                        shared=blobs.adopt(profile['id'],component,path)
+                        # llama.cpp resolves GGUF siblings from the first split's
+                        # filename. Register shared blobs while preserving the
+                        # verified managed shard names used by that runtime.
+                        if not (file.get('import_id') and re.fullmatch(r'weights-[0-9]{5}-of-[0-9]{5}\.gguf',file['name'])):path=shared
                     paths.append(str(path))
-                self._state(state="setting_up", model_path=paths[0], model_paths=paths, cache_hit=cached)
+                components=verified_component_paths(profile,paths)
+                self._state(state="setting_up", model_path=components.get('weights',paths[0]), model_paths=paths, cache_hit=cached,
+                            **({'task_components':components} if components else {}))
                 if self.snapshot['runtime'].get('built'):
                     self._state(state='ready',hash_verified=True,runtime_path=self.snapshot['runtime']['binary'],runtime_sha256=self.snapshot['runtime']['sha256'])
                     return
@@ -846,7 +942,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 return {"memory_bytes": 0, "cpu_millicores": 0, "processes": 0}
             return {
                 "memory_bytes": self.loaded["memory_bytes"],
-                "cpu_millicores": self.loaded["threads"] * 1000 if self.loaded["state"] != "loaded" or any(s["busy"] for s in self.slots) else 0,
+                "cpu_millicores": self.loaded["threads"] * 1000 if self.loaded["state"] != "loaded" or any(s["busy"] for s in self.slots) or getattr(self,'input_counting_active',False) else 0,
                 "processes": self.loaded.get("processes",2),
             }
 
@@ -879,26 +975,39 @@ class LocalAI(ModelPool, NativeArtifacts):
             response = connection.getresponse()
             raw = response.read((1 << 20) + 1)
             if response.status != 200 or len(raw) > 1 << 20:
-                raise ModelError("runtime_protocol_error")
+                raise native_protocol_failure(path,response.status,raw,oversized=len(raw)>1<<20)
             return json.loads(raw)
         finally:
             connection.close()
 
-    def load(self, value, *, aborted=None, on_wait=None, queue_seconds=1800, on_admitted=None, on_resource_wait=None, qualification=None,configuration_owner=None):
+    def load(self, value, *, aborted=None, on_wait=None, queue_seconds=1800, on_admitted=None, on_resource_wait=None, qualification=None,configuration_owner=None,request_id=None,memory_trial=False,queue_deadline=None,guard=None,_single_attempt=False):
         if getattr(self,'model_owner',None) is None and hasattr(self,'runtimes') and isinstance(value,dict):
             runtime=self.runtime_for(value.get('profile_id'))
-            if runtime is not self:return runtime.load(value,aborted=aborted,on_wait=on_wait,queue_seconds=queue_seconds,on_admitted=on_admitted,on_resource_wait=on_resource_wait,qualification=qualification,configuration_owner=configuration_owner)
+            if runtime is not self:return runtime.load(value,aborted=aborted,on_wait=on_wait,queue_seconds=queue_seconds,on_admitted=on_admitted,on_resource_wait=on_resource_wait,qualification=qualification,configuration_owner=configuration_owner,request_id=request_id,memory_trial=memory_trial,queue_deadline=queue_deadline,guard=guard,_single_attempt=_single_attempt)
         deadline = time.monotonic() + queue_seconds
         last_reason = None
         notified = False
         while True:
+            if guard:guard()
             if self.stopping.is_set() or (aborted and aborted()):
                 raise ModelError('model_load_aborted')
+            if request_id is not None:
+                accepted_deadline=self._generation_record(request_id).get('queue_deadline_at')
+                if accepted_deadline is not None:deadline=time.monotonic()+max(0,accepted_deadline-time.time())
+            if callable(queue_deadline):
+                epoch=queue_deadline()
+                if epoch is not None:deadline=time.monotonic()+max(0,epoch-time.time())
             if time.monotonic() >= deadline:
                 fail('model_queue_timeout', 'Timed out waiting for the active model. Review running tasks.', 409)
+            if request_id is not None and not self._queue_turn(request_id):
+                if _single_attempt:self._resource_wait('an earlier accepted model request')
+                if on_resource_wait and last_reason!='Waiting for an earlier accepted model request. Starts automatically.':
+                    last_reason='Waiting for an earlier accepted model request. Starts automatically.';on_resource_wait(last_reason)
+                self._wait_for_resources(aborted)
+                continue
             if self.request_lock.acquire(timeout=.05):
                 try:
-                    return self._load(value, aborted=aborted, on_admitted=on_admitted, qualification=qualification,configuration_owner=configuration_owner)
+                    return self._load(value, aborted=aborted, on_admitted=on_admitted, qualification=qualification,configuration_owner=configuration_owner,request_id=request_id,memory_trial=memory_trial,guard=guard)
                 except PythonFailure as exc:
                     cuda=getattr(self.owner,'official_cuda',None)
                     failed=self.last_runtime.get('failed_runtime',self.snapshot['runtime']) if cuda and exc.code=='gpu_initialization_failed' else {}
@@ -912,13 +1021,24 @@ class LocalAI(ModelPool, NativeArtifacts):
                         continue
                     if exc.code not in {'model_busy', 'model_configuration_busy', 'resource_wait'}:
                         raise
+                    if _single_attempt:raise
+                    if request_id is not None:
+                        self._generation(request_id,memory_assessment=getattr(exc,'details',None))
                     if on_resource_wait and exc.public_message != last_reason:
                         on_resource_wait(exc.public_message); last_reason = exc.public_message
                 finally:
                     self.request_lock.release()
             if on_wait and not notified:
                 on_wait(); notified = True
-            self.stopping.wait(.05)
+            self._wait_for_resources(aborted)
+
+    def _wait_for_resources(self,aborted=None):
+        # There is no monitor for a merely remembered model. Only an accepted
+        # waiter enters this bounded/event-assisted loop.
+        event=getattr(self.owner,'resource_changed',None)
+        if event:event.wait(.25);event.clear()
+        else:self.stopping.wait(.25)
+        if aborted and aborted():raise ModelError('model_load_aborted')
 
     def request_model(self,entity):
         data=self.model(entity)
@@ -946,8 +1066,13 @@ class LocalAI(ModelPool, NativeArtifacts):
             data=self.owner.models[profile];data.update(state='ready',runtime_path=str(directory/'llama-server'),runtime_sha256=runtime['sha256'])
             write_json(self.owner.root/('model-'+profile+'.json'),data)
 
-    def _load(self, value, *, aborted=None, on_admitted=None, qualification=None,configuration_owner=None):
+    def _load(self, value, *, aborted=None, on_admitted=None, qualification=None,configuration_owner=None,request_id=None,memory_trial=False,guard=None):
         self.service.local_python._mutation()
+        if guard:guard()
+        if self.stopping.is_set() or aborted and aborted():raise ModelError('model_load_aborted')
+        if request_id is not None:
+            if self.guards.get(request_id):self.guards[request_id]()
+            self._check_generation_profile(request_id)
         build=getattr(self.owner,'cuda_build',None)
         from threading import current_thread
         if build and not build.state.get('end_confirmed') and current_thread() is not build.thread:self._resource_wait('CUDA runtime build or probe')
@@ -989,11 +1114,11 @@ class LocalAI(ModelPool, NativeArtifacts):
                             holders=self.owner.holders(profile['id'])
                             fail('model_configuration_busy','; '.join(h['message']+' · Open · '+h['actions'][-1] for h in holders) or 'Waiting for the previous model process to confirm END. Force stop model in Resources.',409)
                         if any(s['busy'] for s in self.slots):fail('model_busy','An active model request must finish before reloading.',409)
-                        if not self._unload()['exit_confirmed']:fail('model_end_unproven','The previous model has not confirmed exit. Its memory remains reserved.',409)
+                        if not self._unload(reason='configuration_changed',initiator={'kind':'request','id':request_id})['exit_confirmed']:self._resource_wait('the previous model process to confirm END')
                 else:
                     if self.loaded['state']!='loaded':
                         if isinstance(self.server,RecoveredProcess):self._resource_wait('the previous model process to confirm END')
-                        fail('model_end_unproven','The model process has not confirmed END. Its resources remain reserved.',409)
+                        self._resource_wait('the previous model process to confirm END')
                     self.loaded['idle_seconds']=idle;self.loaded['last_used']=time.monotonic()
                     return self.runtime()
             runtime_limits=dict(self.service.host.policy()['limits'])
@@ -1070,15 +1195,38 @@ class LocalAI(ModelPool, NativeArtifacts):
             threads = min(limits['model_cpu_threads']//self.owner.resident_limit(),max(1,(limits['cpu_millicores']-1000)//(1000*self.owner.resident_limit())))
             threads=max(1,threads)
             if docker:threads=min(threads,max(1,facts.get('cpu_count') or threads))
+            from .memory_admission import preflight,accept_risk,demand_identity,calibrate
             demand={'memory_bytes':memory,'cpu_millicores':threads*1000,'processes':4 if docker else 2,'vram_bytes':plan['vram_bytes'],'gpu_use':bool(plan['layers']),
-                    'profile_id':profile['id'],'configuration':config,'memory_terms':fit['terms'],**({'docker_memory_bytes':container_memory} if docker else {})}
-            from .memory_admission import preflight
-            preflight(self.service,demand)
+                    **demand_identity(profile,data.get('runtime_sha256',selected_runtime['sha256']),plan['backend'],'docker' if docker else 'host',config,slots,bool((gpu or {}).get('unified_memory')),context=context),
+                    'memory_terms':fit['terms'],**({'docker_memory_bytes':container_memory} if docker else {})}
+            demand['memory_observations']=deepcopy(getattr(self,'memory_observations',[]))
+            demand=calibrate(demand)
+            memory=demand['memory_bytes'];container_memory=demand.get('docker_memory_bytes',memory)
+            if request_id is not None:
+                self._check_runtime_pin(request_id,demand)
+                inherited=self._generation_record(request_id).get('resource_scope')
+                if inherited:
+                    from .resource_scope import ResourceScope
+                    ResourceScope(inherited['owner_id'],tuple(inherited['limits'].items())).guard(demand)
+            preflight(self.service,demand,capacity_only=True)
+            if request_id is not None:
+                self._generation(request_id,memory_demand=deepcopy(demand))
+            trial=memory_trial() if callable(memory_trial) else memory_trial
+            if trial or request_id is not None and self._generation_record(request_id).get('memory_trial'):
+                accept_risk(self.service,demand,['memory_pressure_risk'])
             usage=self.service.local_python.usage();native=self.service.native_models.reservation();host=self.service.host.resources()['usage']
             other_memory=usage['memory_bytes']+native['memory_bytes']+host['committed_memory_bytes']
-            self._make_room(memory,other_memory,limits)
+            from .memory_admission import assessment
+            projected=assessment(self.service,demand)
+            self._make_room(memory,other_memory,limits,physical_required=projected.get('admission_available_bytes',memory))
             from .personal_admission import check
-            check(self.service,demand)
+            admission=check(self.service,demand)
+            if request_id is not None:
+                self._generation(request_id,memory_assessment=admission.get('memory_assessment'))
+                if self.guards.get(request_id):self.guards[request_id]()
+                self._check_generation_profile(request_id)
+            if guard:guard()
+            if self.stopping.is_set() or aborted and aborted():raise ModelError('model_load_aborted')
             layers=plan['layers']
             server_environment=runtime_environment(gpu if layers else None)
             if selected_runtime.get('official_cuda'):server_environment['LD_LIBRARY_PATH']=str(Path(data['runtime_path']).parent)+(os.pathsep+server_environment['LD_LIBRARY_PATH'] if server_environment.get('LD_LIBRARY_PATH') else '')
@@ -1139,11 +1287,14 @@ class LocalAI(ModelPool, NativeArtifacts):
             started = time.monotonic()
             runtime_spec=deepcopy(selected_runtime)
             process_directory=self.root/('process-'+new_id())
+            if request_id is not None:self._generation(request_id,prepare_started=True,preparation_end_confirmed=False,preparation_process_directory=str(process_directory))
             self.loaded = {
                 "state": "loading",
                 "profile_id": profile["id"],
                 "process_identity": None,"process_directory":str(process_directory),
                 "memory_bytes": memory,
+                "estimated_memory_bytes":memory,"memory_assessment":admission.get('memory_assessment'),
+                "memory_demand":deepcopy(demand),
                 "vram_bytes":plan['vram_bytes'],'gpu_device_id':plan['device_id'],'gpu_plan':plan,
                 'backend':plan['backend'],'runtime_sha256':data.get('runtime_sha256',selected_runtime['sha256']),'placement':'docker' if docker else 'host','placement_id':data.get('placement_id'),'processes':4 if docker else 2,'gpu_use':bool(plan['layers']),**({'docker_memory_bytes':container_memory} if docker else {}),
                 'runtime_variant':selected_runtime.get('cuda_version'),
@@ -1170,13 +1321,15 @@ class LocalAI(ModelPool, NativeArtifacts):
                     self.docker_socket=None
                     from .runtime_placements import host_environment
                     from .runtime_recovery import stop_grace
-                    self.server = OwnedProcess(process_directory, command, timeout=86400,environment=host_environment(server_environment),stop_grace=stop_grace(config,plan['backend']),memory_bytes=memory)
+                    self.server = OwnedProcess(process_directory, command, timeout=86400,environment=host_environment(server_environment),stop_grace=stop_grace(config,plan['backend']),memory_bytes=memory,process_limit=limits['processes'])
             except (OSError,ValueError,DockerSourceError) as error:
-                self._unload()
+                ended=self._unload(reason='load_failed',initiator={'kind':'request','id':request_id})['exit_confirmed']
+                if request_id is not None:self._generation(request_id,preparation_end_confirmed=ended,process_exit_confirmed=ended)
                 for lease in self.leases:lease.close()
                 self.leases=[]
                 fail('docker_unavailable' if docker else 'runtime_unavailable','The runtime could not start. Check its placement and setup, then try again.',409)
             self.loaded['process_identity']=self.server.identity
+            if request_id is not None:self._generation(request_id,process_identity=deepcopy(self.server.identity))
             self.slots = [{"namespace": None, "busy": False} for _ in range(slots)]
             self._start_idle();self.maintenance.set()
             self._checkpoint()
@@ -1203,6 +1356,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             else:
                 raise ModelError("model_start_timeout")
             props = self._json("GET", "/props")
+            if self.stopping.is_set() or aborted and aborted():raise ModelError('model_load_aborted')
             template = props.get("chat_template")
             if profile["kind"] == "chat" and (not isinstance(template, str) or not template):
                 raise ModelError("native_template_unavailable")
@@ -1220,6 +1374,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             self.loaded['model_identity']['chat_template_sha256']=self.loaded['chat_template_sha256']
             with self.lock:
                 self.loaded.update(state="loaded", load_seconds=time.monotonic() - started, last_used=time.monotonic())
+                if request_id is not None:self._generation(request_id,preparation_end_confirmed=True)
                 self._checkpoint()
                 return self.runtime()
         except (OSError, ValueError, http.client.HTTPException, ModelError,PythonFailure) as exc:
@@ -1228,22 +1383,31 @@ class LocalAI(ModelPool, NativeArtifacts):
                 exc=load_failure(self.server,profile,runtime_spec) or exc
             gpu_failure=bool(layers and getattr(exc,'code',None) in {'model_process_exited','model_start_timeout','gpu_offload_refused'})
             with self.lock:
-                self._unload()
+                ended=self._unload(reason='request_cancelled' if aborted and aborted() else 'load_failed',initiator={'kind':'request','id':request_id})['exit_confirmed']
+                if request_id is not None:self._generation(request_id,preparation_end_confirmed=ended,process_exit_confirmed=ended)
                 if getattr(exc,'code',None)=='system_out_of_memory':self.last_runtime.update(error_code=exc.code,error=exc.public_message);self._checkpoint()
                 if gpu_failure:self.last_runtime.update(error=plan['backend']+' initialization failed: '+str(exc),error_code='gpu_initialization_failed',failed_backend=plan['backend'],failed_runtime=runtime_spec)
             if gpu_failure:fail('gpu_initialization_failed',plan['backend']+' initialization failed: '+str(exc)+'. A prepared fallback can be tried only after confirmed process exit.',409)
             raise exc
 
-    def _unload(self,*,force=False):
+    def _unload(self,*,force=False,reason=None,initiator=None):
+        cause=getattr(self,'_unload_cause',None) or {}
+        self._unload_cause=None
+        reason=reason or cause.get('reason') or 'unknown'
+        initiator=initiator or cause.get('initiator') or {'kind':'unknown'}
+        had_runtime=bool(self.loaded or self.server)
         if self.loaded:self.loaded['state']='stopping'
         ended = (self.server.close(force=True) if force else self.server.close()) if self.server else True
         previous=self.loaded or self.last_runtime
         self.last_runtime = {"state": "unloaded" if ended else "unknown", "exit_confirmed": ended,
                              'profile_id':previous.get('profile_id') or self.bound_profile,
                              'process_identity':previous.get('process_identity'),
+                             'process_directory':previous.get('process_directory'),
+                             'last_unload':{'at':time.time(),'reason':reason,'initiator':deepcopy(initiator),'profile_id':previous.get('profile_id') or self.bound_profile,'end_confirmed':ended}
+                                 if had_runtime else deepcopy(previous.get('last_unload')),
                              **({'qualification_id':previous['qualification_id']} if previous.get('qualification_id') else {})}
         if ended:
-            self._recover_generation_ends(previous.get("process_identity"))
+            self._recover_generation_ends(previous.get("process_identity"),previous.get('process_directory'))
             for lease in getattr(self, "leases", []):
                 lease.close()
             self.server = self.loaded = None
@@ -1253,6 +1417,7 @@ class LocalAI(ModelPool, NativeArtifacts):
         elif self.loaded:
             self.loaded["state"] = "unknown"
         self._checkpoint()
+        self._wake_resources()
         return self._runtime_view()
 
     def revoke_placement(self,decision):
@@ -1270,7 +1435,7 @@ class LocalAI(ModelPool, NativeArtifacts):
         deadline=time.monotonic()+8
         for thread in threads:thread.join(max(0,deadline-time.monotonic()))
         for runtime in targets:
-            with runtime.lock:runtime._unload()
+            with runtime.lock:runtime._unload(reason='placement_revoked',initiator={'kind':'owner'})
 
     def unload(self,profile=None):
         self.service.local_python._mutation()
@@ -1285,7 +1450,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             with runtime.request_lock,self.lock:
                 if any(s['busy'] for s in runtime.slots) or runtime.loaded and self.owner.hard_pinned(runtime.loaded['profile_id']):
                     fail('model_busy','An Agent or generation is using this model.',409)
-                runtime._unload()
+                runtime._unload(reason='owner_unload',initiator={'kind':'owner'})
         return self.runtime()
 
     def force_stop(self,profile=None,*,include_tasks=True):
@@ -1300,7 +1465,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             # Do not wait for the inference lock: its request may be stuck.
             with runtime.lock:
                 identity=(runtime.loaded or {}).get('process_identity')
-                result=runtime._unload(force=True)
+                result=runtime._unload(force=True,reason='owner_force_stop',initiator={'kind':'owner'})
                 if result['exit_confirmed']:
                     for entity,g in tuple(runtime.generations.items()):
                         if not g.get('request_end_confirmed') and g.get('process_identity')==identity:
@@ -1347,7 +1512,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 if self.loaded and (self.loaded['state'] in {'unknown','stopping'} or exited) and self.server and self.server.ended():
                     identity=self.loaded.get('process_identity')
                     process_error=self.server.status().get('error') or {}
-                    self._unload()
+                    self._unload(reason='process_error' if process_error else 'process_exit',initiator={'kind':'runtime'})
                     if process_error.get('type')=='system_out_of_memory':
                         self.last_runtime.update(error_code='system_out_of_memory',error=process_error['message']);self._checkpoint()
                     for entity,g in tuple(self.generations.items()):
@@ -1358,10 +1523,11 @@ class LocalAI(ModelPool, NativeArtifacts):
                     self.loaded
                     and self.loaded['state']=='loaded'
                     and not self.owner.pinned(self.loaded['profile_id'])
+                    and not any(g.get('input_preparation_active') for g in self.generations.values())
                     and not any(s["busy"] for s in self.slots)
                     and time.monotonic() - self.loaded["last_used"] >= self.loaded["idle_seconds"]
                 ):
-                    self._unload()
+                    self._unload(reason='idle_timeout',initiator={'kind':'idle_timer'})
 
     @staticmethod
     def _history_summary(value):
@@ -1389,7 +1555,35 @@ class LocalAI(ModelPool, NativeArtifacts):
                     self.threads.pop(entity, None)
                     self.cancels.pop(entity, None)
 
+    def _reconcile_input_preparation_end(self,entity):
+        """A read may settle exact child END; it never restarts input work."""
+        tasks=getattr(self.service,'task_models',None)
+        if tasks is None:return
+        with self.lock:
+            current=self.generations.get(entity,{})
+            thread=self.threads.get(entity)
+            child=(current.get('error_details') or {}).get('preparation_task_id')
+            if (not child or current.get('request_end_confirmed') or current.get('native_dispatch_started')
+                    or current.get('state')!='unknown' or thread and thread.is_alive()):return
+        # Do not take a TaskModels/Store read beneath the model owner lock.
+        try:prepared=tasks.status(child)
+        except PythonFailure as exc:
+            if exc.code=='missing_entity':return
+            raise
+        if (not prepared.get('end_confirmed') or prepared.get('id')!=child
+                or prepared.get('parent_request_id')!=entity):return
+        with self.lock:
+            current=self.generations.get(entity,{})
+            thread=self.threads.get(entity)
+            if (current.get('request_end_confirmed') or current.get('native_dispatch_started')
+                    or current.get('state')!='unknown' or thread and thread.is_alive()
+                    or (current.get('error_details') or {}).get('preparation_task_id')!=child):return
+            cancel=self.cancels.get(entity)
+            self._generation(entity,state='cancelled' if cancel and cancel.is_set() else 'failed',
+                             request_end_confirmed=True,preparation_end_confirmed=True,ended_at=time.time())
+
     def generation(self, entity):
+        self._reconcile_input_preparation_end(entity)
         with self.lock:
             self._retire_generation_controls()
             if entity not in self.generations:
@@ -1400,9 +1594,10 @@ class LocalAI(ModelPool, NativeArtifacts):
             value=self._generation_record(entity) if current.get('_history_payload_on_disk') else deepcopy(current)
             value.setdefault('model_identity',generation_identity.unknown())
             if value['state']=='queued':
-                queue=sorted((g for g in self.generations.values() if g['state']=='queued'),key=lambda g:(g['created_at'],g['id']))
+                queue=self._queue_rows()
                 value.update(queue_position=next(i+1 for i,g in enumerate(queue) if g['id']==entity),starts_automatically=True,
                              queue_reason=self._queue_reason(value['queue_resource']) if value.get('queue_resource') else value.get('queue_reason'))
+                value['wait_seconds']=max(0,time.time()-value.get('wait_started_at',value.get('created_at',time.time())))
             return value
 
     def _generation(self, entity, **changes):
@@ -1413,14 +1608,31 @@ class LocalAI(ModelPool, NativeArtifacts):
                 return  # A late request thread cannot undo an independently proved END.
             if 'memory_bytes' in changes and changes['memory_bytes']!=current.get('memory_bytes'):
                 changes['resource_measured_at']=time.time()
+            if changes and all(current.get(k)==v for k,v in changes.items()):return
             current.update(changes)
+            if changes.get('request_end_confirmed'):self._remember_memory_observation(current)
             from .telemetry_generation import marker,reconcile
             telemetry=getattr(self.service,'telemetry',None)
             marker_dirty=marker(current,telemetry)
             write_json(self.root / ("generation-" + entity + ".json"), current)
             saved=deepcopy(current) if marker_dirty else None
             self.generations[entity]=self._history_summary(current)
+            if changes.get('state') in TERMINAL or changes.get('request_end_confirmed') or changes.get('queue_deadline_at'):
+                self._wake_resources()
         if saved is not None:reconcile(saved,telemetry)
+
+    def _remember_memory_observation(self,value):
+        demand=value.get('memory_demand')
+        if (value.get('state')!='succeeded' or not value.get('request_end_confirmed') or not demand
+                or type(value.get('memory_bytes')) is not int or value['memory_bytes']<=0):return
+        from .memory_admission import configuration_identity
+        from .validation import digest
+        rows=getattr(self,'memory_observations',[])
+        rows=[r for r in rows if r.get('generation_id')!=value['id']]
+        rows.append({'generation_id':value['id'],'configuration_digest':digest(configuration_identity(demand)),
+                     'memory_bytes':value['memory_bytes'],'sampled_at':value.get('resource_measured_at'),
+                     'end_confirmed':True,'source':'successful_generation','scope':'Owned process RSS sample; not a load or Metal peak'})
+        self.memory_observations=rows[-64:]
 
     def _queue_reason(self,resource):
         with self.lock:
@@ -1435,7 +1647,10 @@ class LocalAI(ModelPool, NativeArtifacts):
             tasks=getattr(getattr(self,'service',None),'task_models',None)
             if tasks:
                 for entity in tuple(tasks.holds):
-                    task=tasks.status(entity)
+                    # Native TaskModels has a cheap saved-row reader. Older
+                    # compatible owners may expose only their public status.
+                    reader=getattr(tasks,'_read',None) or tasks.status
+                    task=reader(entity)
                     occupants.add(task['name']+' ('+task['profile_id']+') — '+task['state']+' · Open in Studio · '+('Force stop model' if task['state']=='unknown' else 'Stop task'))
             for runtime in root._members():
                 if runtime.loaded:
@@ -1456,6 +1671,26 @@ class LocalAI(ModelPool, NativeArtifacts):
         from .personal_admission import check
         check(self.service,{'memory_bytes':0,'cpu_millicores':self.loaded['threads']*1000,'processes':0},
               credit={'cpu_millicores':self._own_reservation()['cpu_millicores']},available_memory=False)
+
+    def count_prepared_prompt(self,entity,value):
+        """Lease existing native CPU only after managed file reading has ended."""
+        leased=False
+        with self.service.local_python.lock,self.lock:
+            current=self.generations[entity]
+            if self.guards.get(entity):self.guards[entity]()
+            if self.stopping.is_set() or self.cancels[entity].is_set():raise ModelError('inference_cancelled')
+            self._check_generation_profile(entity,loaded=True)
+            if current.get('input_preparation_active'):
+                if current['state']=='queued' and not self._queue_turn(entity):self._resource_wait('an earlier accepted model request')
+                self._qualification_wait(current['profile_id'],None)
+                self._admit_request()
+                self.input_counting_active=True;leased=True
+        try:
+            return count_prompt(self,value)
+        finally:
+            if leased:
+                with self.service.local_python.lock,self.lock:self.input_counting_active=False
+                self._wake_resources()
 
     def generate_value(self,value):
         if not isinstance(value,dict) or set(value)-{'profile_id','prompt','schema','thinking','max_tokens','run_on','gpu_layers','confirm_reload'} or 'prompt' not in value:
@@ -1490,11 +1725,11 @@ class LocalAI(ModelPool, NativeArtifacts):
         if info['settings']['run_on']=='gpu' and not plan['gpu_ready']:fail('gpu_unavailable',plan['gpu_reason'],409)
         return self.chat(payload,request_label='Owner model request',configuration=configuration(info['settings']))
 
-    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None, prepare_messages=None, configuration=None,configuration_owner=None,task_kind=None,api_connection=None):
+    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None, prepare_messages=None,prepare_inputs=None, configuration=None,configuration_owner=None,task_kind=None,api_connection=None,memory_trial=False,resource_scope=None):
         self.service.local_python._mutation()
         if self.model_owner is None and isinstance(value,dict):
             runtime=self.runtime_for(value.get('profile_id'))
-            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options,prepare_messages=prepare_messages,configuration=configuration,configuration_owner=configuration_owner,task_kind=task_kind,api_connection=api_connection)
+            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options,prepare_messages=prepare_messages,prepare_inputs=prepare_inputs,configuration=configuration,configuration_owner=configuration_owner,task_kind=task_kind,api_connection=api_connection,memory_trial=memory_trial,resource_scope=resource_scope)
         keys = {"profile_id", "session_id", "messages", "tools", "max_tokens", "cache"}
         if not isinstance(value, dict) or not keys<=set(value) or set(value)-keys-{"schema","thinking"}:
             fail("invalid_schema", "Provide model, session, messages, tools, token limit and cache preference.")
@@ -1527,10 +1762,21 @@ class LocalAI(ModelPool, NativeArtifacts):
         if profile["kind"] != "chat" and (task_kind not in {'ocr.document','vision.describe'} or task_kind not in profile.get('tasks',{})):
             fail("model_kind_invalid", "Use a text-generation model for chat.")
         value=deepcopy(value)
+        if type(memory_trial) is not bool:fail('invalid_schema','Choose whether to accept the memory estimate warning.')
+        value['_memory_trial']=memory_trial
+        if resource_scope is not None:
+            prior_guard=guard
+            def inherited_guard():
+                resource_scope.guard()
+                if prior_guard:prior_guard()
+            guard=inherited_guard;value['_resource_scope']=resource_scope
         if task_kind in {'ocr.document','vision.describe'}:value['_native_seconds']=600;value['_task_kind']=task_kind
         if profile.get('tasks',{}).get(task_kind,{}).get('request_mode')=='one_shot':value['_fresh_runtime']=True
         value['_options']=completion_options(options,value['tools'])
         if prepare_messages is not None:value['_prepare_messages']=prepare_messages
+        if prepare_inputs is not None:
+            if not callable(prepare_inputs):fail('invalid_schema','Input preparation must be a trusted callable.')
+            value['_prepare_inputs']=prepare_inputs
         if configuration is not None:
             from .chat_settings import checked_configuration
             value['_configuration']=checked_configuration(configuration,profile)
@@ -1539,23 +1785,59 @@ class LocalAI(ModelPool, NativeArtifacts):
 
     def _accept(self,value,queue_seconds,request_label,on_accepted,guard,qualification,*,embedding=False,api_connection=None):
         profile=deepcopy(self.profile(value["profile_id"]))
+        if type(queue_seconds) not in (int,float) or not math.isfinite(queue_seconds) or not 0<queue_seconds<=86400:
+            fail('invalid_schema','Choose a resource wait deadline up to 24 hours.')
+        if value.get('_configuration') is None:
+            if self.loaded and self.loaded.get('profile_id')==profile['id'] and self.loaded.get('configuration'):
+                value['_configuration']=deepcopy(self.loaded['configuration'])
+            else:
+                limits=self.service.host.policy()['limits']
+                value['_configuration']={'context_tokens':limits.get('model_context_tokens',4096),
+                    'run_on':'cpu' if limits.get('gpu_use')=='off' else 'gpu' if limits.get('gpu_use')=='on' else 'auto','gpu_layers':limits.get('gpu_layers',-1)}
+        if self.loaded and self.loaded.get('configuration')==value['_configuration'] and generation_identity.matches(self.loaded.get('model_identity'),generation_identity.resolved(profile)):
+            engine=self.loaded.get('model_identity',{}).get('engine',{})
+            runtime_pin={'runtime_sha256':self.loaded.get('runtime_sha256') or engine.get('runtime_sha256'),
+                         'backend':self.loaded.get('backend') or engine.get('backend'),
+                         'placement':self.loaded.get('placement') or engine.get('placement'),'slots':len(self.slots)}
+        elif profile.get('compatibility_unknown') and not self.owner.models.get(profile['id'],{}).get('trial_memory_bytes'):
+            # The typed estimate-unavailable refusal belongs to the accepted
+            # worker. Do not run numeric planning on unknown GGUF geometry.
+            limits=self.service.host.policy()['limits'];use={'cpu':'off','gpu':'on','auto':limits.get('gpu_use','auto')}[value['_configuration']['run_on']]
+            runtime=self.request_runtime(limits={**limits,'gpu_use':use},preference='auto' if value['_configuration']['run_on']=='gpu' else None)[0]
+            runtime_pin={'runtime_sha256':runtime.get('sha256'),'backend':None,
+                         'placement':self.owner.models.get(profile['id'],{}).get('placement','host'),'slots':limits.get('model_slots',1)}
+        else:
+            from .chat_settings import runtime_plan
+            planned=runtime_plan(self.service,profile['id'],value['_configuration'])['memory_demand']
+            runtime_pin={k:planned.get(k) for k in ('runtime_sha256','backend','placement')}
+            runtime_pin['slots']=planned.get('configuration',{}).get('slots')
         session=value.get('session_id','');source_url='#settings/resources'
         for prefix,url in (('chat-','#chat/'),('agent-','#agent-run/'),('function-','#task/')):
             if session.startswith(prefix) and re.fullmatch(r'[a-f0-9-]{36}',session[len(prefix):]):source_url=url+session[len(prefix):]
         if session.startswith('studio:') and value.get('_task_kind') in {'ocr.document','vision.describe','text.rerank','text.embed'}:source_url='#studio/'+value['_task_kind']+'?run='+session[7:]
+        queue_order_at=None
+        tasks=getattr(self.service,'task_models',None)
+        resource_parent=value.get('_resource_parent_id') or (session[7:] if session.startswith('studio:') else None)
+        if resource_parent and tasks:
+            parent=tasks._read(resource_parent);queue_order_at=parent.get('queue_order_at',parent.get('created_at'))
         entity = new_id()
         with self.lock:
             self._retire_generation_controls()
             pending=sum(not g.get('request_end_confirmed',False) for runtime in self.owner._members() for g in runtime.generations.values())
             if pending>=128:fail('queue_full','The native model queue is full. Wait for accepted requests to confirm END.',429)
             self.generations[entity] = {
-                'id': entity, 'profile_id': profile['id'], 'state': 'queued',
+                'id': entity, 'request_id':entity,'profile_id': profile['id'], 'state': 'queued',
                 'resolved_model_identity':generation_identity.resolved(profile),
+                'accepted_runtime_identity':runtime_pin,
+                **({'resource_scope':value['_resource_scope'].snapshot()} if value.get('_resource_scope') is not None else {}),
                 'requested_configuration':{**deepcopy(value.get('_configuration') or {}),'max_output_tokens':value.get('max_tokens'),'thinking':value.get('thinking','off')},
                 'model_identity':generation_identity.unknown('Native dispatch has not started.'),
                 **({'model_api_connection_id':api_connection} if api_connection else {}),
                 'queue_reason': 'Waiting for a model slot. Starts automatically.',
                 'queue_resource': 'a model slot', 'queue_timeout_seconds':queue_seconds,
+                'wait_started_at':time.time(),'queue_deadline_at':time.time()+queue_seconds,
+                **({'queue_order_at':queue_order_at,'resource_parent_id':resource_parent} if queue_order_at is not None else {}),
+                'prepare_started':False,'preparation_end_confirmed':True,'memory_trial':value.get('_memory_trial',False),
                 'request_label':request_label or 'Model preview','source_url':source_url,
                 'response_limits':{k:workload_limits(self.service)[k] for k in ('response_bytes','response_event_bytes')},
                 'text': '', 'reasoning': '', 'tool_calls': [], 'error': None,
@@ -1596,12 +1878,19 @@ class LocalAI(ModelPool, NativeArtifacts):
         fresh_mark = None
         loaded_by_request=False
         load_elapsed=0
+        inputs_prepared=False
         try:
             while not admitted:
                 if cancel.is_set() or self.stopping.is_set():
                     raise ModelError('model_load_aborted')
+                queue_deadline=self._generation_record(entity).get('queue_deadline_at')
+                if queue_deadline is not None:deadline=time.monotonic()+max(0,queue_deadline-time.time())
                 if time.monotonic() >= deadline:
                     raise ModelError('model_queue_timeout')
+                if not self._queue_turn(entity):
+                    self._generation(entity,queue_reason='Waiting for an earlier accepted model request. Starts automatically.',queue_resource=None)
+                    self._wait_for_resources(cancel.is_set)
+                    continue
                 if not self.request_lock.acquire(timeout=.05):
                     continue
                 try:
@@ -1612,11 +1901,40 @@ class LocalAI(ModelPool, NativeArtifacts):
                     self._check_generation_profile(entity)
                     if value.get('_fresh_runtime'):
                         fresh_mark=self._fresh_request_runtime(value['profile_id'],fresh_mark,qualification)
-                    if not self.loaded or self.loaded['profile_id'] != value['profile_id'] or value.get('_configuration') is not None or not generation_identity.matches(self.loaded.get('model_identity'),self._generation_record(entity)['resolved_model_identity']):
+                    if not self.loaded or self.loaded['profile_id'] != value['profile_id'] or '_configuration' in value and value['_configuration']!=self.loaded.get('configuration') or not generation_identity.matches(self.loaded.get('model_identity'),self._generation_record(entity)['resolved_model_identity']):
                         previous_process=deepcopy((self.loaded or {}).get('process_identity'))
-                        self.load({'profile_id': value['profile_id'],**({'configuration':value['_configuration']} if '_configuration' in value else {})}, aborted=cancel.is_set,configuration_owner=value.get('_configuration_owner'), queue_seconds=max(.1,deadline-time.monotonic()),on_admitted=lambda:self._generation(entity,state='loading',queue_reason=None),on_resource_wait=lambda reason:self._generation(entity,state='queued',queue_reason=reason,queue_resource=None),qualification=qualification)
+                        self.load({'profile_id': value['profile_id'],**({'configuration':value['_configuration']} if '_configuration' in value else {})}, aborted=cancel.is_set,configuration_owner=value.get('_configuration_owner'), queue_seconds=max(.1,deadline-time.monotonic()),on_admitted=lambda:self._generation(entity,state='loading',queue_reason=None),on_resource_wait=lambda reason:self._generation(entity,state='queued',queue_reason=reason,queue_resource=None),qualification=qualification,request_id=entity,_single_attempt=True)
                         if previous_process!=(self.loaded or {}).get('process_identity'):
                             loaded_by_request=True;load_elapsed+=self.loaded.get('load_seconds',0)
+                    # Auxiliary decoding owns its own TaskModels reservation.
+                    # Run it while the loaded model is idle, before reserving
+                    # its inference CPU and slot. Keep the request fence, but
+                    # not owner/resource locks, throughout a cancellable child.
+                    if value.get('_prepare_inputs') and not inputs_prepared:
+                        self._check_generation_profile(entity,loaded=True)
+                        self._generation(entity,prepare_started=True,preparation_end_confirmed=False,
+                                         input_preparation_active=True,queue_reason='Reading attached files.',queue_resource=None)
+                        try:
+                            value['_prepare_inputs'](self,value)
+                        except (PythonFailure,ModelError,OSError,ValueError) as exc:
+                            unproven=getattr(exc,'code',None)=='task_end_unknown'
+                            self._generation(entity,preparation_end_confirmed=not unproven,input_preparation_active=False)
+                            raise
+                        else:
+                            inputs_prepared=True
+                            self._generation(entity,preparation_end_confirmed=True,input_preparation_active=False)
+                    # Trusted input preparation can request a larger exact context.
+                    # Re-enter load/admission before reserving an inference slot.
+                    if value.get('_configuration') and value['_configuration']!=self.loaded.get('configuration'):
+                        from .chat_settings import checked_configuration
+                        wanted=checked_configuration(value['_configuration'],self.profile(value['profile_id']))
+                        original=self._generation_record(entity).get('requested_configuration',{})
+                        if any(wanted[k]!=original.get(k,wanted[k]) for k in ('run_on','gpu_layers')) or wanted['context_tokens']<original.get('context_tokens',512):
+                            fail('model_profile_changed','Automatic sizing may only increase context within the selected model and backend.',409)
+                        self._generation(entity,original_requested_configuration=self._generation_record(entity).get('original_requested_configuration',deepcopy(original)),
+                            requested_configuration={**original,**wanted,'max_output_tokens':value.get('max_tokens')},memory_trial=False)
+                        inputs_prepared=False
+                        continue
                     with self.service.local_python.lock, self.lock:
                         if self.guards.get(entity):self.guards[entity]()
                         self._qualification_wait(value['profile_id'],qualification)
@@ -1643,21 +1961,33 @@ class LocalAI(ModelPool, NativeArtifacts):
                                 load_seconds=load_elapsed)
                             admitted = True
                 except PythonFailure as exc:
-                    if exc.code not in {'resource_wait', 'model_busy'}:
+                    if exc.code not in {'resource_wait', 'model_busy','model_configuration_busy'}:
                         raise
-                    self._generation(entity, state='queued', queue_reason=exc.public_message, queue_resource=getattr(exc,'queue_resource','a model slot'))
+                    self._generation(entity, state='queued', queue_reason=exc.public_message, queue_resource=getattr(exc,'queue_resource','a model slot'),memory_assessment=getattr(exc,'details',None))
                 finally:
                     self.request_lock.release()
                 if not admitted:
-                    cancel.wait(.05)
+                    self._wait_for_resources(cancel.is_set)
             if embedding:self._embedding(entity,value)
             else:self._chat(entity, value)
         except (PythonFailure, ModelError, OSError, ValueError) as exc:
-            self._generation(entity, state='cancelled' if cancel.is_set() or self.stopping.is_set() else 'failed',
+            if getattr(exc,'code',None)=='resource_scope_cancelled':cancel.set()
+            preparation_end=self._generation_record(entity).get('preparation_end_confirmed',True)
+            details=getattr(exc,'details',None)
+            native_diagnostic={}
+            if (not cancel.is_set() and isinstance(exc,ModelError) and isinstance(details,dict)
+                    and details.get('source')=='owned native runtime'):
+                # Input token counting can fail before inference admission.
+                # Retain the same closed protocol diagnostic as _chat without
+                # capturing request contents or claiming native dispatch.
+                native_diagnostic={'diagnostic':{'native_protocol':deepcopy(details)}}
+            self._generation(entity, state='unknown' if not admitted and not preparation_end else 'cancelled' if cancel.is_set() or self.stopping.is_set() else 'failed',
                 error=None if cancel.is_set() else getattr(exc, 'public_message', str(exc)),
                 error_code=None if cancel.is_set() else getattr(exc,'code','native_request_failed'),
                 error_details=getattr(exc,'details',None),limit_reason=getattr(exc,'limit_reason',None),
-                request_end_confirmed=not admitted, queue_reason=None)
+                error_recorded_at=None if cancel.is_set() else time.time(),
+                ended_at=time.time() if not admitted and preparation_end else None,
+                request_end_confirmed=not admitted and preparation_end, queue_reason=None,**native_diagnostic)
             if not admitted:self.guards.pop(entity,None)
 
     def _check_generation_profile(self,entity,*,loaded=False):
@@ -1666,6 +1996,59 @@ class LocalAI(ModelPool, NativeArtifacts):
         actual=self.loaded.get('model_identity') if loaded and self.loaded else generation_identity.resolved(self.profile(expected['profile_id']))
         if not generation_identity.matches(actual,expected):
             fail('model_profile_changed','The model profile or artifacts changed while this request was queued. No inference was dispatched. Review the selected revision before submitting a new request.',409)
+        requested=self._generation_record(entity).get('requested_configuration',{})
+        if loaded and self.loaded and any(self.loaded.get('configuration',{}).get(k)!=requested[k]
+                for k in ('context_tokens','run_on','gpu_layers') if k in requested):
+            fail('model_profile_changed','The loaded configuration differs from the accepted request. No inference was dispatched.',409)
+        if loaded and self.loaded:
+            engine=self.loaded.get('model_identity',{}).get('engine',{})
+            self._check_runtime_pin(entity,{'runtime_sha256':self.loaded.get('runtime_sha256') or engine.get('runtime_sha256'),
+                'backend':self.loaded.get('backend') or engine.get('backend'),'placement':self.loaded.get('placement') or engine.get('placement'),
+                'configuration':{'slots':len(self.slots)}})
+
+    def _check_runtime_pin(self,entity,demand):
+        pin=self._generation_record(entity).get('accepted_runtime_identity')
+        if not pin:return
+        actual={k:demand.get(k) for k in ('runtime_sha256','backend','placement')}
+        actual['slots']=demand.get('configuration',{}).get('slots')
+        if any(v is not None and actual.get(k)!=v for k,v in pin.items()):
+            fail('model_runtime_changed','The selected runtime, placement, backend or slot configuration changed while this request was waiting. No inference was dispatched. Review the configuration and start a new attempt explicitly.',409)
+
+    def queue_action(self,entity,value):
+        """Owner intent for this attempt; never resurrect a terminal attempt."""
+        if entity not in self.generations:
+            for runtime in self._members():
+                if runtime is not self and entity in runtime.generations:return runtime.queue_action(entity,value)
+        from uuid import UUID
+        if not isinstance(value,dict) or set(value)-{'action','operation_id','seconds'} or value.get('action') not in {'extend','wait','try'}:
+            fail('invalid_schema','Choose a resource wait action and operation ID.')
+        try:valid=isinstance(value.get('operation_id'),str) and str(UUID(value['operation_id']))==value['operation_id']
+        except ValueError:valid=False
+        if not valid:fail('invalid_schema','Use a valid operation ID for this wait action.')
+        seconds=value.get('seconds',1800)
+        if type(seconds) is not int or not 60<=seconds<=86400:fail('invalid_schema','Extend the resource wait by 60–86400 seconds.')
+        with self.service.local_python.lock,self.lock:
+            if entity not in self.generations:fail('missing_entity','Generation not found.',404)
+            current=self._generation_record(entity);operations=deepcopy(current.get('queue_operations',{}));key=value['operation_id']
+            if key in operations:
+                if operations[key]['request']!=value:fail('operation_conflict','This wait operation ID already belongs to a different action.',409)
+                return self.generation(entity)
+            if current.get('state') not in {'queued','loading'} or current.get('request_end_confirmed'):
+                fail('queue_action_unavailable','This attempt is no longer waiting. Start a linked new attempt explicitly to continue.',409)
+            if len(operations)>=64:fail('queue_action_limit','This attempt has reached its wait adjustment limit. Cancel and explicitly start a linked new attempt.',409)
+            if self.cancels[entity].is_set():fail('queue_action_unavailable','Cancellation has already been accepted for this attempt.',409)
+            trial=current.get('memory_trial',False)
+            if value['action']=='try':
+                demand=current.get('memory_demand')
+                if demand:
+                    from .memory_admission import accept_risk
+                    accept_risk(self.service,demand,['memory_pressure_risk'])
+                trial=True
+            deadline=max(time.time(),current.get('queue_deadline_at',time.time()))+seconds if value['action']=='extend' else max(current.get('queue_deadline_at',0),time.time()+seconds)
+            operations[key]={'request':deepcopy(value),'accepted_at':time.time(),'queue_deadline_at':deadline}
+            self._generation(entity,queue_deadline_at=deadline,queue_operations=operations,memory_trial=trial)
+        self._wake_resources()
+        return self.generation(entity)
 
     def _fresh_request_runtime(self,profile,mark,qualification=None):
         """Bound a profile's per-request image workspace without raising caps.
@@ -1681,7 +2064,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 self._resource_wait('the previous model request to finish and confirm END')
             current=(deepcopy(self.loaded['process_identity']),self.loaded['last_used'])
             if mark==current:return mark
-            if not self._unload()['exit_confirmed']:
+            if not self._unload(reason='request_isolation',initiator={'kind':'request','profile_id':profile})['exit_confirmed']:
                 self._resource_wait('the previous model process to confirm END')
             return None
 
@@ -1705,9 +2088,12 @@ class LocalAI(ModelPool, NativeArtifacts):
         response_budget=ResponseBudget(response_limits['response_bytes'],entity,response_limits['response_event_bytes'])
         slot_before={'id':slot,'busy':self.slots[slot]['busy'],'namespace_bound':self.slots[slot].get('namespace') is not None,'process_identity':self.loaded.get('process_identity')}
         try:
+            self._generation(entity,prepare_started=True,preparation_end_confirmed=False)
             options=value.get("_options",{})
             if self.guards.get(entity):self.guards[entity]()
+            if cancel.is_set():raise ModelError('inference_cancelled')
             if value.get('_prepare_messages'):value['messages']=value['_prepare_messages'](self,value)
+            if cancel.is_set():raise ModelError('inference_cancelled')
             rendered_prompt=render_prompt(self,value)
             if options.get("check_context") and count_prompt(self,value)+value["max_tokens"]>self.loaded["context_tokens"]:
                 fail("context_length_exceeded","The prompt and requested output exceed the current model context. Shorten the messages or output allowance, or change Resources and reload the model.",400)
@@ -1737,15 +2123,19 @@ class LocalAI(ModelPool, NativeArtifacts):
             if value["tools"]:
                 payload.update(tools=value["tools"],tool_choice=options.get('tool_choice','auto'),parallel_tool_calls=options.get('parallel_tool_calls',False))
             if 'schema' in value:payload['response_format']={'type':'json_schema','json_schema':{'schema':value['schema']}}
+            self._generation(entity,dispatch_format={'mode':'json_schema' if 'schema' in value else payload.get('tool_choice','text'),
+                'parallel':payload.get('parallel_tool_calls',False),'template':(self.loaded or {}).get('chat_template_sha256')})
             self._generation(entity,native_request_options={k:payload[k] for k in ('temperature','top_p','top_k','min_p','repeat_penalty','presence_penalty','frequency_penalty','seed','stop') if k in payload})
-            with self.service.local_python.lock:
+            with self.service.local_python.lock,self.lock:
                 if self.guards.get(entity):self.guards[entity]()
+                self._check_generation_profile(entity,loaded=True)
                 if cancel.is_set():raise ModelError('inference_cancelled')
                 self._generation(entity,native_dispatch_started=True)
-            conn.request("POST", "/v1/chat/completions", json.dumps(payload), {**self.headers,"X-Splime-Timeout":str(remaining)})
+                conn.request("POST", "/v1/chat/completions", json.dumps(payload), {**self.headers,"X-Splime-Timeout":str(remaining)})
             response = conn.getresponse()
             if response.status != 200 or not response.getheader("Content-Type", "").startswith("text/event-stream"):
-                raise ModelError("native_chat_refused")
+                raw=response.read((1<<20)+1)
+                raise native_protocol_failure('/v1/chat/completions',response.status,raw,oversized=len(raw)>1<<20)
             text = reasoning = ""
             calls = {}
             usage = timings = {}
@@ -1816,7 +2206,8 @@ class LocalAI(ModelPool, NativeArtifacts):
             parsed = []
             for call in calls.values():
                 try:
-                    call["arguments"] = loads(call["arguments"].encode(),max_bytes=response_budget.limit)
+                    from .task_protocol import strict
+                    call["arguments"] = strict(call["arguments"],None,response_budget.limit)
                 except (PersonalError, ValueError, RecursionError):
                     fail("tool_arguments_invalid", "Native tool arguments were not valid JSON.")
                 parsed.append(validate_call(value["tools"], call,limits=workload_limits(self.service)))
@@ -1837,6 +2228,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 timings=timings,
             )
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException, ModelError, PythonFailure) as exc:
+            if getattr(exc,'code',None)=='resource_scope_cancelled':cancel.set()
             if self.pressure.reason:exc=PythonFailure('system_memory_pressure',409,self.pressure.reason)
             state = "cancelled" if cancel.is_set() else "failed"
             if not cancel.is_set():
@@ -1846,6 +2238,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                     **({'input_tokens':usage['prompt_tokens'],'output_tokens':usage['completion_tokens'],'usage_confirmed':True} if confirmed else {'usage_confirmed':False}))
                 diagnostic={'raw_response':{'text':text,'reasoning':reasoning,'finish_reason':finish_reason,
                             'tool_calls':raw_calls if raw_calls is not None else deepcopy(list(calls.values())),'usage':usage},'slot_id':slot,'slot_before':slot_before,'last_chunk':last_chunk,'raw_line':last_line}
+                if getattr(exc,'details',None):diagnostic['native_protocol']=deepcopy(exc.details)
                 if rendered_prompt is not None:diagnostic['rendered_prompt']=rendered_prompt
                 else:diagnostic['prompt_error']='Prompt render did not complete before dispatch; no final response was accepted.'
                 try:diagnostic['slot_state']=self._json('GET','/slots')
@@ -1856,7 +2249,8 @@ class LocalAI(ModelPool, NativeArtifacts):
                 self._generation(entity,diagnostic=diagnostic,observed_usage=observed_usage)
             self._generation(
                 entity,
-                error_code=None if cancel.is_set() else getattr(exc, "code", "native_inference_failed"),limit_reason=getattr(exc,'limit_reason',None),
+                error_code=None if cancel.is_set() else getattr(exc, "code", "native_inference_failed"),error_details=None if cancel.is_set() else getattr(exc,'details',None),limit_reason=getattr(exc,'limit_reason',None),
+                error_recorded_at=None if cancel.is_set() else time.time(),
                 error=None
                 if cancel.is_set()
                 else getattr(
@@ -1890,10 +2284,8 @@ class LocalAI(ModelPool, NativeArtifacts):
                     break
                 time.sleep(0.05)
             with self.lock:
-                if (not end and cancel.is_set() or self.pressure.reason) and self.server:
-                    # Slot cancellation did not finish in time. Stop the owned
-                    # model tree; only its positive END can release this slot.
-                    end=self._unload()['exit_confirmed']
+                if self.pressure.reason and self.server:
+                    end=self._unload(reason='system_memory_pressure',initiator={'kind':'runtime_monitor'})['exit_confirmed']
                 if self.pressure.reason:
                     state='failed'
                     self._generation(entity,error_code='system_memory_pressure',error=self.pressure.reason)
@@ -1917,15 +2309,15 @@ class LocalAI(ModelPool, NativeArtifacts):
                         self.loaded['state']='unknown';self._checkpoint();self.maintenance.set()
                 if end and cancel.is_set():state = "cancelled"
                 self._generation(
-                    entity, state=state, request_end_confirmed=end, elapsed_seconds=time.monotonic() - started,ended_at=time.time() if end else None
+                    entity, state=state, request_end_confirmed=end,preparation_end_confirmed=end, elapsed_seconds=time.monotonic() - started,ended_at=time.time() if end else None
                 )
                 self.guards.pop(entity,None)
 
-    def embed_async(self,value,*,queue_seconds=1800,request_label=None,on_accepted=None,guard=None,resident_only=False,api_connection=None,qualification=None,configuration=None,max_total_tokens=None,task_kind=None):
+    def embed_async(self,value,*,queue_seconds=1800,request_label=None,on_accepted=None,guard=None,resident_only=False,api_connection=None,qualification=None,configuration=None,max_total_tokens=None,task_kind=None,resource_parent_id=None):
         self.service.local_python._mutation()
         if self.model_owner is None:
             return self.runtime_for(value.get('profile_id')).embed_async(value,queue_seconds=queue_seconds,
-                request_label=request_label,on_accepted=on_accepted,guard=guard,resident_only=resident_only,api_connection=api_connection,qualification=qualification,configuration=configuration,max_total_tokens=max_total_tokens,task_kind=task_kind)
+                request_label=request_label,on_accepted=on_accepted,guard=guard,resident_only=resident_only,api_connection=api_connection,qualification=qualification,configuration=configuration,max_total_tokens=max_total_tokens,task_kind=task_kind,resource_parent_id=resource_parent_id)
         if not isinstance(value,dict) or set(value)!={'profile_id','texts'}:fail('invalid_schema','Choose an embedding profile and bounded texts.')
         profile=self.profile(value['profile_id']);texts=value['texts']
         if task_kind=='text.embed':
@@ -1935,6 +2327,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             or any(not isinstance(t,str) or not t or (task_kind!='text.embed' and len(t.encode())>8192) for t in texts)):
             fail('invalid_schema','Use1–16 texts of at most8KiB with an embedding profile.')
         internal={**deepcopy(value),'session_id':'embedding-'+new_id(),'cache':False}
+        if resource_parent_id is not None:internal['_resource_parent_id']=resource_parent_id
         if task_kind=='text.embed':internal['_task_kind']='text.embed'
         if configuration is not None:internal['_configuration']=configuration
         if max_total_tokens is not None:internal['_max_total_tokens']=max_total_tokens
@@ -1959,6 +2352,8 @@ class LocalAI(ModelPool, NativeArtifacts):
         cancel=self.cancels[entity];record=self.generation(entity);slot=record['slot'];started=time.monotonic()
         conn=monitor=response=None;state='failed'
         try:
+            self._generation(entity,prepare_started=True,preparation_end_confirmed=False)
+            if cancel.is_set():raise ModelError('inference_cancelled')
             self._erase(slot)
             if value.get('_rerank'):
                 from .task_rerank import token_budget
@@ -1967,12 +2362,13 @@ class LocalAI(ModelPool, NativeArtifacts):
                 from .task_embedding import token_budget
                 token_budget(self,value,cancel,self.guards.get(entity))
             conn=native_connection(self,300 if value.get('_rerank') else 60);monitor=InterruptWait(conn,lambda:cancel.is_set() or self.pressure.stop_requested());monitor.thread.start()
-            with self.service.local_python.lock:
+            payload={'query':value['query'],'documents':value['documents']} if value.get('_rerank') else {'input':value['texts'],'encoding_format':'float'}
+            with self.service.local_python.lock,self.lock:
                 if self.guards.get(entity):self.guards[entity]()
+                self._check_generation_profile(entity,loaded=True)
                 if cancel.is_set():raise ModelError('inference_cancelled')
                 self._generation(entity,native_dispatch_started=True)
-            payload={'query':value['query'],'documents':value['documents']} if value.get('_rerank') else {'input':value['texts'],'encoding_format':'float'}
-            conn.request('POST','/v1/rerank' if value.get('_rerank') else '/v1/embeddings',json.dumps(payload),{**self.headers,**({'X-Splime-Timeout':'300'} if value.get('_rerank') else {})})
+                conn.request('POST','/v1/rerank' if value.get('_rerank') else '/v1/embeddings',json.dumps(payload),{**self.headers,**({'X-Splime-Timeout':'300'} if value.get('_rerank') else {})})
             response=conn.getresponse()
             if response.status!=200 or not response.getheader('Content-Type','').startswith('application/json'):raise ModelError('native_rerank_refused' if value.get('_rerank') else 'native_embedding_refused')
             raw=response.read((1<<20)+1);monitor.check()
@@ -1998,6 +2394,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 usage_confirmed=known,memory_bytes=self.server.status().get('memory_bytes',0),cache=False)
             state='succeeded'
         except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException,ModelError,PythonFailure) as exc:
+            if getattr(exc,'code',None)=='resource_scope_cancelled':cancel.set()
             state='cancelled' if cancel.is_set() else 'failed'
             self._generation(entity,error_code=None if cancel.is_set() else getattr(exc,'code','embedding_failed'),limit_reason=getattr(exc,'limit_reason',None),
                 error=None if cancel.is_set() else getattr(exc,'public_message','The rerank request did not return complete finite relevance scores.' if value.get('_rerank') else 'The embedding request did not complete with valid finite1024-dimensional vectors.'))
@@ -2014,14 +2411,15 @@ class LocalAI(ModelPool, NativeArtifacts):
                         self._erase(slot);end=True
                 except (OSError,ValueError,http.client.HTTPException,ModelError):pass
             with self.request_lock,self.service.local_python.lock,self.lock:
-                if not end or self.pressure.reason:end=bool(self._unload()['exit_confirmed'])
+                if self.pressure.reason:end=bool(self._unload(reason='system_memory_pressure',initiator={'kind':'runtime_monitor'})['exit_confirmed'])
                 elif self.loaded:
                     self.slots[slot]['busy']=False;self.loaded['last_used']=time.monotonic()
                 if not end:state='unknown'
                 elif cancel.is_set():state='cancelled'
                 elif self.pressure.reason:
                     state='failed';self._generation(entity,error_code='system_memory_pressure',error=self.pressure.reason)
-                self._generation(entity,state=state,request_end_confirmed=end,elapsed_seconds=time.monotonic()-started,
+                if not end and self.loaded:self.loaded['state']='unknown';self._checkpoint();self.maintenance.set()
+                self._generation(entity,state=state,request_end_confirmed=end,preparation_end_confirmed=end,elapsed_seconds=time.monotonic()-started,
                     ended_at=time.time() if end else None)
                 self.guards.pop(entity,None)
 
@@ -2043,8 +2441,13 @@ class LocalAI(ModelPool, NativeArtifacts):
             current=deepcopy(self.generations[entity])
             if current["state"] not in TERMINAL and not current.get('request_end_confirmed'):
                 self.cancels[entity].set()
-                self._generation(entity, state="cancelling")
-        return self.generation(entity)
+                self._generation(entity, state="cancelling",cancellation_accepted_at=current.get('cancellation_accepted_at',time.time()))
+            # Return the acceptance fact under this same lock. The worker may
+            # immediately publish its later END/unknown state after release.
+            accepted=deepcopy(self._generation_record(entity))
+            accepted.setdefault('model_identity',generation_identity.unknown())
+        self._wake_resources()
+        return accepted
 
     def close(self):
         if getattr(self,'official_cuda',None):self.official_cuda.close()
@@ -2066,7 +2469,7 @@ class LocalAI(ModelPool, NativeArtifacts):
             if thread:
                 thread.join(timeout=6)
         with self.lock:
-            result = self._unload()
+            result = self._unload(reason='personal_shutdown',initiator={'kind':'personal'})
             live = any(t.is_alive() for t in self.threads.values())
         if self.model_owner is None and getattr(self,'qualifications',None):self.qualifications.reconcile()
         if not result["exit_confirmed"] or live:

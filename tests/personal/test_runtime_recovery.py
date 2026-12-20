@@ -278,8 +278,15 @@ def test_current_owned_unknown_runtime_is_rechecked_without_restart(python_servi
         'threads':1,'process_identity':process.identity}
     owner.slots=[{'busy':True,'namespace':None}]
     try:
+        assert matches_worker(witness),worker_identity_diagnostic(witness)
         process.process.kill();process.process.wait(timeout=5)
-        os.kill(witness['pid'],signal.SIGKILL)
+        if sys.platform=='linux':
+            # The real Linux guard must kill this exact worker on parent death.
+            from spl.personal.runtime_recovery import process_state
+            wait_for(lambda:process_state(witness)=='absent')
+        else:
+            assert matches_worker(witness),worker_identity_diagnostic(witness)
+            os.kill(witness['pid'],signal.SIGKILL)
         owner.maintenance.set()
         wait_for(lambda:owner.runtime()['exit_confirmed'])
         assert owner.reservation()['memory_bytes']==0 and owner.slots==[]

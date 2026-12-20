@@ -98,3 +98,44 @@ def test_revoked_prepared_function_cannot_use_an_existing_proposal_grant(python_
     p=python_service;f=p.save(source(provenance='generated'))
     grant=ProposalGrant(f['id'],lambda:None);p.revoke(f['id'],{'operation_id':str(uuid4()),'source_digest':f['source_digest']})
     with pytest.raises(PythonFailure):grant.verify(p.functions.get(f['id']))
+
+
+def test_reusable_draft_needs_no_execution_arguments_or_approval(python_service,monkeypatch):
+    p=python_service;_,r,call=seed(p,monkeypatch,dependencies=['openpyxl'],automatic=True)
+    call['arguments'].update(mode='draft',source='def inspect_file(file_ref: dict, options: dict) -> dict:\n    return options\n')
+    current=p.service.agents._read(r['id']);current['calls']=[call];p.service.agents._save(current)
+    monkeypatch.setattr(p.sandbox,'review_dependencies',lambda *a,**k:pytest.fail('A reusable draft fetched dependencies'))
+    p.service.agents._tools(r['id']);saved=p.service.agents._read(r['id'])
+    drafts=[t for t in saved['trace'] if t['type']=='function_draft']
+    assert len(drafts)==1 and drafts[0]['input_schema']['required']==['file_ref','options']
+    f=p.functions.get(drafts[0]['solution_id'])
+    assert f['state']=='draft' and f['provenance']=='generated'
+    assert saved['pending'] is None and saved['usage']['tool_calls']==1 and saved['repairs']==0
+    import json
+    view=json.loads(saved['messages'][-1]['content'].split('<tool-output-data>\n',1)[1].rsplit('\n</tool-output-data>',1)[0])
+    assert not p.list('tasks') and json.loads(view['content'])['executed'] is False
+    assert '#function/'+f['id'] in saved['messages'][-1]['content']
+
+
+def test_run_still_requires_exact_arguments_and_draft_cannot_change_placement(python_service,monkeypatch):
+    from spl.personal.agent_sandbox import PROPOSE_TOOL
+    p=python_service;_,r,call=seed(p,monkeypatch)
+    call['arguments'].update(mode='run',source='def inspect_file(file_ref: dict) -> dict:\n    return file_ref\n')
+    current=p.service.agents._read(r['id']);current['calls']=[call];p.service.agents._save(current)
+    p.service.agents._tools(r['id']);saved=p.service.agents._read(r['id'])
+    assert saved['repairs']==1 and saved['pending'] is None and not p.list('tasks')
+    assert 'file_ref' in saved['messages'][-1]['content']
+    for mode in ['approve','host',True]:
+        with pytest.raises(PythonFailure):validate_call([PROPOSE_TOOL],{'name':'propose_function','arguments':{**call['arguments'],'mode':mode}})
+
+
+def test_lost_draft_result_reuses_normal_function_save_receipt(python_service,monkeypatch):
+    from spl.personal.agent_sandbox import proposal
+    import json
+    p=python_service;_,r,call=seed(p,monkeypatch)
+    call['arguments']['mode']='draft'
+    first=proposal(p.service.agents,r['id'],call)
+    again=proposal(p.service.agents,r['id'],call)
+    one,two=json.loads(first['content']),json.loads(again['content'])
+    assert one['solution_id']==two['solution_id'] and one['executed'] is two['executed'] is False
+    assert len(p.functions.list())==1 and not p.list('tasks')

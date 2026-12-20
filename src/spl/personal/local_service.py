@@ -182,6 +182,8 @@ class LocalService:
             self.task_setup=TaskSetup(self)
             from .media import MediaStore
             self.media=MediaStore(self.store)
+            from .sources import SourceService
+            self.sources=SourceService(self)
             from .task_models import TaskModels
             self.task_models=TaskModels(self)
             from .recipes import Recipes
@@ -195,6 +197,8 @@ class LocalService:
             self.native_schedules=NativeSchedules(self)
             from .studio_presets import StudioPresets
             self.studio=StudioPresets(self)
+            from .process_service import ProcessService
+            self.processes=ProcessService(self)
             from .hub_recipes import HubRecipes
             self.hub_recipes=HubRecipes(self)
             from .telemetry_generation import reconcile
@@ -503,6 +507,11 @@ class LocalService:
         result["mcp"] = {"implemented": True, "available": True, "qualified": False,
                          "version": 1, "transport": "stdio", "protocol_version": "2025-11-25",
                          "default_enabled": False, "reason": "explicit_scoped_connection_required"}
+        result['processes'] = {'implemented':True,'available':True,'qualified':False,'version':1,
+            'format':'spl.personal.process.v1','execution_mode':'sequential dependency order',
+            'reason':'exact_operation_versions_and_current_permissions_required'}
+        result['sources'] = {'implemented':True,'available':True,'qualified':False,'version':1,
+            'reason':'exact_source_revision_and_scope_required'}
         return result
 
     def _snapshot(self, draft: dict[str, Any], core_id: str, *, authorized: bool = True) -> dict[str, Any]:

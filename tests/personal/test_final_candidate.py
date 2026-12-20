@@ -100,14 +100,19 @@ let route='studio/ocr.document',requests=[];
 const client={isSessionLoss:()=>false,call:(path,{signal}={})=>new Promise((resolve,reject)=>{
 const request={path,signal,resolve,aborted:false};requests.push(request);
 signal?.addEventListener('abort',()=>{request.aborted=true;reject(Error('obsolete request'));},{once:true});
+if(path==='/local-ai/catalog?scope=my&limit=100&offset=0')resolve({profiles:[{id:'vision-ready',state:'ready',tasks:{'vision.describe':{}}}],has_more:false});
 })};
 const s=new TaskWorkspace(client,{owner:()=>1,owns:()=>true,render:()=>{},route:()=>route});
 const old=s.enter(route);s.options.pages='1-2';route='studio/vision.describe';location.hash='#'+route;
 const current=s.enter(route);
 if(requests.slice(0,2).some(r=>!r.aborted))throw Error('Leaving a loading view retained its HTTP requests');
-requests[2].resolve([{id:'vision.describe',profiles:[]}]);requests[3].resolve([]);
+const currentRequests=requests.filter(r=>!r.aborted);
+if(currentRequests.map(r=>r.path).join(',')!=='/local-ai/tasks,/task-models')throw Error('Current initial requests changed unexpectedly');
+currentRequests.find(r=>r.path==='/local-ai/tasks').resolve([{id:'vision.describe',profiles:[]}]);
+currentRequests.find(r=>r.path==='/task-models').resolve([]);
 await Promise.all([old,current]);
-if(s.error||s.activeTask!=='vision.describe'||s.definitions[0].id!=='vision.describe')throw Error('Obsolete load replaced the current view');
+if(requests.length!==5||requests.at(-1).path!=='/local-ai/catalog?scope=my&limit=100&offset=0'||requests.at(-1).aborted)throw Error('Current inventory did not finish in its active request scope');
+if(s.error||s.activeTask!=='vision.describe'||s.definitions[0].id!=='vision.describe'||s.localModels[0].id!=='vision-ready')throw Error('Obsolete load replaced the current view');
 if(s.drafts.get('ocr.document').options.pages!=='1-2')throw Error('Navigation erased the prior input draft');
 s.retire();''')
 

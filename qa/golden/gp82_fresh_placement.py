@@ -9,6 +9,7 @@ from spl.personal.desktop import handoff
 
 from support import Personal,main,wait
 from task_models_support import setup,denied,note
+from native_scope import docker_enabled,not_run
 
 
 def load_and_reply(app,placement):
@@ -59,10 +60,10 @@ def check():
         with sqlite3.connect(app.home/'personal.sqlite3') as conn:
             conn.execute('INSERT INTO runtime_placements VALUES(?,?,?,?)',(decision['id'],'llama.cpp','engine',json.dumps(decision)))
         app.start();load_and_reply(app,'host')
-        assert os.environ.get('SPL_GOLDEN_DOCKER')=='1','GP82 requires the Docker regression authorized for this round.'
-        setup(app,'qwen3.5-4b','docker');load_and_reply(app,'docker')
+        if docker_enabled():setup(app,'qwen3.5-4b','docker');load_and_reply(app,'docker')
+        else:not_run('GP82 reviewed Docker install/load/reply')
         note(82,{'fresh_no_decision':'placement_consent_required','ready_restart_no_implicit_consent':'PASS',
-            'first_run_placement_step':'PASS','reviewed_host':'PASS','reviewed_docker':'PASS','existing_migration_receipt':'PASS'})
+            'first_run_placement_step':'PASS','reviewed_host':'PASS','reviewed_docker':'PASS' if docker_enabled() else 'NOT_RUN','existing_migration_receipt':'PASS'})
 
 
 if __name__=='__main__':main(82,check)

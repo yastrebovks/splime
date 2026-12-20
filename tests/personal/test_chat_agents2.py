@@ -58,6 +58,28 @@ def test_chat_pins_an_approved_agent_and_reserves_one_turn(python_service,monkey
     assert run['budgets']==a['definition']['budgets']
     s.agents.cancel(run['id']);s.agents._loop(run['id'])
 
+
+def test_failed_summary_backoff_survives_a_new_chat_agent_turn_without_grants(python_service,monkeypatch):
+    from copy import deepcopy
+    s=python_service.service;a=approve(s,publish(s))
+    monkeypatch.setattr(s.agents,'_launch',lambda _:None)
+    monkeypatch.setattr(s.local_ai,'model',lambda _: {'state':'ready'})
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b','agent_id':a['id']})
+    c=s.chats.send(c['id'],{'text':'Start the analysis.'})
+    attempt={'key':'failed-prefix','status':'fallback','binding':{'policy':3,'prefix_digest':'original-proof'}}
+    s.agents._update(c['active'],state='succeeded',end_confirmed=True,context_semantic_attempt=deepcopy(attempt))
+    ended=s.chats.get(c['id'])
+    assert not ended['active'] and ended['agent_context_semantic_attempt']==attempt
+    assert not ended.get('agent_context_semantic_memory')
+    assert 'agent_context_semantic_attempt' not in next(row for row in s.chats.list() if row['id']==c['id'])
+    next_turn=s.chats.send(c['id'],{'text':'Continue without inventing completed actions.'})
+    run=s.agents._read(next_turn['active'])
+    assert run['context_semantic_attempt']==attempt
+    assert 'context_semantic_attempt' not in run['chat_context']
+    assert 'context_semantic_attempt' not in s.agents.view(run)
+    assert not run.get('media') and run['pinned']['definition']['tools']==[]
+    s.agents._update(run['id'],state='cancelled',end_confirmed=True)
+
 def test_history_trim_never_separates_a_tool_call_from_its_result(python_service,monkeypatch):
     from spl.personal import local_ai
     from copy import deepcopy
@@ -67,13 +89,20 @@ def test_history_trim_never_separates_a_tool_call_from_its_result(python_service
     run=s.agents._new_run(s.agents._pin(a),'new',caller={'kind':'owner'})
     run['messages']=[{'role':'system','content':'rules'},{'role':'user','content':'old'},
         {'role':'assistant','content':'','tool_calls':[{'id':'one','type':'function','function':{'name':'add','arguments':'{}'}}]},
-        {'role':'tool','tool_call_id':'one','content':'x'*500},{'role':'user','content':'new'}]
-    run['chat_context']={'conversation_id':c['id'],'backend':'local','history_lengths':[3],'turn_start':4,'settings':{'context_tokens':512,'max_tokens':32}}
+        {'role':'tool','tool_call_id':'one','content':'x'*5000},{'role':'user','content':'new'}]
+    run['chat_context']={'conversation_id':c['id'],'backend':'local','history_lengths':[3],'turn_start':4,'settings':{'context_tokens':2048,'max_tokens':32}}
     s.agents._save(run)
     monkeypatch.setattr(local_ai,'count_prompt',lambda ai,v:len(__import__('json').dumps(v['messages'])))
-    trimmed=s.chats.trim_agent(run,type('AI',(),{'loaded':{'context_tokens':512}})(),[])
-    assert [m['role'] for m in trimmed['messages']]==['system','user']
-    assert trimmed['chat_context']['turn_start']==1 and s.chats.get(c['id'])['context']['dropped_turns']==1
+    trimmed=s.chats.trim_agent(run,type('AI',(),{'loaded':{'context_tokens':2048}})(),[])
+    assert [m['role'] for m in trimmed['messages']]==['system','user','user']
+    assert trimmed['messages'][0]==run['messages'][0] and trimmed['messages'][-1]==run['messages'][-1]
+    assert trimmed['chat_context']['turn_start']==2
+    assert not any(m.get('tool_calls') or m.get('role')=='tool' for m in trimmed['messages'])
+    assert s.agents._read(run['id'])['messages']==run['messages']
+    assert s.agents._read(run['id'])['chat_context']['turn_start']==4
+    assert s.chats.get(c['id'])['context']['dropped_turns']==0
+    assert s.chats.get(c['id'])['context']['compacted_groups']==1
+    assert trimmed['context_memory']['evidence']['compressed_messages']==3
     s.agents._update(run['id'],state='cancelled',end_confirmed=True)
 
 def test_new_agent_version_requires_explicit_switch_and_resets_approved_budget(python_service,monkeypatch):

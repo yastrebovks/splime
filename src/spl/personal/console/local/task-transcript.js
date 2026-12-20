@@ -1,4 +1,5 @@
 import {escapeText as e} from './client.js';
+import {answerView} from './answer-view.js';
 
 const stamp=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(Math.floor(n)%60).padStart(2,'0');
 const seek=(time,label)=>`<button class="button secondary" data-tm="seek" data-id="${time}">${e(label)}</button>`;
@@ -28,20 +29,23 @@ export function readablePassages(result){
  return all;
 }
 
-export function transcriptView(result,query='',page=0,wordTiming=false){
+export function transcriptView(result,query='',page=0,wordTiming=false,{key='transcript'}={}){
  const all=wordTiming?readablePassages(result):(result.segments||[]).filter(s=>s.text?.trim());
- const needle=query.trim().toLocaleLowerCase(),rows=all.filter(s=>!needle||s.text.toLocaleLowerCase().includes(needle)),pages=Math.max(1,Math.ceil(rows.length/100)),index=Math.min(Math.max(0,page),pages-1);
+ const needle=query.trim().toLocaleLowerCase(),rows=all.filter(s=>!needle||s.text.toLocaleLowerCase().includes(needle)),pages=Math.max(1,Math.ceil(rows.length/100)),index=Math.min(Math.max(0,page),pages-1),shown=rows.slice(index*100,(index+1)*100);
  const label=s=>result.speakers?.find(p=>p.id===s.speaker)?.label||s.speaker||'';
- return `<label>Search transcript<input type="search" id="studio-transcript-query" value="${e(query)}" maxlength="256"></label><p>${rows.length} of ${all.length} ${wordTiming?'readable passages':'segments'}</p><div class="task-result-text" tabindex="0">${rows.slice(index*100,(index+1)*100).map(s=>`<p>${seek(s.start,stamp(s.start))} ${label(s)?`<strong>${e(label(s))}</strong> `:''}${wordTiming&&s.words?.length?s.words.map(w=>`<button class="task-word" data-tm="seek" data-id="${w.start}" aria-label="Seek to ${stamp(w.start)}: ${e(w.text)}">${e(w.text)}</button>`).join(' '):e(s.text)}</p>`).join('')||'<p>No matching segments.</p>'}</div>${pages>1?`<div class="local-actions"><button class="button secondary" data-tm="transcript-page" data-id="${index-1}" ${index===0?'disabled':''}>Previous segments</button><span>Page ${index+1} of ${pages}</span><button class="button secondary" data-tm="transcript-page" data-id="${index+1}" ${index===pages-1?'disabled':''}>Next segments</button></div>`:''}`;
+ const wordUnits=shown.length&&shown.every(s=>s.words?.length===1&&s.text.trim()===s.words[0].text.trim()&&!/\s/.test(s.text.trim()));
+ const prose=!needle&&index===0&&shown.length===all.length&&typeof result.text==='string'?result.text:shown.map(s=>s.text).join(wordUnits?' ':'\n');
+ const timing=shown.map(s=>`<p>${seek(s.start,stamp(s.start))} ${label(s)?`<strong>${e(label(s))}</strong> `:''}${wordTiming&&s.words?.length?s.words.map(w=>`<button class="task-word" data-tm="seek" data-id="${w.start}" aria-label="Seek to ${stamp(w.start)}: ${e(w.text)}">${e(w.text)}</button>`).join(' '):e(s.text)}</p>`).join('');
+ return `<label>Search transcript<input type="search" id="studio-transcript-query" value="${e(query)}" maxlength="256"></label><p>${rows.length} of ${all.length} ${wordTiming?'readable passages':'segments'}</p><div class="task-result-text" tabindex="0">${shown.length?answerView(prose,{key:key+':page:'+index})+`<details class="task-transcript-timing" ${result.speakers?.length?'open':''}><summary>Timing and speakers</summary>`+timing+'</details>':'<p>No matching segments.</p>'}</div>${pages>1?`<div class="local-actions"><button class="button secondary" data-tm="transcript-page" data-id="${index-1}" ${index===0?'disabled':''}>Previous segments</button><span>Page ${index+1} of ${pages}</span><button class="button secondary" data-tm="transcript-page" data-id="${index+1}" ${index===pages-1?'disabled':''}>Next segments</button></div>`:''}`;
 }
 
 export function rttm(result,recording='recording'){
  return (result.turns||[]).map(t=>`SPEAKER ${recording} 1 ${t.start.toFixed(3)} ${(t.end-t.start).toFixed(3)} <NA> <NA> ${t.speaker} <NA> <NA>`).join('\n')+'\n';
 }
 
-export function ocrPageText(page,format){
+export function ocrPageText(page,format,{key='ocr:page:'+page?.index}={}){
  if(!page)return '<p>Waiting for this page.</p>';
- if(format!=='blocks')return `<pre>${e(format==='markdown'?(page.markdown??page.text??''):(page.text??page.markdown??''))}</pre>`;
+ if(format!=='blocks')return answerView(format==='markdown'?(page.markdown??page.text??''):(page.text??page.markdown??''),{key});
  const blocks=page.blocks||[];
- return `<ol>${blocks.slice(0,200).map(b=>`<li><p>${e(b.text||'')}</p>${b.bbox?`<p class="local-muted">Page pixels: x ${e(b.bbox[0])}, y ${e(b.bbox[1])} · ${e(b.bbox[2])} × ${e(b.bbox[3])}${Number.isFinite(b.confidence)?' · '+Math.round(b.confidence*100)+'% confidence':''}</p>`:''}</li>`).join('')}</ol>${blocks.length>200?`<p>Showing 200 of ${blocks.length} blocks. Export JSON to keep every block and coordinate.</p>`:''}`;
+ return `<ol>${blocks.slice(0,200).map((b,i)=>`<li>${answerView(b.text||'',{key:key+':block:'+i})}${b.bbox?`<p class="local-muted">Page pixels: x ${e(b.bbox[0])}, y ${e(b.bbox[1])} · ${e(b.bbox[2])} × ${e(b.bbox[3])}${Number.isFinite(b.confidence)?' · '+Math.round(b.confidence*100)+'% confidence':''}</p>`:''}</li>`).join('')}</ol>${blocks.length>200?`<p>Showing 200 of ${blocks.length} blocks. Export JSON to keep every block and coordinate.</p>`:''}`;
 }

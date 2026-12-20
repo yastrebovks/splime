@@ -2,7 +2,7 @@ from uuid import uuid4
 import pytest
 from .test_local_python import python_service
 from .test_task_media import uploaded
-from spl.personal.chat_speech import preferences,start,deliver
+from spl.personal.chat_speech import preferences,start,deliver,defaults
 from spl.personal.local_python.service import PythonFailure
 
 
@@ -68,3 +68,37 @@ def test_read_aloud_accepts_only_completed_assistant_text(python_service,monkeyp
     with pytest.raises(PythonFailure):start(s.chats,c['id'],{'message_id':'user','operation_id':str(uuid4())})
     start(s.chats,c['id'],{'message_id':'reply','operation_id':str(uuid4())})
     assert calls[0][0]['input']=={'text':'A synthetic local answer.'} and calls[0][1]['scope']==('chat',c['id'])
+
+
+def test_global_defaults_are_snapshotted_and_old_chats_reset_only_explicitly(python_service,monkeypatch):
+    s=python_service.service;old=chat(s,monkeypatch)
+    # A legacy record without speech_settings must retain the old off defaults.
+    old.pop('speech_settings',None);s.chats._save(old)
+    defaults(s,{'auto_send':True,'speed':1.25})
+    new=chat(s,monkeypatch)
+    assert new['speech_settings']['auto_send'] is True and new['speech_settings']['speed']==1.25
+    assert s.chats.get(old['id'])['speech_settings']['auto_send'] is False
+    defaults(s,{'auto_send':False,'speed':1.5})
+    assert s.chats.get(new['id'])['speech_settings']['auto_send'] is True
+    assert preferences(s.chats,old['id'],{'speed':.75})['auto_send'] is False
+    reset=preferences(s.chats,new['id'],{'reset':True})
+    assert reset['auto_send'] is False and reset['speed']==1.5
+    defaults(s,{'speed':1.75})
+    assert s.chats.get(new['id'])['speech_settings']['speed']==1.5
+
+
+@pytest.mark.parametrize('value',[{'speed':float('nan')},{'speed':float('inf')},{'speed':True},{'auto_send':1},{'dictation_profile':''},{'reset':1},{'unexpected':True}])
+def test_invalid_speech_preferences_cannot_change_saved_settings(python_service,monkeypatch,value):
+    s=python_service.service;c=chat(s,monkeypatch);before=s.chats._read(c['id'])
+    with pytest.raises(PythonFailure):preferences(s.chats,c['id'],value)
+    assert s.chats._read(c['id'])==before
+
+
+def test_speech_profiles_cannot_be_replaced_by_chat_models(python_service,monkeypatch):
+    s=python_service.service;c=chat(s,monkeypatch)
+    monkeypatch.setattr(s.local_ai,'profile',lambda _: {'tasks':{'chat':{}}})
+    for key in ['dictation_profile','tts_profile']:
+        with pytest.raises(PythonFailure) as error:preferences(s.chats,c['id'],{key:'chat-model'})
+        assert error.value.code=='task_scope_denied'
+        with pytest.raises(PythonFailure):defaults(s,{key:'chat-model'})
+    assert defaults(s)['auto_send'] is False

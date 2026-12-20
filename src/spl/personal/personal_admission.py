@@ -8,10 +8,20 @@ from .local_python.service import PythonFailure
 def amounts(demand):
     return {k:demand.get(k,sum(demand.get(n,0) for n in ('resident_bytes','scratch_bytes','loading_bytes','tool_bytes')) if k=='memory_bytes' else 0) for k in ('memory_bytes','cpu_millicores','processes')}
 
-def check(service,demand,*,credit=None,available_memory=True):
+def check(service,demand,*,credit=None,available_memory=True,scope=None):
+    if scope:scope.guard(amounts(demand))
     resources=service.host.resources();limits=resources['policy']['limits'];usage=resources['usage']
     from .memory_admission import preflight
-    preflight(service,{**demand,**amounts(demand)},resources=resources)
+    # A structured memory refusal already distinguishes pressure, missing
+    # readings and an estimate requiring review. Wrapping it as an occupied
+    # resource would falsely promise an automatic start and suggest closing
+    # unrelated applications even when there is ample available memory.
+    try:memory_assessment=preflight(service,{**demand,**amounts(demand)},resources=resources)
+    except PythonFailure as exc:
+        models=getattr(service,'local_ai',None)
+        if exc.code=='resource_wait' and getattr(exc,'details',{}).get('reason_code')=='transient_memory_pressure' and models:
+            exc.public_message+=' '+models._queue_reason('memory to be released')
+        raise
     current=service.local_python.usage()
     for owner in (getattr(service,'native_models',None),getattr(service,'local_ai',None)):
         if owner:
@@ -40,9 +50,10 @@ def check(service,demand,*,credit=None,available_memory=True):
         held_vram=sum(h.get('vram_bytes',0) for h in holds)+sum(r.get('vram_bytes',0) for r in residents)
         capacity=min(max(0,(gpu.get('memory_bytes') or 0)-held_vram),gpu.get('available_memory_bytes',gpu.get('memory_bytes') or 0))
         if demand['vram_bytes']>capacity:blocked='GPU memory'
-    if not blocked and (totals['memory_bytes']+usage['committed_memory_bytes']>limits['memory_cap_bytes'] or available_memory and wanted['memory_bytes']>0 and (available is None or available<wanted['memory_bytes'])):
+    required_available=(memory_assessment or {}).get('admission_available_bytes',wanted['memory_bytes'])
+    if not blocked and (totals['memory_bytes']+usage['committed_memory_bytes']>limits['memory_cap_bytes'] or available_memory and wanted['memory_bytes']>0 and (available is None or available<required_available)):
         from .memory_admission import gb
-        shortfall=max(wanted['memory_bytes']-(available or 0),totals['memory_bytes']+usage['committed_memory_bytes']-limits['memory_cap_bytes'])
+        shortfall=max(required_available-(available or 0),totals['memory_bytes']+usage['committed_memory_bytes']-limits['memory_cap_bytes'])
         blocked=gb(max(0,shortfall))+' RAM to be freed. Unload an idle model or wait for current work'
     elif totals['cpu_millicores']+usage['cpu_millicores']>limits['cpu_millicores']:blocked='CPU'
     elif totals['processes']+usage['processes']>limits['processes']:blocked='process slots'
@@ -50,5 +61,5 @@ def check(service,demand,*,credit=None,available_memory=True):
     if blocked:
         models=getattr(service,'local_ai',None)
         exc=PythonFailure('resource_wait',409,models._queue_reason(blocked) if models else 'Waiting for '+blocked+'. Starts automatically.')
-        exc.queue_resource=blocked;raise exc
-    return {'policy_revision':resources['policy']['revision'],'demand':demand}
+        exc.queue_resource=blocked;exc.details={'reason_code':'owned_resources_busy','resource':blocked,'memory_assessment':memory_assessment};raise exc
+    return {'policy_revision':resources['policy']['revision'],'demand':demand,'memory_assessment':memory_assessment}

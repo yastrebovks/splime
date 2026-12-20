@@ -124,7 +124,8 @@ def test_compatibility_uses_separate_ram_and_vram_capacity():
     host={'memory':{'total_bytes':16<<30,'available_bytes':12<<30},'gpus':[{'id':'nvidia','backend':'Vulkan','available':True,'discrete':True,'memory_bytes':24<<30,'available_memory_bytes':24<<30}]}
     p={'bytes':18<<30,'kv_bytes_per_token':32768,'layers':40,'quantization':'Q4'}
     gpu=estimate(p,host);cpu=estimate(p,host,gpu_use='off')
-    assert cpu['capacity']['status']=="Won't fit on this computer"
+    assert cpu['capacity']['status']=='Estimate exceeds memory capacity; review or try with warning'
+    assert cpu['terms']['physical_minimum_bytes'] is None
     assert gpu['capacity']['status']=='Fits on this computer'
     assert gpu['gpu']['vram_bytes']>0 and gpu['gpu']['ram_bytes']<12<<30
 

@@ -5,15 +5,31 @@ from .local_python.service import PythonFailure
 DEFAULTS={'tts_profile':'auto','voice':'','speed':1,'dictation_profile':'auto','auto_send':False}
 
 
+def checked(service,value,current=None):
+    if not isinstance(value,dict) or set(value)-set(DEFAULTS):raise PythonFailure('invalid_chat',422,'Choose speech profiles, a voice, speed and explicit auto-send preference.')
+    prefs={**DEFAULTS,**(current or {}),**value}
+    if type(prefs['auto_send']) is not bool or type(prefs['speed']) not in (int,float) or not .5<=prefs['speed']<=2 or any(not isinstance(prefs[k],str) or not prefs[k] and k!='voice' or len(prefs[k])>160 for k in ('tts_profile','dictation_profile','voice')):
+        raise PythonFailure('invalid_chat',422,'Use a speed from 0.5 to 2 and bounded profile/voice names.')
+    for key,task in (('tts_profile','tts.speak'),('dictation_profile','asr.transcribe')):
+        if key in value and prefs[key]!='auto' and task not in service.local_ai.profile(prefs[key])['tasks']:raise PythonFailure('task_scope_denied',403,'Choose a profile for this speech operation.')
+    return prefs
+
+
+def defaults(service,value=None):
+    """Defaults are copied only at creation or an explicit chat reset."""
+    current={**DEFAULTS,**service.experience.read('chat-speech-defaults',{})}
+    if value is not None:
+        service.local_python._mutation()
+        current=checked(service,value,current)
+        service.experience.write('chat-speech-defaults',current)
+    return deepcopy(current)
+
+
 def preferences(chats,entity,value):
     chats.service.local_python._mutation()
-    if not isinstance(value,dict) or set(value)-set(DEFAULTS):raise PythonFailure('invalid_chat',422,'Choose speech profiles, a voice, speed and explicit auto-send preference.')
     with chats.lock:
-        saved=chats._read(entity);prefs={**DEFAULTS,**saved.get('speech_settings',{}),**value}
-        if type(prefs['auto_send']) is not bool or type(prefs['speed']) not in (int,float) or not .5<=prefs['speed']<=2 or any(not isinstance(prefs[k],str) or len(prefs[k])>160 for k in ('tts_profile','dictation_profile','voice')):
-            raise PythonFailure('invalid_chat',422,'Use a speed from 0.5 to 2 and bounded profile/voice names.')
-        for key,task in (('tts_profile','tts.speak'),('dictation_profile','asr.transcribe')):
-            if prefs[key]!='auto' and task not in chats.service.local_ai.profile(prefs[key])['tasks']:raise PythonFailure('task_scope_denied',403,'Choose a profile for this speech operation.')
+        saved=chats._read(entity)
+        prefs=defaults(chats.service) if isinstance(value,dict) and set(value)=={'reset'} and value['reset'] is True else checked(chats.service,value,saved.get('speech_settings',{}))
         saved['speech_settings']=prefs;chats._save(saved);return deepcopy(prefs)
 
 

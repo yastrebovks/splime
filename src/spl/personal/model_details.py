@@ -31,5 +31,5 @@ def details(service,profile):
                 uses.append({'kind':'Chat','title':chat.get('title') or 'Conversation','url':'#chat/'+chat['id'],'reason':'Selected model'})
     profile={**profile,'used_by':uses}
     all_profiles=service.local_ai.all_profiles()
-    profile['components']=[{**component,'shared_with':[{'id':p['id'],'title':p['title']} for p in all_profiles if p['id']!=profile['id'] and not p.get('deleted') and any(c['sha256']==component['sha256'] for c in p['components'])]} for component in profile['components']]
+    profile['components']=[{**component,'shared_with':[{'id':p['id'],'title':p['title']} for p in all_profiles if p['id']!=profile['id'] and not p.get('deleted') and component.get('sha256') and any(c.get('sha256')==component['sha256'] for c in p['components'])]} for component in profile['components']]
     return profile

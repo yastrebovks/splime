@@ -19,11 +19,21 @@ _RUNTIME_ADAPTER_TEST_FILES = {
     "test_runtime_port_adapters_local.py",
     "test_runtime_port_adapters_remote.py",
 }
+_NATIVE_SCOPE = None
 
 
 def pytest_configure(config: pytest.Config) -> None:
     """Install daemon-home isolation before test modules are collected."""
 
+    global _NATIVE_SCOPE
+    if os.environ.get('SPL_GOLDEN_DOCKER')=='0':
+        # QA-only prelaunch fence. Keep the installed product/import path and
+        # all native/mock tests intact; live Docker cases retain their marker.
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('spl_golden_native_scope',Path(__file__).parents[1]/'qa/golden/native_scope.py')
+        assert spec is not None and spec.loader is not None
+        _NATIVE_SCOPE=importlib.util.module_from_spec(spec);spec.loader.exec_module(_NATIVE_SCOPE)
+        _NATIVE_SCOPE.install_guard()
     daemon_home = Path(tempfile.mkdtemp(prefix="spl-pytest-daemon-home-")).resolve()
     os.environ["SPL_DAEMON_HOME"] = str(daemon_home)
     os.environ["SPL_DAEMON_SECRET_BACKEND"] = "file"
@@ -37,6 +47,10 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     daemon_home = getattr(config, "_spl_pytest_daemon_home", None)
     if isinstance(daemon_home, Path):
         shutil.rmtree(daemon_home, ignore_errors=True)
+
+
+def pytest_sessionfinish(session: pytest.Session,exitstatus: int) -> None:
+    if _NATIVE_SCOPE is not None:_NATIVE_SCOPE.pytest_sessionfinish(session,exitstatus)
 
 
 def _resolve_home(value: str | Path | None) -> Path:

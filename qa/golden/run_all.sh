@@ -13,6 +13,14 @@ if [ "${SPL_GOLDEN_LINUX_TINY:-0}" = 1 ] && [ "$(uname -s)" != Linux ]; then
 fi
 failed=0
 for script in "$ROOT"/qa/golden/gp[0-9]*_*.py; do
+  if [ "${SPL_GOLDEN_DOCKER:-0}" != 1 ]; then
+    case "$(basename "$script")" in
+      gp41_docker_sandbox.py|gp42_sandbox_network.py|gp64_task_models.py)
+        echo "$(basename "$script") NOT_RUN: Docker execution is outside the selected native-only authorization scope."
+        continue
+        ;;
+    esac
+  fi
   if [ "${SPL_GOLDEN_LINUX_TINY:-0}" = 1 ]; then
     case "$(basename "$script")" in
       gp1[89]_*|gp2[0-7]_*)
@@ -21,6 +29,6 @@ for script in "$ROOT"/qa/golden/gp[0-9]*_*.py; do
         ;;
     esac
   fi
-  if ! "$PYTHON" "$script"; then failed=1; fi
+  if ! "$PYTHON" "$SCRIPT_DIR/native_scope.py" run "$script"; then failed=1; fi
 done
 exit "$failed"

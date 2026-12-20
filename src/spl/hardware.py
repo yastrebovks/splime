@@ -34,21 +34,79 @@ def _read(command):
         return None
 
 
+def macos_available_memory(raw, total_bytes=None):
+    """Parse one vm_stat snapshot into a conservative reclaimable estimate.
+
+    File-backed pages include active/inactive/speculative external pages, but
+    not wired memory or compressor storage. Reclaim can require writeback; this
+    is not a promise of immediate allocation or a physical minimum.
+    """
+    if not isinstance(raw, str):
+        return None
+    pages = re.findall(r'page size of ([0-9]{1,20}) bytes', raw)
+    if len(pages) != 1 or not (size := int(pages[0])):
+        return None
+    total = total_bytes if type(total_bytes) is int and total_bytes > 0 else None
+    if total is not None and size > total:
+        return None
+    labels = {'free': 'Pages free', 'inactive': 'Pages inactive',
+              'purgeable': 'Pages purgeable', 'speculative': 'Pages speculative',
+              'active': 'Pages active', 'file_backed': 'File-backed pages',
+              'wired': 'Pages wired down', 'compressor': 'Pages occupied by compressor'}
+    counts, present = {}, set()
+    for name, label in labels.items():
+        rows = re.findall(r'^' + re.escape(label) + r':[^\n]*$', raw, re.M)
+        if rows:
+            present.add(name)
+        match = re.fullmatch(re.escape(label) + r':\s+([0-9]{1,20})\.\s*', rows[0]) if len(rows) == 1 else None
+        if match:
+            count = int(match[1])
+            if total is None or count * size <= total:
+                counts[name] = count
+    if not {'free', 'inactive'} <= counts.keys():
+        return None
+    free, inactive = counts['free'], counts['inactive']
+    speculative, purgeable = counts.get('speculative', 0), counts.get('purgeable', 0)
+    reclaimable = max(inactive, purgeable)
+    legacy = free + speculative + reclaimable
+    source = 'vm_stat.free' + ('+speculative' if 'speculative' in counts else '')
+    source += '+max(inactive,purgeable)' if 'purgeable' in counts else '+inactive'
+    available = legacy
+    external = counts.get('file_backed')
+    coherent = (total is not None and external is not None and external >= speculative
+                and (free + external) * size <= total
+                and not (present - counts.keys()))
+    if coherent and 'active' in counts:
+        coherent = external <= counts['active'] + inactive + speculative
+    if coherent:
+        nonreclaimable = counts.get('wired', 0) + counts.get('compressor', 0)
+        coherent = (free + external + nonreclaimable) * size <= total
+    if coherent:
+        # Apple vm_stat.c subtracts speculative from displayed free. XNU
+        # vm_resident.c accounts speculative in pageable_external (host.c's
+        # external_page_count), so neither speculative nor inactive can be
+        # added to file-backed a second time.
+        # https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/host.c
+        # https://github.com/apple-oss-distributions/system_cmds/blob/main/vm_stat/vm_stat.c
+        available = max(legacy, free + external)
+        source = 'max(' + source + ',vm_stat.free+file-backed); reclaimable estimate'
+    value = available * size
+    return {'available_bytes': min(total, value) if total is not None else value,
+            'source': source, 'purgeable_bytes': purgeable * size if 'purgeable' in counts else None,
+            'file_backed_bytes': external * size if coherent else None}
+
+
 def available_memory(memory, system, vm_stat=None):
     available = memory.available
     purgeable = None
     method = 'psutil.available'
     if system == 'Darwin':
         raw = vm_stat if vm_stat is not None else _read(['/usr/bin/vm_stat'])
-        page = re.search(r'page size of (\d+) bytes', raw or '')
-        counts = {k: int(v) for k, v in re.findall(r'Pages (free|inactive|purgeable|speculative):\s+(\d+)', raw or '')}
-        if page and {'free', 'inactive', 'purgeable'} <= counts.keys():
-            size = int(page[1])
-            purgeable = counts['purgeable'] * size
-            # Purgeable pages overlap active/inactive queues. Taking a maximum
-            # is a conservative union bound, not an additive double count.
-            available = max(available, (counts['free'] + counts.get('speculative',0) + max(counts['inactive'], counts['purgeable'])) * size)
-            method = 'max(psutil.available, vm_stat.free + speculative + max(inactive, purgeable)); conservative reclaimable estimate'
+        parsed = macos_available_memory(raw, memory.total)
+        if parsed:
+            purgeable = parsed['purgeable_bytes']
+            available = max(available, parsed['available_bytes'])
+            method = 'max(psutil.available, ' + parsed['source'] + '); estimated reclaimable, not guaranteed allocation'
     return {'total_bytes':memory.total, 'available_bytes':min(memory.total, available),
             'purgeable_bytes':purgeable, 'availability_method':method}
 

@@ -15,12 +15,13 @@ import tarfile
 import zipfile
 import stat
 import time
+from urllib.parse import urlsplit
 from .native_artifacts import NativeArtifacts
 from .local_python.environment import write_json
 from .local_python.supervisor import OwnedProcess
 from .local_python.service import PythonFailure
 from .model_catalog import ModelError
-from .validation import new_id
+from .validation import new_id,validate,digest
 from .database import safe_directory
 from .runtime_placements import host_environment
 from .model_transport import HTTPTransport,PRODUCTION_HOSTS
@@ -30,6 +31,21 @@ class TaskArtifactTransport(HTTPTransport):
     # Additional publishers of the bundled, SHA-pinned task lock. All inherited
     # HTTPS, public-address, redirect, response and transfer bounds still apply.
     allowed_hosts=PRODUCTION_HOSTS|{'files.pythonhosted.org','alphacephei.com','deb.debian.org','codeload.github.com'}
+
+
+SETUP_ERRORS={
+    'source_dns_timeout':'The model source did not answer the DNS lookup in time. Check the connection, then retry setup.',
+    'source_dns_failed':'The model source could not be found by DNS. Check the connection, then retry setup.',
+    'source_dns_limit':'The model source returned more DNS records than Personal can safely process. Check Diagnostics before retrying.',
+    'source_address_denied':'The model source resolved to an address that is not allowed. Check Diagnostics before retrying.',
+    'source_connection_address_mismatch':'The model connection reached a different address from the verified DNS result. Setup stopped for safety.',
+    'source_denied':'The model source or redirect is not allowed. Check the pinned source in Diagnostics.',
+    'redirect_denied':'The model source redirected too many times or omitted its destination. Retry setup or check Diagnostics.',
+    'transfer_io':'The connection to the model source was lost. Retry setup to reuse verified files and resume an eligible partial transfer.',
+    'download_interrupted':'The model transfer ended before all bytes arrived. Retry setup to resume an eligible partial transfer.',
+    'source_http_refused':'The model source refused access. Check that you have access to the pinned model before retrying.',
+    'download_http_refused':'The model source refused the download. Check access to the pinned model before retrying.',
+}
 
 
 def unpack(packed,target):
@@ -108,6 +124,7 @@ class TaskSetup(NativeArtifacts):
     def __init__(self,service):
         self.service=service;self.owner=service.local_ai;self.cache=self.owner.cache
         self.root=self.owner.root/'task-setup';os.close(safe_directory(self.root))
+        self.operations=self.root/'operations';os.close(safe_directory(self.operations))
         self.cancel_download=Event();self.force_requested=False;self.response=None;self.thread=None;self.process=None;self.current=None;self.closing=False;self.setup_lock=RLock();self.recheck_timer=None
         self.pins=json.loads(files('spl.personal').joinpath('task-engine-lock.json').read_text())
         path=self.root/'current.json'
@@ -139,11 +156,20 @@ class TaskSetup(NativeArtifacts):
 
     def _state(self,**changes):
         with self.owner.lock:
+            if changes.get('state')=='downloading':self._transfer_started=time.monotonic();self._transfer_offset=0
+            if 'resumed_from_bytes' in changes:self._transfer_offset=changes['resumed_from_bytes']
+            if 'downloaded_bytes' in changes and self.current.get('state')=='downloading' and getattr(self,'_transfer_started',None):
+                elapsed=time.monotonic()-self._transfer_started;count=max(0,changes['downloaded_bytes']-getattr(self,'_transfer_offset',0))
+                rate=count/elapsed if elapsed>0 and count else None
+                changes.update(transfer_bytes_per_second=rate,transfer_eta_seconds=max(0,self.current.get('download_total_bytes',0)-changes['downloaded_bytes'])/rate if rate else None)
+            if 'state' in changes and 'phase' not in changes:
+                changes['phase']={'downloading':'Downloading model or runtime files','verifying':'Verifying file integrity','ready':'Setup complete','failed':'Setup failed','paused':'Setup paused','unknown':'Checking runtime END','waiting_docker':'Waiting for Docker','interrupted':'Setup interrupted'}.get(changes['state'],self.current.get('phase','Preparing setup'))
             self.current.update(changes)
             from .telemetry_generation import preparation_marker,reconcile
             telemetry=getattr(self.service,'telemetry',None)
             dirty=preparation_marker(self.current,'runtime') if telemetry else False
             write_json(self.root/'current.json',self.current)
+            if self.current.get('operation_id'):write_json(self.operations/(self.current['operation_id']+'.json'),self.current)
             p=self.current['profile_id'];data={**self.owner.models.get(p,{}),**self.current};self.owner.models[p]=data;write_json(self.owner.root/('model-'+p+'.json'),data)
             search=getattr(self.service,'search',None)
             if search:search.invalidate()
@@ -171,6 +197,19 @@ class TaskSetup(NativeArtifacts):
             try:proven=cleanup(self.current['docker_journal']) and (proven or not self.current.get('process_directory'))
             except (OSError,ValueError,DockerSourceError):proven=False
         return proven
+    def _review_identity(self,profile,decision):
+        runtime=self.owner.snapshot['runtime'] if profile['engine']['id']=='llama.cpp' else self.pins.get(profile['engine']['id'])
+        return digest({'profile_id':profile['id'],'profile_revision':profile.get('revision'),
+            'license':profile.get('license_details'),'engine':profile['engine'],
+            'runtime':runtime,'risk':profile['risk'],'placement':decision['placement'],
+            'scope':decision['scope'],'accelerator':decision.get('accelerator','auto')})
+    def _reusable_consent(self,profile):
+        decision=self.service.placements.resolve(profile)
+        if not decision or decision.get('engine_version')!=profile['engine']['min_release']:return None
+        confirmations=[c for c in decision.get('confirmations',[]) if c in {'host_not_isolated','host_executable_model_code'}]
+        saved=self.owner.models.get(profile['id'],{})
+        if saved.get('setup_review_identity')==self._review_identity(profile,decision) and 'license_restricted' in saved.get('setup_confirmations',[]):confirmations.append('license_restricted')
+        return {**{k:deepcopy(decision[k]) for k in ('id','placement','scope','accelerator','engine_version')},'confirmations':confirmations}
     def plan(self,profile):
         unique={c['sha256']:c for c in profile['components']}
         present=[]
@@ -190,18 +229,41 @@ class TaskSetup(NativeArtifacts):
             if platform.system()=='Darwin':support['host']=support['host'] and tuple(map(int,platform.mac_ver()[0].split('.')[:2]))>=(26,0)
             docker=self.service.placements.docker();arch={'arm64':'aarch64','amd64':'x86_64'}.get(docker.get('architecture'),docker.get('architecture'))
             support['docker']='Linux-'+str(arch) in pins['artifacts']
-        return {'effective_placement':self.service.placements.preferred(profile) or 'docker','placement_requires_review':self.service.placements.resolve(profile) is None,'model_bytes':sum(c['bytes'] for c in unique.values()),'cached_bytes':sum(unique[sha]['bytes'] for sha in present),'cached_components':present,'runtime_memory_bytes':memory,'runtime_support':support,'runtime_support_reason':reason or ('This pinned image runtime provides macOS arm64 (macOS 26+) and Linux x86_64 CPU binaries. Linux arm64 Docker and CUDA binaries are unavailable.' if support else None),'free_disk_bytes':shutil.disk_usage(self.cache).free,'notice':'Stored files are verified again during setup. Runtime and media-worker files are pinned separately.'}
+        reusable=self._reusable_consent(profile)
+        return {'effective_placement':self.service.placements.preferred(profile) or 'docker','placement_requires_review':reusable is None,'reusable_consent':reusable,'reusable_confirmations':reusable['confirmations'] if reusable else [],'model_bytes':sum(c['bytes'] for c in unique.values()),'cached_bytes':sum(unique[sha]['bytes'] for sha in present),'cached_components':present,'runtime_memory_bytes':memory,'runtime_support':support,'runtime_support_reason':reason or ('This pinned image runtime provides macOS arm64 (macOS 26+) and Linux x86_64 CPU binaries. Linux arm64 Docker and CUDA binaries are unavailable.' if support else None),'free_disk_bytes':shutil.disk_usage(self.cache).free,'notice':'Stored files are verified again during setup. Runtime and media-worker files are pinned separately.'}
     def start(self,profile,value):
         with self.setup_lock:return self._start(profile,value)
+    def operation(self,entity):
+        validate('personal_id',entity)
+        with self.owner.lock:
+            if self.current and self.current.get('operation_id')==entity:return deepcopy(self.current)
+            path=self.operations/(entity+'.json')
+            if not path.is_file():raise PythonFailure('missing_entity',404,'No accepted setup was found for this operation. No setup was started.')
+            return json.loads(path.read_text())
     def _start(self,profile,value):
         self.service.local_python._mutation()
+        if type(value) is not dict or set(value)-{'operation_id','placement','accelerator','confirmations','scope','catalog_digest','builder_image'} or not {'placement','confirmations','catalog_digest'}<=set(value):
+            raise PythonFailure('catalog_changed',409,'Review the current model files, license and placement before setup.')
+        request_digest=digest({k:v for k,v in value.items() if k!='operation_id'})
+        operation=value.get('operation_id')
+        if operation is not None:
+            validate('personal_id',operation)
+            try:prior=self.operation(operation)
+            except PythonFailure as missing:
+                if missing.code!='missing_entity':raise
+            else:
+                if prior['profile_id']!=profile['id'] or prior.get('request_digest')!=request_digest:raise PythonFailure('idempotency_conflict',409,'This setup operation belongs to a different model or review.')
+                return prior
         if profile.get('task_runtime_available') is False:raise PythonFailure('runtime_unavailable',409,'This build has no compatible standalone adapter for this imported task data.')
         if self.current and not self.current.get('end_confirmed') and (not self.thread or not self.thread.is_alive()):raise PythonFailure('task_end_unknown',409,'The previous setup has not confirmed END. Check its runtime before setting up another model.')
         if self.thread and self.thread.is_alive():raise PythonFailure('model_busy',409,'Finish or cancel the current model setup.')
-        if type(value) is not dict or set(value)-{'placement','accelerator','confirmations','scope','catalog_digest','builder_image'} or not {'placement','confirmations','catalog_digest'}<=set(value) or value['catalog_digest']!=self.owner.digest:
+        if value['catalog_digest']!=self.owner.digest:
             raise PythonFailure('catalog_changed',409,'Review the current model files, license and placement before setup.')
         if type(value['confirmations']) is not list or any(not isinstance(c,str) for c in value['confirmations']):raise PythonFailure('invalid_schema',422,'Review the exact setup confirmations.')
-        if profile['license_details']['commercial']!='allowed' and 'license_restricted' not in value['confirmations']:raise PythonFailure('license_ack_required',403,'Review and acknowledge the model license restriction.')
+        reusable=self._reusable_consent(profile)
+        if reusable and any(reusable[key]!=value.get(key,default) for key,default in (('placement',None),('scope','profile:'+profile['id']),('accelerator','auto'))):reusable=None
+        confirmations=list(dict.fromkeys([*value['confirmations'],*(reusable['confirmations'] if reusable else [])]))
+        if profile['license_details']['commercial']!='allowed' and 'license_restricted' not in confirmations:raise PythonFailure('license_ack_required',403,'Review and acknowledge the model license restriction.')
         if self.plan(profile).get('runtime_support',{}).get(value['placement']) is False:
             raise PythonFailure('runtime_unavailable',409,self.plan(profile)['runtime_support_reason']+' Choose a supported placement before setup.')
         if value['placement']=='docker' and profile['engine']['id']!='llama.cpp':
@@ -211,8 +273,11 @@ class TaskSetup(NativeArtifacts):
                 raise PythonFailure('model_exceeds_docker_memory_limit',409,'This profile needs '+gb(memory)+' in Docker. Choose an explicit On this computer placement or configure enough Docker Desktop memory before setup.')
         from .personal_admission import check
         with self.service.local_python.lock:check(self.service,{'memory_bytes':128<<20,'cpu_millicores':1000,'processes':0})
-        decision=self.service.placements.choose(profile['engine']['id'],{'placement':value['placement'],'risk_tier':profile['risk']['engine_tier'],'engine_version':profile['engine']['min_release'],'confirmations':value['confirmations'],'scope':value.get('scope','profile:'+profile['id']),'accelerator':value.get('accelerator','auto'),**({'builder_image':value['builder_image']} if value.get('builder_image') else {})})
-        self.cancel_download.clear();self.force_requested=False;self.process=None;self._verified_artifacts={};self.current={'id':new_id(),'profile_id':profile['id'],'state':'setting_up','hash_verified':False,'placement_id':decision['id'],'placement':decision['placement'],'runtime_accelerator':decision['accelerator'],'end_confirmed':False,'dispatched':False,'error':None,'error_code':None,'process_identity':None,'process_directory':None,'docker_journal':None,'hold':{'memory_bytes':128<<20,'cpu_millicores':1000,'processes':0},'created_at':time.time()}
+        current=self.service.placements.resolve(profile)
+        if reusable and (not current or current['id']!=reusable['id']):raise PythonFailure('placement_consent_required',403,'The saved placement changed during review. Open setup again before continuing.')
+        can_reuse=reusable and set(confirmations)<=set(current.get('confirmations',[])) and (not value.get('builder_image') or value['builder_image']==current.get('builder_image'))
+        decision=current if can_reuse else self.service.placements.choose(profile['engine']['id'],{'placement':value['placement'],'risk_tier':profile['risk']['engine_tier'],'engine_version':profile['engine']['min_release'],'confirmations':confirmations,'scope':value.get('scope','profile:'+profile['id']),'accelerator':value.get('accelerator','auto'),**({'builder_image':value['builder_image']} if value.get('builder_image') else {})})
+        self.cancel_download.clear();self.force_requested=False;self.process=None;self._verified_artifacts={};self.current={'id':new_id(),'operation_id':operation or new_id(),'request_digest':request_digest,'profile_id':profile['id'],'state':'setting_up','phase':'Setup accepted; waiting for the file cache','hash_verified':False,'placement_id':decision['id'],'placement':decision['placement'],'runtime_accelerator':decision['accelerator'],'setup_review_identity':self._review_identity(profile,decision),'setup_confirmations':confirmations,'end_confirmed':False,'dispatched':False,'error':None,'error_code':None,'process_identity':None,'process_directory':None,'docker_journal':None,'hold':{'memory_bytes':128<<20,'cpu_millicores':1000,'processes':0},'created_at':time.time()}
         self._state();self.thread=Thread(target=self._run,args=(profile,decision),daemon=True,name='task-model-setup');self.thread.start();return self.owner.model(profile['id'])
     def component(self,component):
         if not component.get('archive_member'):return self._fetch(component,weights=True)
@@ -237,6 +302,9 @@ class TaskSetup(NativeArtifacts):
         if self._verify(component,staged)!=component['sha256']:raise ModelError('model_component_invalid')
         staged.replace(path)
         return path
+    def _fetch(self,file,*,weights=False):
+        self._state(source_host=urlsplit((file.get('sources') or [''])[0]).hostname,downloaded_bytes=0,download_total_bytes=file['bytes'],transfer_bytes_per_second=None,transfer_eta_seconds=None)
+        return super()._fetch(file,weights=weights)
     def _engine(self,profile,decision):
         engine=profile['engine']['id'];version=profile['engine']['min_release'];docker=decision['placement']=='docker'
         self.engine_backend='CPU';self.engine_reason=None;self.cuda_libraries=None
@@ -378,17 +446,19 @@ class TaskSetup(NativeArtifacts):
                 components={}
                 for c in profile['components']:
                     self._guard()
+                    self._state(state='setting_up',phase='Preparing model file',component_role=c['role'],downloaded_bytes=0,download_total_bytes=c['bytes'],source_host=urlsplit((c.get('sources') or [''])[0]).hostname)
                     path=self.component(c)
                     if path is None:raise ModelError('task_cancelled')
                     components[c['role']]=str(self.service.blobs.adopt(profile['id'],c,path))
-                self._guard();binary,sha=self._engine(profile,decision)
+                self._guard();self._state(state='setting_up',phase='Preparing the pinned runtime',source_host=None);binary,sha=self._engine(profile,decision)
                 from .task_media_setup import prepare
-                media_worker=prepare(self,decision['placement']);self._guard()
+                self._state(state='setting_up',phase='Preparing media helpers');media_worker=prepare(self,decision['placement']);self._guard()
                 self._state(state='ready',hash_verified=True,model_path=components.get('weights',next(iter(components.values()))),model_paths=list(components.values()),task_components=components,runtime_path=binary,runtime_sha256=sha,runtime_backend=self.engine_backend,accelerator_reason=self.engine_reason,runtime_libraries=self.cuda_libraries,media_worker=media_worker,end_confirmed=True)
         except (OSError,ValueError,KeyError,ModelError,PythonFailure,tarfile.TarError,zipfile.BadZipFile,DockerSourceError) as error:
             ended=getattr(error,'code',None)!='task_end_unknown'
             ended=self._end_proven(close=True,force=self.force_requested) and ended
-            self._state(state='unknown' if not ended else 'paused' if self.cancel_download.is_set() else 'waiting_docker' if getattr(error,'code',None)=='docker_unavailable' else 'failed',error_code=getattr(error,'code','runtime_unavailable'),error=getattr(error,'public_message','Runtime setup could not finish. Check the pinned files and retry.'),end_confirmed=ended)
+            code=getattr(error,'code','transfer_io' if isinstance(error,(ConnectionError,TimeoutError)) else 'runtime_unavailable')
+            self._state(state='unknown' if not ended else 'paused' if self.cancel_download.is_set() else 'waiting_docker' if code=='docker_unavailable' else 'failed',error_code=code,error=getattr(error,'public_message',SETUP_ERRORS.get(code,'Runtime setup could not finish. Check the pinned files and retry.')),error_phase=self.current.get('phase'),end_confirmed=ended)
     def cancel(self,*,force=False):
         if self.current is None or self.current.get('end_confirmed'):return deepcopy(self.current)
         if force:self.force_requested=True

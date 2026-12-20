@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """One sequential macOS SDK/server/Console invocation; no follow-up subsets."""
 from pathlib import Path
-import argparse,datetime,gzip,json,os,platform,shutil,subprocess,sys,time
+import argparse,datetime,gzip,importlib.util,json,os,platform,shutil,subprocess,sys,time
+# Keep the runner usable with Python -I: QA inventory is loaded by its exact
+# adjacent file, without adding product source or sitecustomize to sys.path.
+scope_spec=importlib.util.spec_from_file_location('spl_golden_scope',Path(__file__).with_name('native_scope.py'))
+scope=importlib.util.module_from_spec(scope_spec);scope_spec.loader.exec_module(scope)
+not_run_inventory=scope.not_run_inventory
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--components',nargs='+',choices=['sdk','server','console'],default=['sdk','server','console'],help='Changed components for a part L2; omit for the final full gate.')
+parser.add_argument('--components',nargs='+',choices=['sdk','server','console'],default=['sdk','server','console'],help='Components changed in this round; each selected component runs its complete suite.')
 parser.add_argument('--with-docker',action='store_true',help='Run the explicitly authorized Docker goldens and the complete SDK suite including Docker tests.')
 args=parser.parse_args()
 ROOT=Path(__file__).resolve().parents[3]
@@ -18,10 +23,11 @@ commands=[('goldens',ROOT,['bash',str(ROOT/'qa/golden/run_all.sh')]),
           ('sdk',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=',*(() if args.with_docker else ('-m','not docker')),'tests','-q']),
           ('server',ROOT/'spl-server',[sys.executable,'-m','pytest','-o','pythonpath=','tests','-q']),
           ('console',ROOT/'spl-frontend',[NODE,str(Path.home()/'.cache/node/corepack/v1/pnpm/11.9.0/bin/pnpm.cjs'),'run','check'])]
-commands.append(('task-locale',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=','tests/core/test_personal_console_builder.py','tests/personal/test_task_adapters.py','tests/personal/test_speech_language.py','tests/personal/test_meeting_notes.py','tests/personal/test_build48_followup.py','tests/personal/test_memory_admission.py','tests/personal/test_chat_settings.py','tests/core/test_chat_settings_ux.py','tests/personal/test_local_ai.py','tests/personal/test_process_locale.py','tests/personal/test_host_controller_session94.py','-q']))
+commands.append(('task-locale',ROOT/'spl',[sys.executable,'-m','pytest','-o','pythonpath=','tests/core/test_personal_console_builder.py','tests/personal/test_task_adapters.py','tests/personal/test_speech_language.py','tests/personal/test_meeting_notes.py','tests/personal/test_build48_followup.py','tests/personal/test_memory_admission.py','tests/personal/test_macos_available_memory.py','tests/personal/test_chat_settings.py','tests/core/test_chat_settings_ux.py','tests/personal/test_local_ai.py','tests/personal/test_process_locale.py','tests/personal/test_host_controller_session94.py','tests/personal/test_sources.py','tests/personal/test_source_worker.py','tests/personal/test_portable_source_snapshot.py','tests/personal/test_result_presentation.py','tests/personal/test_final_results_ui.py','tests/personal/test_process_workspace_ui.py','-q']))
 commands=[c for c in commands if c[0]=='task-locale' and 'sdk' in args.components or c[0]=='goldens' or c[0] in args.components]
 result={'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':sys.executable,'node':NODE,
         'scope':'Full selected components on macOS/default locale; '+('Docker goldens and SDK Docker tests included' if args.with_docker else 'SDK Docker marker excluded; Docker goldens are not authorized'), 'selected_components':args.components,'with_docker':args.with_docker,
+        'not_run':[] if args.with_docker else not_run_inventory()+[{'component':'sdk','portion':'existing pytest docker marker; collection probes disabled','reason':'Live Docker tests are outside native-only authorization; native and mocked tests remain included.'}],
         'components':[],'complete':False}
 def save():
     temp=OUT/'full-results.tmp';temp.write_text(json.dumps(result,indent=2)+'\n');temp.replace(OUT/'full-results.json')
@@ -36,12 +42,15 @@ for name,cwd,command in commands:
         proc=subprocess.Popen(command,cwd=cwd,env=run_env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         for line in proc.stdout:
             log.write(line)
+            # Scope/safety stops must retain the last real traceback/GP output,
+            # even before pytest reaches the next hundred verbose test lines.
+            log.flush()
             decoded=line.decode(errors='replace').strip()
             for marker,key in [('PASSED','passed'),('FAILED','failed'),('SKIPPED','skipped')]:
                 if marker in decoded and decoded.startswith('tests/'):
                     counts[key]+=1
                     if sum(counts.values())%100==0:result['progress']={'component':name,**counts};save();log.flush()
-            if (decoded.startswith('GP') and (' PASS' in decoded or ' FAIL' in decoded)) or (' passed' in decoded and '===' in decoded) or decoded.startswith(('ℹ tests','ℹ pass','ℹ fail','ℹ skipped','ℹ duration','FAILED ','ERROR ')):
+            if (decoded.startswith('GP') and (' PASS' in decoded or ' FAIL' in decoded or ' NOT_RUN' in decoded)) or (' passed' in decoded and '===' in decoded) or decoded.startswith(('ℹ tests','ℹ pass','ℹ fail','ℹ skipped','ℹ duration','FAILED ','ERROR ')):
                 summary.append(decoded)
         code=proc.wait()
     result['components'].append({'name':name,'command':command,'exit_code':code,'seconds':round(time.monotonic()-started,2),'summary':summary[-100:]});save()

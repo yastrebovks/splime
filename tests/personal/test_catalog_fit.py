@@ -9,7 +9,8 @@ def fit(gb):return {'status':'Fits','capacity':{'status':'Fits on this computer'
 
 def test_small_docker_vm_never_inherits_large_mac_fit_or_recommendation_class():
     docker={'available':True,'memory_bytes':8*GIB};large=project(fit(12),'docker',docker,128*GIB,65*GIB)
-    assert large['status']=="Won't fit" and large['capacity']['status']=="Won't fit in this Docker VM" and large['memory_class_bytes']==8*GIB
+    assert large['status']=="Won't fit" and large['capacity']['status']=='Reservation exceeds this placement limit' and large['memory_class_bytes']==8*GIB
+    assert 'not a verified physical minimum' in large['availability']['hint']
     smaller=project(fit(3),'docker',docker,128*GIB,65*GIB)
     assert smaller['capacity']['status']=='Fits in this Docker VM' and smaller['memory_class_bytes']==8*GIB
     def model(id,rank):return {'id':id,'bytes':1,'tasks':{'chat':{}},'fit':deepcopy(smaller),'recommended_rank':rank}
@@ -23,8 +24,13 @@ def test_unavailable_docker_and_existing_hold_have_actionable_honest_states():
     missing=project(fit(2),'docker',{'available':False},128*GIB,65*GIB)
     assert missing['status']=='Unknown' and missing['availability']['status']=='Waiting for Docker'
     assert 'Check again' in missing['availability']['hint']
-    occupied=project(fit(3),'docker',{'available':True,'memory_bytes':8*GIB},128*GIB,65*GIB,committed=5*GIB)
+    occupied=project(fit(3),'docker',{'available':True,'memory_bytes':8*GIB},128*GIB,65*GIB,committed=6*GIB)
     assert occupied['status']=='Tight' and occupied['availability']['status']=='Waiting for Docker memory'
+
+
+def test_vm_capacity_has_no_hidden_percentage_and_checks_the_actual_reservation():
+    result=project(fit(7.5),'docker',{'available':True,'memory_bytes':8*GIB},128*GIB,65*GIB)
+    assert result['capacity']['bytes']==8*GIB and result['status']=='Fits'
 
 
 def test_vm_fit_does_not_override_shared_host_memory_refusal():

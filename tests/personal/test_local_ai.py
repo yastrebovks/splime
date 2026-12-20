@@ -131,7 +131,9 @@ def test_capacity_and_free_memory_are_independent_without_double_reserve():
     assert fit['capacity']['status']=='Fits on this computer'
     assert fit['availability']['status']=='Not enough free memory now'
     h['memory']['total_bytes']=6<<30
-    assert estimate(p,h)['capacity']['status']=="Won't fit on this computer"
+    constrained=estimate(p,h)
+    assert constrained['capacity']['status']=='Estimate exceeds memory capacity; review or try with warning'
+    assert constrained['status']=='Tight' and constrained['terms']['physical_minimum_bytes'] is None
 
 
 def test_macos_reclaimable_estimate_never_adds_overlapping_page_counts():
@@ -195,3 +197,35 @@ def test_macos_available_memory_restores_speculative_once_in_both_readers(monkey
     assert reading['value']==expected and reading['source']=='vm_stat.free+speculative+max(inactive,purgeable)'
     memory=SimpleNamespace(total=1000000,available=350000)
     assert available_memory(memory,'Darwin',raw)['available_bytes']==expected
+
+
+@pytest.mark.parametrize('explicit',[True,False])
+def test_verified_import_setup_hydrates_only_explicit_projector_manifest(tmp_path,explicit):
+    import hashlib
+    from threading import Event,RLock
+    from types import SimpleNamespace
+    from spl.personal.local_ai import LocalAI
+    def artifact(name,raw):
+        path=tmp_path/name;path.write_bytes(raw)
+        return {'name':name,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'format':'gguf'},path
+    weights,weight_path=artifact('weights.gguf',b'verified weights')
+    projector,projector_path=artifact('projector.gguf',b'verified projector')
+    runtime,runtime_path=artifact('runtime.bin',b'verified runtime')
+    ai=object.__new__(LocalAI);ai.cache=tmp_path;ai.lock=RLock();ai.cancel_download=Event();ai.model_owner=None
+    ai.snapshot={'runtime':{**runtime,'built':True,'binary':str(runtime_path)}}
+    ai.service=SimpleNamespace(host=SimpleNamespace(policy=lambda:{'limits':{'model_storage_quota_bytes':100000,'disk_reserve_bytes':0}}))
+    paths={str(weight_path.name):weight_path,str(projector_path.name):projector_path,str(runtime_path.name):runtime_path}
+    ai._artifact=lambda file:paths[file['name']];ai.storage_bytes=lambda:0
+    state={};ai._state=lambda **changes:state.update(changes)
+    profile={'id':'new-import','origin':'imported','files':[projector,weights] if explicit else [weights],
+             'components':[dict(weights,role='weights'),dict(projector,role='projector')] if explicit else [dict(weights,role='weights')],
+             'projector':dict(projector,path=str(projector_path)),'projector_sha256':projector['sha256']}
+    ai._download(profile)
+    assert state['state']=='ready' and state['hash_verified'] and state['model_path']==str(weight_path)
+    if explicit:assert state['task_components']=={'weights':str(weight_path),'projector':str(projector_path)}
+    else:assert 'task_components' not in state
+    # Repeating ordinary setup retains the explicit role binding; a restart
+    # can consume the same persisted manifest without inferring legacy records.
+    ai._download(profile)
+    assert state['model_path']==str(weight_path)
+    assert state.get('task_components',{}).get('projector')==(str(projector_path) if explicit else None)

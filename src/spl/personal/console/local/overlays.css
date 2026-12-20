@@ -1,0 +1,117 @@
+/* Personal-only overlay geometry. Loaded after density.css; no Server surfaces. */
+:is(.personal-modal-backdrop,.personal-dialog-backdrop,.task-modal-backdrop) {
+  box-sizing:border-box;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) {
+  box-sizing:border-box;
+  min-inline-size:0;
+  inline-size:min(760px,100%);
+  max-inline-size:100%;
+  max-block-size:calc(var(--overlay-viewport-height,100dvh) - 24px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  overflow-wrap:anywhere;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) > :is(header,footer) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-inline-size:0;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) > header > :is(h2,label) {
+  min-inline-size:0;
+  max-inline-size:none;
+  margin:0;
+  flex:1 1 auto;
+  overflow-wrap:anywhere;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) > header > button {
+  flex:0 0 auto;
+  min-inline-size:44px;
+  min-block-size:44px;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) > :is(footer,.local-actions:last-child) {
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:flex-end;
+}
+:is(.personal-wizard,.personal-dialog,.task-modal) :is(input,select,textarea,pre,img,video,audio) {max-inline-size:100%;min-inline-size:0;box-sizing:border-box}
+:is(.personal-wizard,.personal-dialog,.task-modal) pre {overflow:auto;overflow-wrap:normal}
+/* Structured owner decisions and search keep controls outside their scroll body. */
+.owner-dialog-panel {
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  padding:20px;
+  overflow:hidden;
+}
+.owner-dialog-panel > :is(header,footer) {flex:none;margin:0;padding:0;border:0}
+.personal-overlay-body {min-block-size:0;overflow:auto;overscroll-behavior:contain}
+.personal-overlay-body > :first-child {margin-block-start:0}
+.personal-overlay-body > :last-child {margin-block-end:0}
+.task-palette {
+  display:grid;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  gap:12px;
+  overflow:hidden;
+}
+.task-palette > :is(header,input,p,footer) {margin:0}
+.task-palette > header label {margin:0;font-weight:600}
+#personal-command-results {min-block-size:0;overflow:auto;overscroll-behavior:contain}
+#personal-command-results > [role=option] {padding:12px;display:grid;gap:4px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+#personal-command-results > [aria-selected=true] {background:var(--panel-soft);outline:1px solid var(--line-strong);outline-offset:-1px}
+#personal-command-results > [role=option]:hover {background:var(--panel-soft)}
+.task-palette > footer {font-size:13px;padding-block-start:4px}
+/* showPopover promotes the same DOM node; fixed fallback also stays viewport bounded. */
+details[data-popup] > div[data-popup-positioned] {
+  position:fixed;
+  inset:auto;
+  left:var(--popup-left,12px);
+  top:var(--popup-top,12px);
+  margin:0;
+  box-sizing:border-box;
+  inline-size:max-content;
+  min-inline-size:min(180px,var(--popup-width,calc(100vw - 24px)));
+  max-inline-size:var(--popup-width,calc(100vw - 24px));
+  max-block-size:var(--popup-height,calc(100dvh - 24px));
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:8px;
+  gap:4px;
+  background:var(--panel);
+  color:var(--text);
+  border:1px solid var(--line-strong);
+  border-radius:8px;
+  box-shadow:0 8px 24px #0004;
+  z-index:calc(var(--layer-chrome,200) + 1);
+}
+details[data-popup] > div[data-popup-positioned] :is(button,a,label) {min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+details[data-popup] > div[data-popup-positioned] :is(button,a) {min-block-size:44px}
+details[data-popup] > div[data-popup-positioned]::backdrop {background:transparent}
+/* Drawer body owns scrolling; header and footer keep their full touch targets. */
+.chat-settings-panel {
+  box-sizing:border-box;
+  inset-block-start:var(--overlay-viewport-top,0px);
+  inset-block-end:auto;
+  block-size:var(--overlay-viewport-height,100dvh);
+  max-block-size:var(--overlay-viewport-height,100dvh);
+  inline-size:min(430px,100%);
+}
+.chat-settings-panel > header {padding-block-start:max(16px,env(safe-area-inset-top));gap:12px}
+.chat-settings-panel > header h2 {min-inline-size:0;overflow-wrap:anywhere}
+.chat-settings-panel > header button {flex:none;min-inline-size:44px;min-block-size:44px}
+.chat-settings-body {overscroll-behavior:contain;overflow-wrap:anywhere;scroll-padding-block:16px}
+.chat-settings-panel > footer {padding-block-end:max(16px,env(safe-area-inset-bottom));max-block-size:45%;overflow:auto}
+@media(max-width:600px) {
+  :is(.personal-wizard,.personal-dialog,.task-modal) {padding:16px}
+  .chat-settings-panel {inline-size:100%}
+  :is(.personal-wizard,.personal-dialog,.task-modal) > :is(footer,.local-actions:last-child) > .button {flex:1 1 auto;min-block-size:44px}
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(.personal-wizard,.personal-dialog,.task-modal,.chat-settings-panel,details[data-popup] > div) {animation:none;transition:none;scroll-behavior:auto}
+}

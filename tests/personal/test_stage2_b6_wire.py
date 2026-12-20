@@ -190,3 +190,114 @@ def test_nonfinite_native_json_is_failed_and_preserved_as_raw_text(native_wire):
     assert g['state']=='failed' and g['request_end_confirmed'] and g['error_code']=='runtime_protocol_error'
     assert 'NaN' in g['diagnostic']['raw_line']
     assert g['diagnostic']['rendered_prompt']=='bounded prompt'
+
+
+@pytest.mark.parametrize('path,status,message,code,category',[
+    ('/apply-template',500,'image input is not supported - hint: if this is unexpected, you may need to provide the mmproj','model_image_input_unavailable','image_input_unavailable'),
+    ('/v1/chat/completions/input_tokens',400,'unsupported content[].type','model_input_type_unsupported','input_type_unsupported'),
+    ('/v1/chat/completions',400,'unsupported content[].type','model_input_type_unsupported','input_type_unsupported'),
+])
+def test_real_native_http_refusal_preserves_closed_reason_and_confirmed_end(native_wire,path,status,message,code,category):
+    import json
+    ai,wire=native_wire
+    wire['errors']={path:(status,{'message':message,'type':'invalid_request_error' if status==400 else 'server_error'})}
+    parts=[{'type':'text','text':'Inspect this file.'},{'type':'image_url','image_url':{'url':'data:image/png;base64,cHJpdmF0ZS1maWxlLWJ5dGVz'}}]
+    g=finish(ai,messages=[{'role':'user','content':parts}],options={'check_context':True})
+    assert g['state']=='failed' and g['request_end_confirmed'] and g['error_code']==code
+    assert g['error_details']['http_status']==status and g['error_details']['endpoint']==path
+    assert g['error_details']['category']==category and g['diagnostic']['native_protocol']==g['error_details']
+    assert g['error_details']['native_message']==message
+    assert g['native_dispatch_started'] is (path=='/v1/chat/completions')
+    assert ('projector' in g['error']) if category=='image_input_unavailable' else ('content type' in g['error'])
+    assert 'cHJpdmF0ZS1maWxlLWJ5dGVz' not in json.dumps(g['error_details'])
+    assert not wire['requests'] and not ai.slots[0]['busy']
+
+
+@pytest.mark.parametrize('native_message',[
+    'image input is not supported - hint: if this is unexpected, you may need to provide the mmproj\nrequest=data:image/png;base64,PRIVATE_BODY Bearer PRIVATE_KEY /Users/private/file',
+    'Request body contains data:image/png;base64,PRIVATE_BODY Authorization: Bearer PRIVATE_KEY /Users/private/file',
+])
+def test_native_error_messages_never_echo_request_credentials_or_paths(native_wire,native_message):
+    import json
+    from spl.personal.model_catalog import ModelError
+    ai,wire=native_wire
+    wire['errors']={'/apply-template':(500,{'message':native_message,'type':'server_error','request_body':'PRIVATE_BODY','api_key':'PRIVATE_KEY'})}
+    with pytest.raises(ModelError) as error:ai._json('POST','/apply-template',{'messages':[{'role':'user','content':'PRIVATE_BODY'}]})
+    projected=json.dumps({'public_message':error.value.public_message,'details':error.value.details})
+    assert 'HTTP' in projected or 'projector' in projected
+    assert all(secret not in projected for secret in ('PRIVATE_BODY','PRIVATE_KEY','/Users/private','data:image/','Authorization:'))
+    assert len(projected)<2048
+
+
+def test_chat_details_exposes_actual_projector_failure_from_native_http(native_wire,monkeypatch):
+    from .test_chat_files import upload,png
+    ai,wire=native_wire;s=ai.service
+    monkeypatch.setattr(s.local_ai,'model',lambda _: {'state':'ready','hash_verified':True,
+        'task_components':{'projector':str(ai.root/'wire-fixture-mmproj.gguf')}})
+    wire['errors']={'/v1/chat/completions/input_tokens':(500,{'message':'image input is not supported - hint: if this is unexpected, you may need to provide the mmproj','type':'server_error'})}
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b'})
+    # Match the fixture's already admitted CPU runtime, rather than requesting
+    # a different owner placement while testing a native preparation refusal.
+    c['settings'].update(ai.loaded['configuration']);c['settings']['max_tokens']=64
+    c['context_window']=ai.loaded['context_tokens'];s.chats._save(c)
+    obj=upload(s.media,png(),'neutral-image.png',('owner',s.store.owner_id))
+    c=s.chats.send(c['id'],{'text':'','attachments':[obj['media_ref']]})
+    deadline=time.monotonic()+5
+    while c['active']:
+        assert time.monotonic()<deadline,c
+        time.sleep(.01);c=s.chats.get(c['id'])
+    message=c['messages'][-1]
+    details=s.chats.message_details(c['id'],message['id'])['diagnostics']
+    assert message['state']=='failed' and message['end_confirmed'] and message['content']==''
+    assert details['error_code']=='model_image_input_unavailable' and 'matching vision projector' in details['cause']
+    assert details['error_details']['http_status']==500 and details['error_details']['category']=='image_input_unavailable'
+    assert details['native_diagnostic']['native_protocol']==details['error_details']
+    assert details['native_dispatch_started'] is False and details['phase']=='preparation' and not wire['requests']
+
+
+@pytest.mark.parametrize('installed',[
+    {'state':'ready'},
+    {'state':'ready','hash_verified':True},
+    {'state':'ready','hash_verified':False,'task_components':{'projector':'unverified-mmproj.gguf'}},
+])
+def test_chat_catalogue_vision_without_verified_projector_prepares_text(native_wire,monkeypatch,installed):
+    import base64,json
+    from .test_chat_files import upload,png
+    ai,wire=native_wire;s=ai.service
+    monkeypatch.setattr(s.local_ai,'model',lambda _: installed)
+    wire['errors']={'/v1/chat/completions/input_tokens':(500,{'message':'image input is not supported','type':'server_error'})}
+    prepared=[];raw=png()
+    def document(service,content,name,kind,**kw):
+        assert service is s and content==raw and name=='neutral-image.png' and kind=='image/png'
+        prepared.append(name)
+        return {'text':'Recognized attachment text.','receipt':{'format':'image','pages':1,'ocr_pages':[1],'warnings':[]}}
+    monkeypatch.setattr('spl.personal.chat_preparation.prepare',document)
+    c=s.chats.create({'backend':'local','model':'qwen3.5-4b'})
+    c['settings'].update(ai.loaded['configuration']);c['settings']['max_tokens']=64
+    c['context_window']=ai.loaded['context_tokens'];s.chats._save(c)
+    scope=('owner',s.store.owner_id)
+    obj=upload(s.media,raw,'neutral-image.png',scope)
+    c=s.chats.send(c['id'],{'text':'','attachments':[obj['media_ref']]})
+    deadline=time.monotonic()+5
+    while c['active']:
+        assert time.monotonic()<deadline,c
+        time.sleep(.01);c=s.chats.get(c['id'])
+    message=c['messages'][-1]
+    assert message['state']=='succeeded' and message['end_confirmed'] and message['native_dispatch_started']
+    assert prepared==['neutral-image.png'] and len(wire['requests'])==1 and not ai.slots[0]['busy']
+    parts=[part for row in wire['requests'][0]['messages'] if isinstance(row.get('content'),list) for part in row['content']]
+    assert parts and all(part['type']=='text' for part in parts)
+    assert any('Recognized attachment text.' in part['text'] for part in parts)
+    assert base64.b64encode(raw).decode() not in json.dumps(wire['requests'])
+    receipt,=message['attachment_delivery']
+    assert receipt['delivery']=='extracted_text' and receipt['original_included'] is False
+    with s.media.opened(obj['media_ref'],scope) as (stream,_):assert stream.read()==raw
+
+
+def test_native_error_metadata_type_is_not_trusted(native_wire):
+    from spl.personal.model_catalog import ModelError
+    ai,wire=native_wire
+    wire['errors']={'/apply-template':(400,{'message':'unsupported content[].type','type':{'untrusted':'PRIVATE_KEY'}})}
+    with pytest.raises(ModelError) as error:ai._json('POST','/apply-template',{'messages':[]})
+    assert error.value.code=='model_input_type_unsupported' and error.value.details['native_error_type'] is None
+    assert 'PRIVATE_KEY' not in str(error.value.details)

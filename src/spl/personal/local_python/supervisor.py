@@ -14,7 +14,7 @@ import psutil
 
 from .environment import write_json
 from .process_guard import process_metadata
-from spl.model_client import private_json
+from spl.model_client import private_json, write_private
 
 LOG_LIMIT = 65536
 NATIVE_OUTPUT_LIMIT = 8 << 20
@@ -22,12 +22,15 @@ NATIVE_OUTPUT_LIMIT = 8 << 20
 
 class OwnedProcess:
     """Controller-side handle for a native service with the same owner watchdog."""
-    def __init__(self, directory, command, *, timeout=300, environment=None, stop_grace=10,memory_bytes=None,stdout_path=None):
+    def __init__(self, directory, command, *, timeout=300, environment=None, stop_grace=10,memory_bytes=None,stdout_path=None,process_limit=32):
+        if type(process_limit) is not int or not 1 <= process_limit <= 256:
+            raise ValueError('The owned process witness bound must match a valid process policy.')
         self.directory = Path(directory)
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         job = {'server_command': command, 'commands': [], 'environment_ready': None,
                'dependencies': [], 'timeout_seconds': timeout,'runtime_diagnostics':True,
-               'worker_result': str(self.directory / 'unused-result.json'), 'stop_grace_seconds': stop_grace}
+               'worker_result': str(self.directory / 'unused-result.json'), 'stop_grace_seconds': stop_grace,
+               'owned_tree_tracking': 1, 'process_limit': process_limit}
         if environment is not None:job['server_environment']=environment
         if memory_bytes is not None:job['memory_limit_bytes']=memory_bytes
         if stdout_path is not None:
@@ -88,16 +91,105 @@ def group_members(group):
     return result
 
 
-def end_tree(child,*,grace=.4,force_path=None):
-    """Our child has a private session; its group cannot belong to another job."""
-    members = group_members(child.pid)
+class ObservedTree:
+    """Retain only active exact births already observed in this owned tree."""
+    def __init__(self, directory, owner, limit):
+        self.directory, self.owner = Path(directory), owner
+        if type(limit) is not int or not 1 <= limit <= 256:
+            raise ValueError('Invalid owned process witness bound.')
+        self.limit = limit
+        self.members = {}
+        self.complete = True
+        self.saved = None
+        self.save()
+
+    def save(self):
+        value = {'version': 1, 'owner': self.owner, 'limit': self.limit,
+                 'complete': self.complete, 'members': list(self.members.values())}
+        if value != self.saved:
+            write_private(self.directory / 'process-tree.json', value)
+            self.saved = value
+
+    def active(self):
+        from ..runtime_recovery import process_state
+        result = []
+        for identity in self.members.values():
+            if process_state(identity) == 'alive':
+                try:
+                    process = psutil.Process(identity['pid'])
+                    if process_state(identity) == 'alive':
+                        result.append(process)
+                except psutil.NoSuchProcess:
+                    pass
+        return result
+
+    def ended(self):
+        from ..runtime_recovery import process_state
+        return self.complete and all(process_state(identity) == 'absent'
+                                     for identity in self.members.values())
+
+    def accept(self, child):
+        """Capture our direct Popen child before it can lose its parent/group."""
+        from ..runtime_recovery import same_process
+        try:
+            process = psutil.Process(child.pid)
+            identity = process_metadata(process)
+            if process.ppid() == os.getpid() and same_process(identity, identity):
+                self.members[process.pid] = identity
+            elif child.poll() is None:
+                self.complete = False
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied:
+            self.complete = False
+        self.save()
+
+    def observe(self, child):
+        from ..runtime_recovery import process_state, same_process
+        self.members = {pid: identity for pid, identity in self.members.items()
+                        if process_state(identity) != 'absent'}
+        # Discover only through exact retained births. Looking up a bare PGID
+        # after its leader exits could accidentally adopt a reused foreign group.
+        members = {process.pid: process for process in self.active()}
+        for process in tuple(members.values()):
+            try:
+                members.update((descendant.pid, descendant) for descendant in process.children(recursive=True))
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.AccessDenied:
+                self.complete = False
+        for process in members.values():
+            try:
+                identity = process_metadata(process)
+                if process.status() == psutil.STATUS_ZOMBIE:
+                    continue
+                if not same_process(identity, identity):
+                    self.complete = False
+                    continue
+                if process.pid not in self.members and len(self.members) >= self.limit:
+                    self.complete = False
+                    continue
+                self.members[process.pid] = identity
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.AccessDenied:
+                self.complete = False
+        self.save()
+        return list(members.values())
+
+
+def end_tree(child,*,grace=.4,force_path=None,observed=None):
+    """Drain exact observed births; old callers retain their group checks."""
+    if observed is not None:
+        observed.observe(child)
+    members = [] if observed is not None else group_members(child.pid)
     descendants = []
     for process in members:
         try:
             descendants.extend(process.children(recursive=True))
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
-    owned = {p.pid: p for p in [*members, *descendants]}
+    owned = {p.pid: p for p in [*members, *descendants, *(observed.active() if observed else [])]}
     group_term_sent=False
     if members:
         try:
@@ -120,7 +212,17 @@ def end_tree(child,*,grace=.4,force_path=None):
         if force_path and force_path.exists():break
         child.poll()
         if not group_members(child.pid):
-            break
+            remaining = []
+            for process in owned.values():
+                try:
+                    if process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
+                        remaining.append(process)
+                except psutil.NoSuchProcess:
+                    pass
+                except psutil.AccessDenied:
+                    remaining.append(process)
+            if not remaining:
+                break
         time.sleep(.02)
     for process in owned.values():
         try:
@@ -130,7 +232,7 @@ def end_tree(child,*,grace=.4,force_path=None):
             pass
     # macOS can return EPERM for a group containing only adopted zombies.
     # Do not signal an already-ended group; exit is verified below instead.
-    if group_members(child.pid):
+    if observed is None and group_members(child.pid):
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except (ProcessLookupError,PermissionError):
@@ -148,7 +250,7 @@ def end_tree(child,*,grace=.4,force_path=None):
             except psutil.AccessDenied:
                 remaining.append(process.pid)
         if child.poll() is not None and not remaining and not group_members(child.pid):
-            return True
+            return observed is None or observed.ended()
         time.sleep(.02)
     return False
 
@@ -158,7 +260,8 @@ def main():
     owner_fd = int(sys.argv[2])
     job = json.loads(path.read_text())
     directory = path.parent
-    write_json(directory/'identity.json',process_metadata(psutil.Process(os.getpid())))
+    owner_identity = process_metadata(psutil.Process(os.getpid()))
+    write_json(directory/'identity.json', owner_identity)
     stop = directory / 'cancel'
     if 'docker' in job:
         from spl.core.node_runtime import DockerNodeRuntime
@@ -169,6 +272,9 @@ def main():
         try:DockerNodeRuntime().execute_source(job,directory,stopped,lambda value:write_json(directory/'status.json',value))
         finally:os.close(owner_fd)
         return
+    owner_identity = {**owner_identity, 'owned_tree_tracking': 1}
+    write_json(directory/'identity.json', owner_identity)
+    observed = ObservedTree(directory, owner_identity, job.get('process_limit', 32))
     status = {'state': 'starting', 'memory_bytes': 0, 'logs_truncated': False,
               'events': [], 'exit_confirmed': False}
     byte_counts = {'stdout': 0, 'stderr': 0}
@@ -219,6 +325,7 @@ def main():
         return False
 
     outcome = None
+    ended = True  # No accepted child exists until the first command starts.
     started = time.monotonic()
     queued_seconds=0.
     commands = ([{'phase': 'running', 'command': job['server_command']}]
@@ -237,12 +344,14 @@ def main():
         if command['phase'] == 'running' and job['environment_ready']:
             write_json(Path(job['environment_ready']), {'ready': True, 'dependencies': job['dependencies']})
         status['state'] = command['phase']
+        status['exit_confirmed'] = False
         status['events'].append({'phase': command['phase'], 'message':
             'Installing ' + ', '.join(job['dependencies']) if command['phase'] == 'installing_dependencies' else command['phase'].replace('_', ' ')})
         snapshot()
         guarded=[sys.executable,'-I','-B',str(Path(__file__).with_name('process_guard.py')),str(os.getpid()),str(directory),*command['command']]
         child = subprocess.Popen(guarded, cwd=directory, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if job.get('native_stdout') else subprocess.PIPE, start_new_session=True,env=job.get('server_environment'))
+        observed.accept(child)
         status['worker_pid'] = child.pid
         try:
             worker = process_metadata(psutil.Process(child.pid))
@@ -287,8 +396,10 @@ def main():
                     outcome = 'timed_out'
                     break
                 peak = 0
-                members = group_members(child.pid)
+                members = observed.observe(child)
                 status['processes'] = max(status.get('processes', 0), len(members) + 1)
+                status['tree_tracking_complete'] = observed.complete
+                status['observed_processes'] = len(observed.members)
                 for process in members:
                     try:
                         peak += process.memory_info().rss
@@ -297,12 +408,13 @@ def main():
                 status['memory_bytes'] = max(status['memory_bytes'], peak)
                 snapshot()
         finally:
-            ended = (end_tree(child,grace=job['stop_grace_seconds'],force_path=directory/'force-stop')
-                     if 'stop_grace_seconds' in job else end_tree(child))
+            ended = (end_tree(child,grace=job['stop_grace_seconds'],force_path=directory/'force-stop',observed=observed)
+                     if 'stop_grace_seconds' in job else end_tree(child,observed=observed))
             for thread in readers:
                 thread.join(timeout=1)
             ended = ended and not any(t.is_alive() for t in readers)
-            status['exit_confirmed'] = ended
+            # A preparation subprocess ending is not END of the accepted job;
+            # more preparation and the actual Function still remain.
         if not ended:
             outcome = 'unknown'
         elif stop.exists():
@@ -324,6 +436,7 @@ def main():
         outcome = 'succeeded'
     worker_result = Path(job['worker_result'])
     status['state']=outcome
+    status['exit_confirmed']=ended
     if outcome in {'succeeded','failed'} and worker_result.exists():
         try:
             data=private_json(worker_result)

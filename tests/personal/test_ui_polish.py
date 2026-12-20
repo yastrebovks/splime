@@ -36,13 +36,13 @@ if(calls.length||screen.settingsOpen)throw Error('Stale conversation received an
 def test_next_draft_survives_http_acceptance_and_a_failed_send():
     js('''const {ChatScreen}=await import(ROOT_URI+'/chat.js');
 let accept,reject;const owner={};
-const screen=new ChatScreen({call:()=>new Promise((resolve,fail)=>{accept=resolve;reject=fail})},{route:()=> 'chat/a',owner:()=>owner,owns:o=>o===owner,render:()=>{}});
+const screen=new ChatScreen({isSessionLoss:()=>false,call:(_path,options)=>options?new Promise((resolve,fail)=>{accept=resolve;reject=fail}):Promise.resolve({id:'a',active:null,messages:[]})},{route:()=> 'chat/a',owner:()=>owner,owns:o=>o===owner,render:()=>{}});
 screen.current={id:'a',active:null};screen.enter=async()=>{};screen.message='First message';
 let sent=screen.submit({id:'chat-send'});
 if(screen.message!=='')throw Error('Submitted text was not cleared synchronously');
 screen.input({id:'chat-message',value:'Next draft'});accept({});await sent;
 if(screen.message!=='Next draft')throw Error('HTTP acceptance dropped new typing');
-sent=screen.submit({id:'chat-send'});screen.input({id:'chat-message',value:'More typing'});reject({publicMessage:'Not accepted'});await sent;
+sent=screen.submit({id:'chat-send'});screen.input({id:'chat-message',value:'More typing'});reject({status:422,publicMessage:'Not accepted'});await sent;
 if(!screen.message.includes('Next draft')||!screen.message.includes('More typing'))throw Error('Failed request dropped a draft');
 let prevented=false,submitted=false;screen.current.active='generating';
 screen.keydown({key:'Enter',target:{id:'chat-message',value:screen.message,form:{requestSubmit:()=>submitted=true}},preventDefault:()=>prevented=true});

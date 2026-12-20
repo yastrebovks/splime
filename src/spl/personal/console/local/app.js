@@ -1,6 +1,13 @@
+import {LanguageSettings} from './language-settings.js';
+import {ui} from './ui-copy.js';
+import {ProcessAutomation} from './process-automation.js';
+import {conversationPanel,workspaceURL} from './chat-workspace.js';
+import {ProcessScreen} from './processes.js';
+import {SpeechDefaults} from './speech-defaults.js';
 import {PrivacyUsageScreen} from './privacy-usage.js';
 import {HubScreen} from './hub.js';
 import {syncFilePickers} from './file-picker.js';
+import {syncControlGeometry} from './geometry.js';
 import {PopupController} from './popups.js';
 import {HostCodeChoice} from './host-code.js';
 import {TaskWorkspace} from './task-workspace.js';
@@ -36,6 +43,7 @@ import { captureRenderContinuity, restoreRenderContinuity, focusRouteHeading } f
 import { LocalClient, LocalError, escapeText as e, operationKey } from "./client.js";
 
 const client = new LocalClient();
+const languages = new LanguageSettings(client,render);
 const app = document.getElementById("app");
 const popups=new PopupController(document);
 const state = { plans: [], drafts: [], tasks: [], history: [], caps: null, saved: null, edit: { text: "", plan: "" }, dirty: false, seq: 0, editor: 0, editorRoute: "", formDrafts: {}, buffer: null, buffers: new Map(), correlation: null, operation: null, busySave: false, busyOp: false, message: "", conflict: null, ready: false, authBusy: false, routeError: "" };
@@ -114,6 +122,10 @@ function beginRoute13(){
 }
 function finishRoute13(r,nav){
  if(route()!==r||navigationGeneration!==nav||!client.session)return;
+ const query=new URLSearchParams(location.hash.split('?')[1]||'');
+ const target=r.startsWith('studio/process/')&&query.has('limit')?document.getElementById('process-limit'):
+  r.startsWith('chat/')&&query.get('review_task')==='1'?document.querySelector('[data-chat="solve-studio"]'):null;
+ if(target){target.focus();target.scrollIntoView({block:'nearest'});return;}
  focusRouteHeading(document,window);
  const p=routePositions13.get(location.hash);if(p){window.scrollTo?.(p.x,p.y);const workspace=document.querySelector?.('.workspace');if(workspace)workspace.scrollTop=p.workspace;}
 }
@@ -134,6 +146,9 @@ const homeActions=new HomeActions(client,{render,owner:resultOwner,owns:ownsNavi
 const pythonScreen = new PythonScreen(client,{homeActions,sandboxSupported:()=>state.caps?.capabilities?.docker_sandbox?.implemented===true,registry:()=>state.caps?.capabilities?.registry_functions?.implemented===true,agents:()=>state.caps?.capabilities?.agents?.implemented===true,supported:()=>state.caps?.capabilities?.trusted_local_python?.implemented===true,remote:()=>fleet112.isRemote(),setupIncomplete:()=>!experience.state?.completed&&!experience.state?.dismissed,render,route,owner:resultOwner,owns:ownsNavigation,sort:()=>state.taskSort13,query:()=>new URLSearchParams(location.hash.split('?')[1]||''),open:hash=>{location.hash=hash;}});
 const sandboxScreen = new SandboxSettingsScreen(client,{render,owner:resultOwner,owns:ownsNavigation});
 const chatScreen=new ChatScreen(client,{render,owner:resultOwner,owns:ownsNavigation,route,open:hash=>{location.hash=hash;}});
+const processAutomation=new ProcessAutomation(client,{render,owner:resultOwner,owns:ownsNavigation,open:hash=>{location.hash=hash;}});
+const processScreen=new ProcessScreen(client,{render,route,owner:resultOwner,owns:ownsNavigation,conversationPanel,askResult:c=>{location.hash=workspaceURL(c.chatId,{process_id:c.processId,version:c.version,run_id:c.runId,output:c.outputId}).slice(1);},pinProcess:c=>processAutomation.pin(c),scheduleProcess:c=>processAutomation.schedule(c),processActionsPanel:()=>processAutomation.panel(),open:hash=>{location.hash=hash;}});
+const speechDefaults=new SpeechDefaults(client,{render,owner:resultOwner,owns:ownsNavigation});
 const experience=new ExperienceScreen(client,{render,python:pythonScreen});
 const taskWorkspace=new TaskWorkspace(client,{render,route,owner:resultOwner,owns:ownsNavigation,insert:(text,media=[])=>chatScreen.stage(text,media),runFunction:async(id,values)=>{await pythonScreen.enter('overview');await pythonScreen.stageFunctionInputs(id,values);location.hash='home?function='+encodeURIComponent(id);}});
 const palette=new CommandPalette(client);
@@ -143,7 +158,7 @@ agentScreen.proposalReview=p=>originalProposalReview(p)+codeChoices.proposal(p);
 const originalSandboxApproval=pythonScreen.sandboxApproval.bind(pythonScreen);
 pythonScreen.sandboxApproval=s=>codeChoices.panel(s)+(codeChoices.choice(s.id).placement==='docker'?originalSandboxApproval(s):'');
 document.addEventListener('keydown',ev=>{if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();palette.open();}if(ev.key==='/'&&route()==='models'&&!ev.target.matches?.('input,textarea,select')){ev.preventDefault();document.getElementById('task-model-query')?.focus();}});
-function privateGone(error, lostSession = null) { homeActions.reset();privacyUsage.reset();hubScreen.reset(); taskWorkspace.reset();codeChoices.reset();palette.close(); experience.reset();chatScreen.reset();sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null;state.runtimeCommand=null;state.runtimeMessage=''; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
+function privateGone(error, lostSession = null) { languages.reset(); processScreen.reset();processAutomation.notice='';processAutomation.error=''; speechDefaults.retire();speechDefaults.draft=null;speechDefaults.profiles=[]; homeActions.reset();privacyUsage.reset();hubScreen.reset(); taskWorkspace.reset();codeChoices.reset();palette.close(); experience.reset();chatScreen.reset();sandboxScreen.reset(); approvedTools.reset(); nativeModels.reset(); pythonScreen.reset(); agentScreen.reset(); authAction=null;state.authBusy=false;state.operationOwner13=null; newReturnSelection13=null;state.targetRead13=null;fleet112.clearSession();overview13.reset(); routePositions13.clear(); modelReturns.clear(); modelReturnContext=null; models.reset(); solutions12.reset(); mcp14.reset(); hardResources.reset(); context09.reset(); schedule10.clearSessionView(); nativeProfileCommand=null; homeWorkspace.reset();state.resources = null; state.resourceEditor = null;state.runtimeCommand=null;state.runtimeMessage=''; resourceRead = null; rememberBuffer(lostSession || client.session); state.busyOp=false; state.resume = state.saved ? { installation_id: state.saved.draft.installation_id, id: state.saved.draft.id } : null; blankEditor(); state.editorRoute = ""; state.ready = false; state.plans = []; state.drafts = []; state.tasks = []; state.taskViews.clear();state.taskFilter13=null;toolViews09.clear(); taskPoll = null; taskCommands.clear(); state.history = [];state.contextWorkspace13=null; state.caps = null; state.formDrafts = {}; state.message = explain(error); if(client.session)client.invalidate(); render(); }
 const messages = { process_restarted: "Personal restarted. Reconnecting to the same installation. Saved data is unchanged.", buffer_capacity: "This tab holds eight unsaved drafts from different installations. Save them in their original installations or open another tab. Nothing was discarded.", session_expired: "Open this Personal home with its launcher to connect automatically.", bootstrap_invalid: "The launcher connection expired. Open Personal again.", bootstrap_rate_limited: "Too many launch attempts. Wait a minute, then open Personal again.", connection_lost: "Connection lost. Start Personal on this computer, then check the connection.", identity_mismatch: "This installation changed. Open the intended Personal home with its launcher. Data stays separate.", pin_missing: "That solution version is unavailable. Choose an existing version or save without one.", revision_conflict: "This draft changed elsewhere. Review the saved version before saving yours.", summary_changed: "The launch details changed. Review the saved draft before running.", queue_full: "The queue is full (32 tasks). Close the pending request or wait for room.", receipt_pending: "The outcome is not confirmed. Check the previous request before starting another.", missing_entity: "This item was not found. Return to Tasks.", storage_reserve: "Not enough disk space after the reserve. Check what was saved.", invalid_schema: "Check the request fields. Changes are not confirmed.", input_too_large: "This input is too large. Shorten it; accepted tasks need a separate new task.", csrf_denied: "Your session changed. Refresh Personal and review the saved status before retrying.", stale_response: "An outdated response was ignored.", request_failed: "The action is not confirmed. Check the connection and saved state." };
 function explain(err) { return messages[err?.code] || "The action is not confirmed. Check its status again."; }
 function showError(error) {
@@ -174,9 +189,10 @@ function diagnostics() { const pythonCapability=state.caps?.capabilities?.truste
 function pageContent() {
   if(privacyUsage.handles(route()))return privacyUsage.page();
   if(hubScreen.handles(route()))return hubScreen.page();
+  if(processScreen.handles(route()))return processScreen.page();
   if(taskWorkspace.handles(route()))return taskWorkspace.page();
   if(chatScreen.handles(route()))return chatScreen.page();
-  if(route()==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote')return '<a href="#settings/integrations">Functions and Agents · MCP / Model API</a>'+experience.remoteForm();
+  if(route()==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote')return '<a class="button secondary" href="#settings/integrations">Functions and Agents · MCP / Model API</a>'+experience.remoteForm();
 
   if(approvedTools.handles(route()))return approvedTools.page();
   if(nativeModels.handles(route()))return nativeModels.page();
@@ -198,7 +214,7 @@ function pageContent() {
   if(r==='setup')return setupView({caps:state.caps,resources:state.resources,solutions:homeWorkspace.items,models:state.setupModels,error:state.setupError});
   if (r === "diagnostics") return diagnostics()+resourceDiagnostics();
   if (r === "resources") return (state.caps?.capabilities?.trusted_local_python?.implemented?'<p>Execution and queue switches apply to Advanced VM tasks. Trusted local functions use code approval and resource checks.</p>':'')+resourcesView(state, resourceFields);
-  if(r === "general")return generalView();
+  if(r === "general")return generalView()+speechDefaults.render();
   if(r === "about")return aboutView();
   if (r === "models") return `${state.editorRoute==='new'||state.editorRoute.startsWith('draft/')?`<p class="local-message"><a data-draft-return="true" href="#${e(state.editorRoute)}">Return to the draft</a> · unsaved input stays in this tab</p>`:''}${models.page()}`;
   if (r === "rules") return context09.page();
@@ -219,7 +235,7 @@ function pageContent() {
   return homeWorkspace.page(overview13.sources.tasks?.data || state.tasks, {restore:restoreCard(),operation:operationCard()});
 }
 function page() {
- const extras=route()==='setup'?'<p><button class="button secondary" data-setup="open">Open setup wizard</button></p>':route()==='mcp'?'<p><a href="#settings/integrations?tab=remote">Remote models</a></p>':route()==='general'?'<p><button class="button secondary" data-setup="open">Open setup</button></p>'+desktopSettings():'';
+ const extras=route()==='setup'?'<p><button class="button secondary" data-setup="open">Open setup wizard</button></p>':route()==='mcp'?`<p><a class="button secondary" href="#settings/integrations?tab=remote">${ui('Remote models')}</a></p>`:route()==='general'?languages.view()+`<p><button class="button secondary" data-setup="open">${ui('Open setup')}</button></p>`+desktopSettings():'';
  const content=experience.recoveryBanner()+extras+pageContent(),r=route();
  if(r.startsWith('task/')&&!state.targetRead13&&!state.routeError&&state.taskViews.has(r.slice(5)))return masterDetail('<section class="local-card">'+taskFilters13()+filteredTaskCards13()+'</section>','<a class="personal-detail-back" href="#tasks">Back to Tasks</a>'+content,{selected:true});
  return content;
@@ -230,14 +246,29 @@ function render() {
     return;
   }
   const chatScroll=chatScreen.captureScroll();
+  const oldSection=app.querySelector(':is(.local-subnav,.local-tabs) [aria-current]')?.getAttribute('href');
+  const processScroll=processScreen.captureGraphScroll(app);
   const continuity = captureRenderContinuity(document, window);
   const r=route(),titles={hub:'Hub',privacy:'Privacy & usage',studio:'Studio',runtimes:'Model runtimes',recipes:'Recipes',chat:'Chat',sandbox:'Advanced',setup:'Setup',overview:'Home',tasks:'Tasks',solutions:'Functions',models:'Models',resources:'Resources',diagnostics:'Diagnostics',general:'General',about:'About',rules:'Context',mcp:'Integrations',devices:'Devices',schedules:'Scheduled tasks',inbox:'Inbox',new:'New task',missing:'Page not found'};
   const title=hubTitle13(r)||(r.startsWith('studio/')?({'asr.transcribe':'Transcribe','audio.diarize':'Find speakers','ocr.document':'Read text','vision.describe':'Describe image','tts.speak':'Read aloud','image.remove_background':'Remove background','image.generate':'Create image','image.edit':'Edit image','image.upscale':'Upscale','text.rerank':'Rerank'}[r.slice(7)]||'Studio'):null)||(chatScreen.handles(r)?'Chat':null)||agentScreen.title(r)||pythonScreen.title(r)||titles[r]||(r.startsWith('agent-run/')?'Agent run':r.startsWith('agent/')?'Agent':r.startsWith('task/')?'Task':r.startsWith('solution/')?'Function':r.startsWith('schedule/')?'Schedule':r.startsWith('draft/')?'Draft':'Remote task');
   const source=overview13.sources.resources,life=source?.data?.lifecycle||state.resources?.lifecycle;
   const status=pythonScreen.environment?.state==='ready'?'Python ready':life?.queue_paused?'Paused':life?.execution_enabled?'Execution enabled':'Setup needed';
-  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.png" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="Main navigation">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarCollapsed?'Expand':'Collapse'} sidebar</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><span class="personal-status">${r!=='overview'&&experience.state&&!experience.state.completed&&!experience.state.dismissed?'<button class="personal-row-link personal-setup-link" data-setup="open">Finish setup</button>':experience.state?.completed||experience.state?.dismissed?'':status+(status==='Setup needed'?' · <a href="#setup">Set up</a>':'')}</span></div><div class="local-actions"><button class="button secondary" data-task-search aria-label="Search Personal" aria-keyshortcuts="Meta+K Control+K" title="Search Personal (⌘K)">Search Personal</button><button class="button secondary" data-action="theme" aria-label="Change theme">${icon('theme')}</button></div></header>`,content:`<div class="local-stack"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${title}</h1></div>${navigation13(r).subnav}${privacyUsage.notice()}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}<div class="personal-page-body" ${experience.open?'inert':''}>${page()}</div>${experience.wizard()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
+  const pageTitle=ui(title);
+  const sidebarLabel=ui(sidebarCollapsed?'Expand sidebar':'Collapse sidebar');
+  const searchLabel=ui('Search Personal');
+  const shortcut=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'⌘ K':'Ctrl K';
+  const pageName=pageTitle+' · splime Personal';
+  if(document.title!==pageName)document.title=pageName;
+  patchContent(app, renderConsoleFrame({ sidebar:`<aside class="sidebar local-sidebar"><div class="local-brand"><img src="/assets/assets/logo.png" alt="">splime <span class="personal-word">Personal</span></div><nav class="local-nav" aria-label="${ui('Main navigation')}">${navigation13(r).sidebar}</nav><button class="personal-sidebar-toggle" data-action="sidebar-toggle" aria-label="${sidebarLabel}" aria-expanded="${!sidebarCollapsed}">${icon(sidebarCollapsed?'sidebarExpand':'sidebarCollapse')}<span>${sidebarLabel}</span></button></aside>`, topbar:`<header class="local-topbar"><div class="personal-heading"><div class="personal-page-heading"><h1 id="route-title" tabindex="-1">${e(pageTitle)}</h1></div>${r!=='models'?taskWorkspace.activityLink():''}<span class="personal-status">${r!=='overview'&&experience.state&&!experience.state.completed&&!experience.state.dismissed?`<button class="personal-row-link personal-setup-link" data-setup="open">${ui('Finish setup')}</button>`:experience.state?.completed||experience.state?.dismissed?'':ui(status)+(status==='Setup needed'?' · <a href="#setup">Set up</a>':'')}</span></div><div class="local-actions"><button class="button secondary" data-task-search aria-keyshortcuts="Meta+K Control+K" title="${searchLabel} (${shortcut})"><span>${searchLabel}</span> <kbd>${shortcut}</kbd></button><button class="button secondary" data-action="theme" aria-label="${ui('Change theme')}" title="${ui('Change theme')}">${icon('theme')}</button></div></header>`,content:`<div class="local-stack">${navigation13(r).subnav}${privacyUsage.notice()}${state.message?`<section class="local-message local-error" role="alert">${e(state.message)}</section>`:''}<div class="personal-page-body" ${experience.open?'inert':''}>${page()}</div>${experience.wizard()}</div>` }).replace('class="console-shell"',`class="console-shell personal-density ${sidebarCollapsed?'sidebar-collapsed':''} route-${r.split('/')[0]}" data-render-key="${e(r)}"`));
+  processScreen.afterRender(app,processScroll);
   syncFilePickers(app);
+  syncControlGeometry(app);
   taskWorkspace.afterRender();
+  const currentTab=app.querySelector(':is(.local-subnav,.local-tabs) [aria-current]');
+  if(currentTab&&currentTab.getAttribute('href')!==oldSection){
+    const strip=currentTab.parentElement;
+    if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft+=currentTab.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-currentTab.offsetWidth)/2;
+  }
   for(const element of app.querySelectorAll('.sidebar,.local-topbar,.personal-page-heading,.local-subnav'))element.inert=experience.open||!!taskWorkspace.wizard||chatScreen.handles(route())&&chatScreen.settingsOpen;
   // These controls survive background Fleet readback as well as explicit
   // commands; distinct action ordinals keep detail and intent reads separate.
@@ -267,7 +298,7 @@ function applyOperation(result, correlation) {
 async function load(isCurrent = () => true) {
   const session = client.session, epoch = client.epoch;
   if (client.session && !state.buffers.has(client.session.installation_id) && state.buffers.size >= 8) throw new LocalError("buffer_capacity", 401);
-  const [plans, drafts, tasks, pending, caps, history, recommendations] = await Promise.all([client.call("/plans"), client.call("/drafts"), client.call("/tasks"), client.call("/intents/pending"), client.call("/capabilities"), client.call("/operations"),client.call("/model-recommendations",{method:"POST",body:{purpose:"answer",language:"en",manual:null}})]);
+  const [plans, drafts, tasks, pending, caps, history, recommendations] = await Promise.all([client.call("/plans"), client.call("/drafts"), client.call("/tasks"), client.call("/intents/pending"), client.call("/capabilities"), client.call("/operations"),client.call("/model-recommendations",{method:"POST",body:{purpose:"answer",language:"en",manual:null}}),languages.restore()]);
   if (!session || session !== client.session || epoch !== client.epoch || !isCurrent()) return;
   Object.assign(state, { plans, drafts, tasks, caps, history, recommendations, ready: true });
   privacyUsage.hydrate(client.session?.telemetry);
@@ -280,7 +311,7 @@ async function load(isCurrent = () => true) {
 }
 async function navigate() {
   canonicalRoute13();beginRoute13();
-  navigationGeneration += 1; homeActions.retire();privacyUsage.retire();hubScreen.retire(); taskWorkspace.retire();palette.close();chatScreen.retire();approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
+  navigationGeneration += 1; processScreen.remember();processScreen.retire();speechDefaults.retire();homeActions.retire();privacyUsage.retire();hubScreen.retire(); taskWorkspace.retire();palette.close();chatScreen.retire();approvedTools.retire(); nativeModels.retire(); pythonScreen.retire(); agentScreen.retire(); fleet112.retire(); models.retire(); solutions12.retire(); mcp14.retire(); context09.retire(); overview13.retire();
   const nav13=navigationGeneration;state.targetRead13=null;
   taskPoll = null;
   const r = route();
@@ -289,7 +320,7 @@ async function navigate() {
   if(hubScreen.handles(r)){await hubScreen.enter(r);finishRoute13(r,nav13);return;}
   if(chatScreen.handles(r)){if(!client.session){render();return;}await chatScreen.enter(r);finishRoute13(r,nav13);return;}
   if(r==='mcp'&&new URLSearchParams(location.hash.split('?')[1]||'').get('tab')==='remote'){await experience.loadProviders();finishRoute13(r,nav13);return;}
-  if(r==='general'){try{state.desktop=await client.call('/desktop');}catch{state.desktop=null;}}
+  if(r==='general'){try{state.desktop=await client.call('/desktop');}catch{state.desktop=null;}if(client.session)await speechDefaults.enter();}
   if(r==='devices'||r.startsWith('remote/')){if(!client.session){render();return;}rememberBuffer();await fleet112.enter(r.startsWith('remote/')?r.slice(7):null);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(r==='sandbox'){if(!client.session){render();return;}await sandboxScreen.enter();finishRoute13(r,nav13);return;}
   if (r === "resources") { state.resourceEditor = null; state.resourceTicks = 0; await Promise.all([refreshResources(true),hardResources.refresh()]); finishRoute13(r,nav13);return; }
@@ -298,6 +329,7 @@ async function navigate() {
   if (!client.session) { retireSave(); render(); return; }
   rememberBuffer();
   if(approvedTools.handles(r)){await approvedTools.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
+  if(processScreen.handles(r)){await processScreen.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(taskWorkspace.handles(r)){await taskWorkspace.enter(r);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(nativeModels.handles(r)){await nativeModels.enter();if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
   if(agentScreen.handles(r)){await agentScreen.enter(r);if(route()===r&&navigationGeneration===nav13){render();finishRoute13(r,nav13);}return;}
@@ -676,6 +708,7 @@ async function operationAction(action) {
 app.addEventListener('keydown',ev=>{
   if(route()==='overview'&&homeActions.keydown(ev))return;
   if(ev.target.closest?.('[role=tablist][aria-label="Agent tools"]')&&['ArrowLeft','ArrowRight','Home','End'].includes(ev.key)){ev.preventDefault();const task=ev.key==='End'||ev.key==='ArrowRight';agentScreen.toolsTab=task?'tasks':'functions';render();document.getElementById(task?'agent-task-tab':'agent-functions-tab')?.focus();return;}
+  if(processScreen.handles(route())&&processScreen.keydown?.(ev))return;
   if(taskWorkspace.keydown(ev))return;
   if(chatScreen.keydown(ev))return;
   if(!state.resourceEditor?.confirm||route()!=='resources')return;
@@ -690,10 +723,13 @@ app.addEventListener('focusout',ev=>{
 });
 app.addEventListener('paste',ev=>{if(taskWorkspace.presets.paste(ev))return;if(!schedule10.native.pasteString(ev))pythonScreen.pasteString(ev);});
 app.addEventListener("input", ev => {
+  if(processScreen.handles(route())&&processScreen.update(ev.target))return;
+  if(speechDefaults.input(ev.target))return;
   if(route()==='overview'&&homeActions.input(ev.target))return;
   if(privacyUsage.input(ev.target)||hubScreen.input(ev.target))return;
   if(ev.target.id==='workload-select'){const selected=ev.target.value;state.resources.workload_profiles.active=selected;render();return;}
   if(schedule10.native.input(ev.target))return;
+  if(ev.target.closest?.('.solve-panel')&&chatScreen.taskCode.input(ev.target))return;
   if(experience.input(ev.target)||codeChoices.input(ev.target)||taskWorkspace.input(ev.target))return;
   if(ev.target.id==='desktop-autostart'){client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}}).then(d=>{state.desktop=d;render();}).catch(showError);return;}
 
@@ -731,13 +767,19 @@ if(route()==='sandbox'&&sandboxScreen.input(ev.target))return;  if(pythonScreen.
   const button = app.querySelector('[data-action="queue"]'); if (button) button.disabled = true;
 });
 app.addEventListener('change',async ev=>{
+ if(ev.target.id==='interface-language'){await languages.save({select:ev.target.value});return;}
+ if(ev.target.id==='interface-pack'){syncFilePickers(app);await languages.preview(ev.target.files?.[0]);return;}
+ if(processScreen.handles(route())){if(ev.target.matches?.('[data-run-file]')){await processScreen.runFile(ev.target.dataset.runFile,ev.target.files?.[0]);return;}if(ev.target.matches?.('[data-process-files]')){await processScreen.files(Array.from(ev.target.files||[]));return;}if(processScreen.update(ev.target))return;}
+  if(speechDefaults.input(ev.target))return;
+  if(ev.target.type==='file')syncFilePickers(app);
+  if(ev.target.tagName==='SELECT')syncControlGeometry(app);
   if(ev.target.id==='hub-manifest-file'){await hubScreen.file(ev.target.files?.[0]);return;}
   if(privacyUsage.input(ev.target)||hubScreen.input(ev.target))return;
   if(ev.target.type==='file')ev.target.title=[...ev.target.files||[]].map(f=>f.name).join(', ');
   if(ev.target.dataset.nativeScheduleMedia){try{await schedule10.native.attach(ev.target.dataset.nativeScheduleMedia,ev.target.files);}catch(err){state.message=err.publicMessage||'Could not attach the selected files.';render();}return;}
   if(ev.target.id==='agent-media'){await pythonScreen.attachAgent(ev.target.files);return;}
   if(ev.target.dataset.functionMedia){await pythonScreen.attachFunction(ev.target.dataset.functionMedia,ev.target.files);return;}
-  if(ev.target.id==='chat-attachment'){await chatScreen.attach(ev.target.files?.[0]);return;}
+  if(ev.target.id==='chat-attachment'){const files=[...ev.target.files||[]];for(const file of files)await chatScreen.attach(file);if(ev.target.isConnected)ev.target.value='';return;}
   if(ev.target.dataset.spBinding){await taskWorkspace.presets.binding(ev.target);return;}
   if(await taskWorkspace.change(ev.target))return;
   if(ev.target.id==='model-import-file'){await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).upload(ev.target.files?.[0]);return;}
@@ -800,7 +842,7 @@ app.addEventListener("submit", async ev => {
   if(ev.target.id==='remote-provider'){ev.preventDefault();await experience.saveProvider(ev.target);return;}
 
   if(ev.target.id==='native-model-import-preview'){ev.preventDefault();await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).preview();return;}
-  if(ev.target.id==='native-model-import-create'){ev.preventDefault();await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).create();return;}
+  if(ev.target.id==='native-model-import-create'){ev.preventDefault();const screen=taskWorkspace.handles(route())?taskWorkspace:nativeModels;await screen.imports.create();screen.schedule();return;}
   if(ev.target.id==="native-model-generate"){ev.preventDefault();await nativeModels.action("generate");return;}
   if(ev.target.id==='registry-mcp-create'||ev.target.id==='model-api-create'){ev.preventDefault();await approvedTools.create(ev.target);return;}
   if(ev.target.id==="agent-answer"){ev.preventDefault();await agentScreen.answer(ev.target);return;}
@@ -819,6 +861,10 @@ app.addEventListener("submit", async ev => {
 
 });
 app.addEventListener("click", async ev => {
+  if(ev.target.id==='install-language'&&languages.pack){await languages.save({install:languages.pack});return;}
+  if(ev.target.id==='retry-languages'){await languages.restore();render();return;}
+ const processAction=ev.target.closest?.('[data-process]');if(processAction&&processScreen.handles(route())){ev.preventDefault();await processScreen.action(processAction.dataset.process,processAction.dataset.id);return;}
+ const modelChooser=ev.target.closest?.('a[data-model-chooser="studio"]');if(modelChooser&&route().startsWith('studio/')){ev.preventDefault();await taskWorkspace.openModelChooser(modelChooser.getAttribute('href'));return;}
  const usageAction=ev.target.closest?.("[data-usage-action]");if(usageAction){ev.preventDefault();await privacyUsage.action(usageAction.dataset.usageAction);return;}
  const hubAction=ev.target.closest?.("[data-hub-action]");if(hubAction){ev.preventDefault();await hubScreen.perform(hubAction.dataset.hubAction);return;}
  if(ev.target.closest?.('[data-recovery-dismiss]')){await client.call('/experience/recovery/dismiss',{method:'POST',body:{}});experience.recovery=null;render();return;}
@@ -838,7 +884,7 @@ app.addEventListener("click", async ev => {
  const chatRemoveMedia=ev.target.closest?.('[data-chat-remove-media]');if(chatRemoveMedia){ev.preventDefault();chatScreen.attachments=chatScreen.attachments.filter(m=>m.media_ref!==chatRemoveMedia.dataset.chatRemoveMedia);render();return;}
  const chatMedia=ev.target.closest?.('[data-chat-media]');if(chatMedia){ev.preventDefault();await chatScreen.attachmentTask(chatMedia.dataset.chatMedia,chatMedia.dataset.task);return;}
  const agentHost=ev.target.closest?.("[data-agent-host]");if(agentHost){ev.preventDefault();await codeChoices.proposalAction(agentHost.dataset.agentHost,agentHost.dataset.id);return;}
- const codeHost=ev.target.closest?.("[data-code-host]");if(codeHost){ev.preventDefault();await codeChoices.action(codeHost.dataset.codeHost,codeHost.dataset.id);return;}
+ const codeHost=ev.target.closest?.("[data-code-host]");if(codeHost){ev.preventDefault();await (codeHost.closest('.solve-panel')?chatScreen.taskCode:codeChoices).action(codeHost.dataset.codeHost,codeHost.dataset.id);return;}
  const search=ev.target.closest?.("[data-task-search]");if(search){ev.preventDefault();palette.open();return;}
  const homeAction=ev.target.closest?.('[data-home-action]');if(homeAction&&route()==='overview'){ev.preventDefault();await homeActions.action(homeAction.dataset.homeAction,homeAction.dataset.homeId);return;}
  const presetAction=ev.target.closest?.("[data-sp]");if(presetAction){ev.preventDefault();await taskWorkspace.presets.action(presetAction.dataset.sp,presetAction.dataset.id,presetAction);return;}
@@ -846,6 +892,7 @@ app.addEventListener("click", async ev => {
  const removeFunctionMedia=ev.target.closest?.('[data-function-media-remove]');if(removeFunctionMedia){ev.preventDefault();if(!pythonScreen.busy){const b=pythonScreen.buffer(),name=removeFunctionMedia.dataset.functionMediaRemove;delete b.values[name];delete b.raw[name];delete b.mediaMetadata?.[name];b.operation=null;render();}return;}
  const setupAction=ev.target.closest?.('[data-setup]');if(setupAction){ev.preventDefault();await experience.action(setupAction.dataset.setup);return;}
  const leaveSetup=ev.target.closest?.('[data-setup-leave]');if(leaveSetup){ev.preventDefault();await experience.action('close');location.hash='models';return;}
+ const speechAction=ev.target.closest?.('[data-speech-defaults-action]');if(speechAction){ev.preventDefault();await speechDefaults.action(speechAction.dataset.speechDefaultsAction);return;}
  const chatAction=ev.target.closest?.('[data-chat]');if(chatAction){ev.preventDefault();await chatScreen.action(chatAction.dataset.chat,chatAction.dataset.id,chatAction);return;}
  const providerAction=ev.target.closest?.('[data-chat-provider]');if(providerAction){ev.preventDefault();await experience.providerAction(providerAction.dataset.chatProvider,providerAction.dataset.id);return;}
  const desktopAction=ev.target.closest?.('[data-desktop]');if(desktopAction){ev.preventDefault();const owner=resultOwner();if(desktopAction.dataset.desktop==='uninstall'&&(!await ownerDialog({title:'Uninstall desktop launcher?',message:'Remove this Personal launcher and its autostart entry. Saved conversations and the Personal home remain on disk.',action:'Uninstall launcher',destructive:true})||!ownsNavigation(owner)))return;try{state.desktop=await client.call('/desktop/'+desktopAction.dataset.desktop,{method:'POST',body:{}});render();}catch(error){state.message=error.publicMessage||'Desktop integration could not be changed.';render();}return;}
@@ -853,7 +900,7 @@ app.addEventListener("click", async ev => {
  const mountAction=ev.target.closest?.('[data-sandbox-mount-add],[data-sandbox-mount-remove]');if(mountAction){ev.preventDefault();if(route()==='sandbox')sandboxScreen.input(mountAction);else if(!agentScreen.input(mountAction))pythonScreen.input(mountAction);return;}
  if(ev.target.closest?.('[data-import-file-choose]')){ev.preventDefault();document.getElementById('model-import-file')?.click();return;}
  if(ev.target.closest?.('[data-python-file]')){ev.preventDefault();document.getElementById('python-upload')?.click();return;}
- const nativeModelAction=ev.target.closest?.("[data-native-model]");if(nativeModelAction){ev.preventDefault();if(taskWorkspace.handles(route())&&taskWorkspace.imports.open){const a=nativeModelAction.dataset.nativeModel;if(a.startsWith('import-')){await taskWorkspace.imports.action(a.slice(7),nativeModelAction.dataset.nativeModelId);taskWorkspace.schedule();return;}if(a==='select'){taskWorkspace.imports.open=false;taskWorkspace.url('model',nativeModelAction.dataset.nativeModelId);return;}}await nativeModels.action(nativeModelAction.dataset.nativeModel,nativeModelAction.dataset.nativeModelId);return;}
+ const nativeModelAction=ev.target.closest?.("[data-native-model]");if(nativeModelAction){ev.preventDefault();if(taskWorkspace.handles(route())&&taskWorkspace.imports.open){const a=nativeModelAction.dataset.nativeModel;if(a.startsWith('import-')){await taskWorkspace.imports.action(a.slice(7),nativeModelAction.dataset.nativeModelId);taskWorkspace.schedule();return;}if(a==='select'){await taskWorkspace.action('open-imported',nativeModelAction.dataset.nativeModelId);return;}}await nativeModels.action(nativeModelAction.dataset.nativeModel,nativeModelAction.dataset.nativeModelId);return;}
  const registryAction=ev.target.closest?.('[data-registry-mcp]');if(registryAction){ev.preventDefault();await approvedTools.action(registryAction.dataset.registryMcp,registryAction.dataset.id);return;}
  const questionOption=ev.target.closest?.("[data-question-option]");if(questionOption){ev.preventDefault();agentScreen.chooseAnswer(Number(questionOption.dataset.questionOption));document.getElementById("agent-answer-text")?.focus();return;}
  const agentAction=ev.target.closest?.("[data-agent-action]");if(agentAction){ev.preventDefault();await agentScreen.action(agentAction.dataset.agentAction,agentAction.dataset.id);return;}
@@ -963,10 +1010,11 @@ setInterval(()=>{if(client.session&&state.ready&&document.visibilityState==="vis
 document.addEventListener?.('keydown',ev=>{if(['Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)&&document.documentElement?.dataset)document.documentElement.dataset.input='keyboard';});
 document.addEventListener?.('pointerdown',()=>{if(document.documentElement?.dataset)document.documentElement.dataset.input='pointer';});
 
-function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>Desktop launcher</h2><p>${d?.installed?'Installed for this Personal home.':'Open this Personal home from an icon.'}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${d?.installed?'Uninstall launcher':'Install desktop launcher'}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>Start splime at login (optional)</label>`:''}</section>`;}
+function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>${ui('Desktop launcher')}</h2><p>${ui(d?.installed?'Installed for this Personal home.':'Open this Personal home from an icon.')}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${ui(d?.installed?'Uninstall launcher':'Install desktop launcher')}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>${ui('Start splime at login (optional)')}</label>`:''}</section>`;}
 app.addEventListener('change',async ev=>{if(ev.target.id==='desktop-autostart'){try{state.desktop=await client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}});render();}catch(error){state.message=error.publicMessage||'Autostart could not be changed.';render();}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route()))chatScreen.schedule();});
 document.addEventListener('keydown',ev=>{
+ if(ev.defaultPrevented)return;
  if(!experience.open)return;
  const dialog=document.querySelector('.personal-wizard');if(!dialog)return;
  if(ev.key==='Escape'){ev.preventDefault();experience.action('close');return;}
@@ -978,3 +1026,5 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 document.addEventListener('visibilitychange',()=>{if(client.session&&taskWorkspace.handles(route()))taskWorkspace.schedule();});
 
 document.addEventListener('visibilitychange',()=>{if(client.session&&pythonScreen.handles(route()))pythonScreen.poll(route(),pythonScreen.h.owner());});
+
+document.addEventListener('visibilitychange',()=>{if(client.session&&processScreen.handles(route()))processScreen.schedule();});

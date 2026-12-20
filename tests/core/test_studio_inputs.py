@@ -28,7 +28,7 @@ def test_inputs_are_task_scoped_validated_and_preserved_during_readiness_refresh
       calls=[];await w.run('owner');assert.equal(calls.length,0,'Invalid files must not upload or dispatch');
       await w.change({id:'studio-files',dataset:{},files:[audio]});assert.equal(w.inputError(),'');
       w.options.language='en';calls=[];await w.refreshReadiness();
-      assert.deepEqual(calls,['/local-ai/tasks']);assert.equal(w.files[0],audio);assert.equal(w.options.language,'en');
+      assert.deepEqual(calls,['/local-ai/tasks','/local-ai/catalog?scope=my&limit=100&offset=0']);assert.equal(w.files[0],audio);assert.equal(w.options.language,'en');
       assert.equal(scheduled.at(-1)[1],5000);
       document.visibilityState='hidden';calls=[];w.schedule();await w.refreshReadiness();assert.equal(calls.length,0);
       document.visibilityState='visible';w.retire();route='studio/vision.describe';location.hash='#'+route;await w.enter();
@@ -45,7 +45,8 @@ def test_inputs_are_task_scoped_validated_and_preserved_during_readiness_refresh
       w.reset();assert.equal(w.drafts.size,0,'Session retirement must clear all drafts');
       w.catalog={profiles:[],facet_counts:{}};w.preferences={};
       assert.match(w.models(),/data-tm="import"/);assert.ok(!w.models().includes('mode=advanced">Import'));
-      await w.action('import');assert.equal(w.imports.open,true);
+      await w.action('import');assert.equal(w.imports.open,true);assert.equal(w.imports.draft.kind,'bundle');
+      await w.imports.action('close');await w.action('import-local');assert.equal(w.imports.open,true);assert.equal(w.imports.draft.kind,'local');
       const imported=w.models();assert.match(imported,/Choose model file/);assert.match(imported,/Hugging Face/);assert.equal(w.imports.draft.placement,'docker');
       w.imports.review={files:[],total_bytes:32,license:'MIT',notice:'Fixture preview',risk_tier:'B'};
       assert.match(w.models(),/In Docker · Recommended/);

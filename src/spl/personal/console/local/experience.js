@@ -1,14 +1,32 @@
+import {translated} from './ui-copy.js';
 /** Guided front end over the existing setup actions; never auto-prepares. */
 import {escapeText as e,operationKey} from './client.js';
 import {humanBytes} from './density.js';
 import {gpuSetup} from './gpu.js';
+const providers=[
+ ['OpenAI','https://api.openai.com/v1','openai'],
+ ['Google Gemini','https://generativelanguage.googleapis.com/v1beta/openai','minimal'],
+ ['Anthropic Claude','https://api.anthropic.com/v1','minimal'],
+ ['Mistral AI','https://api.mistral.ai/openai/v1','minimal'],
+ ['Groq','https://api.groq.com/openai/v1','minimal'],
+ ['DeepSeek','https://api.deepseek.com/v1','minimal']
+];
+const label=(ru,en)=>translated(en)??(globalThis.document?.documentElement?.lang?.startsWith('ru')?ru:en);
 const steps=['Python environment','Graphics','Docker sandbox','Where should models run?','Starter model','Server connection (optional)','Ready to go'];
 export class ExperienceScreen {
  constructor(client,h){this.client=client;this.h=h;this.reset();}
- reset(){this.state=null;this.recovery=null;this.modelPlacement='docker';this.hostConfirmed=false;this.placementSaved=false;this.open=false;this.error='';this.serverResult=null;this.serverTesting=false;this.serverSequence=0;this.serverDraft={};this.desktop=null;this.returnFocus=null;this.starters=[];this.providerModels=[];this.providers=[];this.providerResult='';this.providerResults={};this.removeProvider=null;}
+ reset(){this.transitioning=false;this.state=null;this.recovery=null;this.modelPlacement='docker';this.hostConfirmed=false;this.placementSaved=false;this.open=false;this.error='';this.serverResult=null;this.serverTesting=false;this.serverSequence=0;this.serverDraft={};this.desktop=null;this.returnFocus=null;this.starters=[];this.providerModels=[];this.providers=[];this.providerResult='';this.providerResults={};this.removeProvider=null;}
  async offer(){const session=this.client.session;const state=await this.client.call('/experience/setup/offer',{method:'POST',body:{}});if(this.client.session!==session)return;this.state=state;this.recovery=state.recovery;if(state.open)await this.show();}
  recoveryBanner(){const n=this.recovery;if(!n)return '';return `<section class="local-message" role="status" aria-label="Previous session recovery"><h2>Personal recovered after an unexpected stop</h2><p>${e(new Date(n.started_at*1000).toLocaleString('en-US'))} · ${e(n.reason)}</p>${n.cleanup.map(m=>`<p>${e(m.profile_id)} · ${e(m.message)}</p>`).join('')}<p>Use GPU, reduce context, choose a smaller model, or close other apps.</p><button class="button secondary" data-recovery-dismiss>Dismiss</button></section>`;}
- input(t){if(!t.dataset?.setupPlacement)return false;if(t.dataset.setupPlacement==='host')this.hostConfirmed=t.checked;else this.modelPlacement=t.value;this.placementSaved=false;this.h.render();return true;}
+ input(t){
+  if(t.id==='provider-template'){
+   const [name,url,protocol]=providers[t.value]||['','','compatible'],f=t.form.elements;
+   f.namedItem('name').value=name;f.base_url.value=url;f.protocol.value=protocol;
+   f.api_key.value='';f.studio_model.value='';f.confirm_studio.checked=false;
+   return true;
+  }
+  if(t.name==='base_url'&&t.form?.id==='remote-provider'){t.form.elements.api_key.value='';return true;}
+  if(!t.dataset?.setupPlacement)return false;if(t.dataset.setupPlacement==='host')this.hostConfirmed=t.checked;else this.modelPlacement=t.value;this.placementSaved=false;this.h.render();return true;}
  async show(){
   const session=this.client.session;this.returnFocus=document.activeElement;this.open=true;this.loading=true;this.error='';this.h.render();
   try{
@@ -21,7 +39,11 @@ export class ExperienceScreen {
    if(results[1].status==='rejected')this.setupErrors.starters='Starter suggestions could not be read.';
   }finally{if(this.client.session===session){this.loading=false;this.h.render();queueMicrotask(()=>document.getElementById('setup-wizard-title')?.focus());}}
  }
- async action(action){const session=this.client.session;this.error='';
+ async action(action){
+  if(this.transitioning)return;
+  const session=this.client.session;this.error='';
+  const move=['back','next','skip','finish','dismiss','close','model-placement'].includes(action);
+  if(move){this.transitioning=true;this.h.render();}
   try{
    if(action==='open'){await this.show();return;}
    if(action==='close'&&!this.state){this.open=false;this.h.render();return;}
@@ -36,6 +58,7 @@ export class ExperienceScreen {
    if(action==='desktop-install'){this.desktop=await this.client.call('/desktop/install',{method:'POST',body:{}});}
    if(action==='rescan'){await this.h.python.action('rescan-hardware');}
   }catch(err){this.error=err.publicMessage||'Setup could not be updated. Your local features remain available.';}
+  finally{if(move&&this.client.session===session)this.transitioning=false;}
   if(this.client.session===session)this.h.render();
  }
  async server(form,connect=false){const data=new FormData(form),body=Object.fromEntries(['server_url','user_token','machine_token','machine_id','display_name'].map(k=>[k,data.get(k)||''])),sequence=++this.serverSequence,session=this.client.session;
@@ -54,10 +77,65 @@ export class ExperienceScreen {
   `<h3>Where should models run?</h3><label><input type="radio" name="setup-placement" data-setup-placement="placement" value="docker" ${this.modelPlacement==='docker'?'checked':''}>In Docker · Recommended</label><p>Models run in an isolated runtime with no network and read-only model files.${hardware?.os==='Darwin'||hardware?.platform?.os==='Darwin'?'<strong> Docker on macOS is CPU-only; host Metal is a separate placement.</strong>':''}</p><label><input type="radio" name="setup-placement" data-setup-placement="placement" value="host" ${this.modelPlacement==='host'?'checked':''}>On this computer · At your own risk</label>${this.modelPlacement==='host'?`<p>Uses available Metal, CUDA, Vulkan or CPU. This runtime has your user permissions and is not isolated.</p><label><input type="checkbox" data-setup-placement="host" ${this.hostConfirmed?'checked':''}>I understand this runtime is not isolated and I accept the risk.</label>`:''}<button class="button secondary" data-setup="model-placement" ${this.modelPlacement==='host'&&!this.hostConfirmed?'disabled':''}>Confirm model placement</button>${this.placementSaved?'<p role="status">Model placement saved.</p>':''}`,
   `<h3>Choose a starter model</h3><p>Start with an already cached model where possible. These suggestions fit current free memory. Review current free memory, exact files and licenses in Models before agreeing to download.</p>${models.map(m=>`<p><strong>${e(m.title)}</strong> · ${humanBytes(m.files.reduce((n,f)=>n+f.bytes,0))} · ${e(m.license)} · ${e(m.state==='ready'?'Ready':m.state==='in_cache'?'In cache':'Not downloaded')}</p><p>${e(m.recommendation_reason)}</p>`).join('')||`<p role="status">${e(this.starterStatus?.message||'Starter suggestions could not be confirmed. Retry, or review Graphics and placement.')}</p><button class="button secondary" data-setup="starter-refresh">Check suggestions again</button>`}<a class="button secondary" href="#models" data-setup-leave>Review models and download</a>`,this.serverForm(),
   `<h3>What works now</h3><ul><li>Functions: ${p.environment?.state==='ready'?'Python ready — Library → Functions':'finish Python setup to run your functions'}</li><li>Chat: ${models.some(m=>m.state==='ready')?'a starter model is ready — open Chat':'verify and set up a model in Library → Models, or add a remote provider'}</li><li>Setup can be reopened at any time in Settings.</li></ul><h3>Open splime from your desktop</h3><p>Install a launcher for this Python environment and Personal home. Autostart stays off. The optional desktop extra adds a tray icon and app window when available.</p><button class="button secondary" data-setup="desktop-install">Install desktop launcher</button>${this.desktop?'<p role="status">Launcher installed in your Applications. You can uninstall it with splime-personal desktop uninstall.</p>':''}`];
- return `<div class="personal-modal-backdrop"><section class="personal-dialog personal-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-wizard-title"><header><h2 id="setup-wizard-title" tabindex="-1">Set up splime on this computer</h2><button class="button secondary" data-setup="close" aria-label="Close setup">Close</button></header><p>Step ${s+1} of ${steps.length} · ${steps[s]}</p><progress max="7" value="${s+1}" aria-label="Setup progress"></progress>${this.error?`<p role="alert">${e(this.error)}</p>`:''}${Object.entries(setupErrors).map(([name,message])=>`<p role="alert">${e(name)}: ${e(message)}</p>`).join('')}${Object.keys(setupErrors).length?'<button class="button secondary" data-setup="open">Retry setup information</button>':''}${pages[s]}<footer class="local-actions">${s?'<button class="button secondary" data-setup="back">Back</button>':''}${s<6?'<button class="button secondary" data-setup="skip">Skip this step</button><button class="button primary" data-setup="next">Next</button>':'<button class="button primary" data-setup="finish">Finish setup</button>'}<button class="button secondary" data-setup="dismiss">Don't show again</button></footer></section></div>`;
+ const disabled=this.transitioning?'disabled':'';
+ return `<div class="personal-modal-backdrop"><section class="personal-dialog personal-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-wizard-title" ${this.transitioning?'aria-busy="true"':''}><header><h2 id="setup-wizard-title" tabindex="-1">Set up splime on this computer</h2><button class="button secondary" data-setup="close" ${disabled} data-render-key="setup-close" aria-label="Close setup">Close</button></header><p>Step ${s+1} of ${steps.length} · ${steps[s]}</p><progress max="7" value="${s+1}" aria-label="Setup progress"></progress>${this.error?`<p role="alert">${e(this.error)}</p>`:''}${Object.entries(setupErrors).map(([name,message])=>`<p role="alert">${e(name)}: ${e(message)}</p>`).join('')}${Object.keys(setupErrors).length?'<button class="button secondary" data-setup="open">Retry setup information</button>':''}${pages[s]}<footer class="local-actions">${s?`<button class="button secondary" data-setup="back" ${disabled} data-render-key="setup-back">Back</button>`:''}${s<6?`<button class="button secondary" data-setup="skip" ${disabled} data-render-key="setup-skip">Skip this step</button><button class="button primary" data-setup="next" ${disabled} data-render-key="setup-next">Next</button>`:`<button class="button primary" data-setup="finish" ${disabled} data-render-key="setup-finish">Finish setup</button>`}<button class="button secondary" data-setup="dismiss" ${disabled} data-render-key="setup-dismiss">Don't show again</button></footer></section></div>`;
  }
  async loadProviders(){this.providers=await this.client.call('/chat-providers');this.h.render();}
- async saveProvider(form){const data=new FormData(form),body=Object.fromEntries(['name','base_url','api_key'].map(k=>[k,data.get(k)]));form.querySelector('[name=api_key]').value='';try{await this.client.call('/chat-providers',{method:'POST',body});this.providerResult='Provider saved. Test the connection, then choose its model in Chat.';await this.loadProviders();}catch(err){this.providerResult=err.publicMessage||'The provider could not be saved.';this.h.render();}}
- remoteForm(){return `<section class="local-card"><h2>Remote models</h2><p>OpenAI-compatible API only. Messages leave this computer when you choose a remote chat. Keys stay in the secret store; no automatic fallback.</p>${this.providerResult?`<p role="status">${e(this.providerResult)}</p>`:''}<form id="remote-provider" class="local-form"><label>Name<input name="name" required maxlength="100" placeholder="My provider"></label><label>Base URL<input name="base_url" type="url" required placeholder="https://api.example.com/v1" autocomplete="off"></label><label>API key<input name="api_key" type="password" required autocomplete="off" spellcheck="false"></label><button class="button primary">Save provider</button></form>${this.providers.map(p=>`<article><h3>${e(p.name)}</h3><p>${e(p.base_url)}</p><button class="button secondary" data-chat-provider="test" data-id="${e(p.id)}">Test connection</button><button class="button secondary" data-chat-provider="delete" data-id="${e(p.id)}">Remove provider</button>${this.providerResults[p.id]?`<p role="status">${e(this.providerResults[p.id])}</p>`:''}${this.removeProvider===p.id?`<div role="group" aria-label="Confirm provider removal"><p>Remove this provider and its stored key? Saved conversations remain readable and will show Provider removed.</p><button class="button secondary" data-chat-provider="confirm-delete" data-id="${e(p.id)}">Remove provider and key</button><button class="button secondary" data-chat-provider="cancel-delete">Keep provider</button></div>`:''}</article>`).join('')}<p><a href="#chat">Open Chat</a> — choose a listed model or enter a model ID.</p></section>`;}
- async providerAction(action,id){try{if(action==='delete'){this.removeProvider=id;this.h.render();return;}if(action==='cancel-delete'){this.removeProvider=null;this.h.render();return;}if(action==='confirm-delete'){await this.client.call('/chat-providers/'+id,{method:'DELETE',body:{}});this.removeProvider=null;}else{const value=await this.client.call('/chat-providers/'+id+'/test',{method:'POST',body:{},timeoutMs:25000});this.providerResults[id]='Connection works · '+value.models.length+' models. You may also enter a model ID manually.';}await this.loadProviders();}catch(err){this.providerResults[id]=err.publicMessage||'The provider did not respond. Check the URL and key.';this.h.render();}}
+ async saveProvider(form){const data=new FormData(form),body=Object.fromEntries(['name','base_url','api_key','protocol','planning','studio_model'].map(k=>[k,data.get(k).trim()]));
+  body.confirm_studio=data.has('confirm_studio');
+  if(body.studio_model&&!body.confirm_studio){const box=form.elements.confirm_studio;box.closest('details').open=true;box.required=true;box.reportValidity();box.required=false;return;}
+  form.querySelector('[name=api_key]').value='';try{await this.client.call('/chat-providers',{method:'POST',body});form.reset();this.providerResult=label('Подключение сохранено. Обновите список моделей или укажите ID в чате.','Provider saved. Refresh the model list or enter a model ID in Chat.');await this.loadProviders();}catch(err){this.providerResult=err.publicMessage||'The provider could not be saved.';this.h.render();}}
+ remoteForm(){
+  const tr=label;
+  return `<section class="local-card remote-setup"><h2>${tr('Внешние модели','Remote models')}</h2>
+  <p>${tr('Планируйте в облаке и сохраняйте процессы на этом компьютере. Нужен ключ API провайдера. За запросы может взиматься плата.','Plan in the cloud and save workflows on this computer. Bring a provider API key. Usage charges may apply.')}</p>
+  ${this.providerResult?`<p role="status">${e(this.providerResult)}</p>`:''}
+  ${this.providers.map(p=>`<article class="remote-connection"><h3>${e(p.name)}</h3>
+  <p>${e(p.base_url)} · ${e(p.protocol||'compatible')} · ${e(p.planning||'tools')}${p.studio_model?` · Studio ↗ ${e(p.studio_model)}`:''}</p>
+  <div class="local-actions"><a class="button primary" href="#chat">${tr('Перейти в чат','Open Chat')}</a>
+  <button class="button secondary" data-chat-provider="test" data-id="${e(p.id)}">${tr('Обновить список моделей','Test connection')}</button>
+  <button class="button secondary" data-chat-provider="delete" data-id="${e(p.id)}">${tr('Отключить','Remove provider')}</button></div>
+  <details class="probe-model"><summary>${tr('Проверить возможности модели','Test model capabilities')}</summary>
+  <div class="local-form"><label>${tr('Идентификатор модели','Model ID')}<input id="probe-model-${e(p.id)}" maxlength="256" list="probe-options-${e(p.id)}" value="${e(p.probes?.[0]?.model||p.studio_model||'')}" required></label>
+  <datalist id="probe-options-${e(p.id)}">${(p.models||[]).map(id=>`<option value="${e(id)}"></option>`).join('')}</datalist>
+  <label>${tr('Что проверить','Capability')}<select id="probe-feature-${e(p.id)}">
+  <option value="text">${tr('Потоковый текст','Streaming text')}</option><option value="json">JSON</option><option value="tools">${tr('Вызов инструмента','Tool call')}</option></select></label>
+  <p>${tr('Один тестовый запрос до 256 токенов ответа. Возможна оплата. История и файлы остаются на устройстве.','One synthetic request with up to 256 output tokens. Charges may apply. No chat history or files are sent.')}</p>
+  <button class="button secondary" data-chat-provider="probe" data-id="${e(p.id)}">${tr('Отправить тестовый запрос','Send test request')}</button></div></details>
+  ${(p.probes||[]).filter(r=>r.adapter===1).slice(0,6).map(r=>`<p>${e(r.model)} · ${e(r.feature)} · ${r.passed?tr('Подтверждено','Passed'):tr('Не подтверждено','Unconfirmed')+' · '+e(r.code)} · ${e(new Date(r.checked_at*1000).toLocaleString())}</p>`).join('')}
+  ${this.providerResults[p.id]?`<p role="status">${e(this.providerResults[p.id])}</p>`:''}
+  ${this.removeProvider===p.id?`<div role="group"><p>${tr('Удалить подключение и ключ? Чаты сохранятся. Связанные внешние шаги остановятся.','Remove this provider and key? Saved chats remain readable. Bound external steps will stop.')}</p>
+  <button class="button secondary" data-chat-provider="confirm-delete" data-id="${e(p.id)}">${tr('Удалить подключение и ключ','Remove provider and key')}</button>
+  <button class="button secondary" data-chat-provider="cancel-delete">${tr('Отмена','Keep provider')}</button></div>`:''}</article>`).join('')}
+  <form id="remote-provider" class="local-form"><h3>${tr('Новое подключение','New connection')}</h3>
+  <div class="remote-pair"><label>${tr('Провайдер','Provider')}<select id="provider-template">
+  <option value="">${tr('Свой адрес API','Custom API endpoint')}</option>
+  ${providers.map(([name],i)=>`<option value="${i}">${name}</option>`).join('')}</select></label>
+  <label>${tr('Название подключения','Connection name')}<input name="name" required maxlength="100" placeholder="${tr('Рабочий аккаунт','Work account')}"></label></div>
+  <label>${tr('Базовый адрес API','Base URL')}<input name="base_url" type="url" required placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></label>
+  <label>${tr('Ключ API','API key')}<input name="api_key" type="password" required autocomplete="off" spellcheck="false"></label>
+  <p class="local-muted">${tr('Проверьте адрес перед вводом ключа. Ключ хранится отдельно от чатов. Сохранение не отправляет запросов.','Check the address before entering your key. Keys are stored separately from chats. Saving makes no network request.')}</p>
+  <details><summary>${tr('Протокол и планирование','Protocol and planning')}</summary>
+  <label>${tr('Параметры Chat Completions','Chat Completions options')}<select name="protocol"><option value="compatible">Compatible · max_tokens</option><option value="openai">OpenAI · max_completion_tokens</option><option value="minimal">${tr('Минимум параметров','Minimal options')} · max_tokens</option></select></label>
+  <label>${tr('Планирование задач','Task planning')}<select name="planning"><option value="json">${tr('JSON с проверкой в SPLIME','JSON with local validation')}</option><option value="tools">${tr('Вызовы инструментов','Tool calls')}</option></select></label>
+  <p>${tr('Нужен потоковый ответ. Для создания функций нужна поддержка вызовов инструментов. Возможности зависят от модели.','Requires streaming. Creating functions also requires tool calls. Availability varies by model.')}</p></details>
+  <details><summary>${tr('Модель для текстового шага Studio','Text model for Studio')}</summary>
+  <label>${tr('ID модели для Studio','Studio model ID')}<input name="studio_model" maxlength="256" autocomplete="off" spellcheck="false"></label>
+  <label class="remote-opt"><input name="confirm_studio" type="checkbox">${tr('Добавить модель в Studio. Перед отправкой текста я подтвержу каждый запуск вручную.','Make this model available in Studio. I will confirm each run that sends process text.')}</label></details>
+  <button class="button primary">${tr('Сохранить подключение','Save provider')}</button></form></section>`;
+ }
+ async providerAction(action,id){try{
+  if(action==='probe'){
+   const model=document.getElementById('probe-model-'+id),feature=document.getElementById('probe-feature-'+id);
+   if(!model.reportValidity()||this.probing)return;
+   const button=model.closest('details').querySelector('button');
+   this.probing=true;button.disabled=true;
+   try{
+    const result=await this.client.call('/chat-providers/'+id+'/probe',{method:'POST',body:{model:model.value.trim(),feature:feature.value,confirm:true},timeoutMs:47000});
+    this.providerResults[id]=result.passed?label('Проверка пройдена','Test passed'):label('Проверка не пройдена','Test failed');
+    await this.loadProviders();
+   }finally{this.probing=false;button.disabled=false;}
+   return;
+  }
+  if(action==='delete'){this.removeProvider=id;this.h.render();return;}if(action==='cancel-delete'){this.removeProvider=null;this.h.render();return;}if(action==='confirm-delete'){await this.client.call('/chat-providers/'+id,{method:'DELETE',body:{}});this.removeProvider=null;}else{const value=await this.client.call('/chat-providers/'+id+'/test',{method:'POST',body:{},timeoutMs:25000});this.providerResults[id]=label('Моделей в списке — '+value.models.length+'. Можно указать ID вручную.','Connection works · '+value.models.length+' models. You may also enter a model ID manually.');}await this.loadProviders();}catch(err){this.providerResults[id]=err.publicMessage||'The provider did not respond. Check the URL and key.';this.h.render();}}
 }

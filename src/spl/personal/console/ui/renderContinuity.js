@@ -3,6 +3,8 @@ export function captureRenderContinuity(document, window) {
   const selector = focusSelector(active);
   const selection = selectionState(active);
   return {
+    element: active,
+    route: globalThis.location?.hash,
     selector,
     selection,
     elementScrollLeft: Number(active?.scrollLeft || 0),
@@ -14,12 +16,13 @@ export function captureRenderContinuity(document, window) {
 
 export function restoreRenderContinuity(document, window, continuity) {
   if (!continuity) return;
-  const target = continuity.selector
+  if (continuity.route !== globalThis.location?.hash) return;
+  const target = continuity.element?.isConnected ? continuity.element : continuity.selector
     ? document?.querySelector?.(continuity.selector)
     : null;
   if (target && typeof target.focus === "function") {
     target.focus({ preventScroll: true });
-    if (continuity.selection && typeof target.setSelectionRange === "function") {
+    if (continuity.selection && typeof target.setSelectionRange === "function" && (target.nodeName==='TEXTAREA'||['text','search','url','tel','password',undefined].includes(target.type))) {
       target.setSelectionRange(
         continuity.selection.start,
         continuity.selection.end,
@@ -80,6 +83,16 @@ function selectionState(element) {
 function focusSelector(element) {
   if (!element || element === globalThis.document?.body) return "";
   if (element.id) return `#${cssEscape(element.id)}`;
+  // Editors throughout Personal use data addresses, including controls outside
+  // forms. Retain the complete address: a port name alone is not unique.
+  const address = Array.from(element.attributes || [])
+    .filter(attr => (attr.name==='name'||attr.name.startsWith('data-')) && attr.name !== 'data-render-key')
+    .map(attr => `[${attr.name}="${cssEscape(attr.value)}"]`).join('');
+  if (address) {
+    const scope = element.closest?.('[data-render-key],form[id],fieldset[id]');
+    const prefix = scope?.id ? `#${cssEscape(scope.id)} ` : scope?.getAttribute?.('data-render-key') ? `[data-render-key="${cssEscape(scope.getAttribute('data-render-key'))}"] ` : '';
+    return prefix + element.tagName.toLowerCase() + address;
+  }
   const action = element.dataset?.action;
   const scope = element.dataset?.scope;
   if (action && scope) {

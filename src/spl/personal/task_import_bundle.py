@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import stat
 import struct
 import time
 from .database import safe_directory
@@ -128,7 +129,7 @@ def preview(manager,value):
 
 
 def copy(manager,job):
-    owner=manager.owner;base=owner.profile(job['review']['contract_profile']);directory=manager.managed(job['id']);os.close(safe_directory(directory));components=[];total=0
+    owner=manager.owner;base=owner.profile(job['review']['contract_profile']);directory=manager.managed(job['id']);os.close(safe_directory(directory));components=[];total=0;checkpoint=[]
     if base['revision']!=job['review']['contract_revision']:error('import_contract_changed','The adapter contract changed. Review the bundle again.')
     with (owner.cache/'download.lock').open('a') as lease:
         fcntl.flock(lease,fcntl.LOCK_EX)
@@ -136,14 +137,30 @@ def copy(manager,job):
             if manager.stop.is_set():manager._save(job,state='cancelled',error='Bundle import stopped. Source files are kept.');return
             if f['kind']=='cached_component':components.append(deepcopy(f['component']));continue
             name=f['role']+Path(f['filename']).suffix.lower();target=directory/name;h=hashlib.sha256();count=0;last=0
-            with local_file(f['path'],f['stat_identity'],allowed_suffixes={target.suffix}) as (source,stamp),target.open('xb') as out:
-                while chunk:=source.read(1<<20):
-                    if manager.stop.is_set():manager._save(job,state='cancelled',error='Bundle import stopped. Partial managed files and source are kept.');return
-                    out.write(chunk);h.update(chunk);count+=len(chunk)
-                    if time.monotonic()-last>.2:manager._save(job,completed_bytes=total+count);last=time.monotonic()
-                out.flush();os.fsync(out.fileno())
-                if identity(os.fstat(source.fileno()))!=stamp or count!=f['bytes']:error('import_source_changed','A component changed during import. Review the original again.')
+            prior=next((c for c in job.get('completed_files',[]) if c.get('managed_name')==name),None)
+            if prior:
+                if any(prior.get(k)!=f.get(k) for k in ('role','path','stat_identity','bytes','format')):error('import_managed_changed','The saved component no longer matches this bundle review.',409)
+                with local_file(str(target),allowed_suffixes={target.suffix}) as (source,stamp):
+                    while chunk:=source.read(1<<20):
+                        if manager.stop.is_set():manager._save(job,state='cancelled',error='Bundle verification stopped. Managed components are kept.');return
+                        h.update(chunk);count+=len(chunk)
+                        if time.monotonic()-last>.2:manager._save(job,transfer_state='verifying',completed_bytes=total+count);last=time.monotonic()
+                    if identity(os.fstat(source.fileno()))!=stamp or count!=f['bytes'] or h.hexdigest()!=prior['sha256']:error('import_managed_changed','The saved managed component changed. No file was removed.',409)
+            else:
+                if target.exists() or target.is_symlink():
+                    stamp=job.get('partial_identity',{}).get(name);info=target.lstat()
+                    if not stamp or not stat.S_ISREG(info.st_mode) or str(info.st_dev)!=stamp['device'] or str(info.st_ino)!=stamp['inode']:error('import_managed_changed','An unrecognized managed component blocks resuming this bundle. No file was removed.',409)
+                    target.unlink()
+                with local_file(f['path'],f['stat_identity'],allowed_suffixes={target.suffix}) as (source,stamp),target.open('xb') as out:
+                    manager._save(job,partial_identity={**job.get('partial_identity',{}),name:identity(os.fstat(out.fileno()))})
+                    while chunk:=source.read(1<<20):
+                        if manager.stop.is_set():manager._save(job,state='cancelled',error='Bundle import stopped. Partial managed files and source are kept.');return
+                        out.write(chunk);h.update(chunk);count+=len(chunk)
+                        if time.monotonic()-last>.2:manager._save(job,completed_bytes=total+count);last=time.monotonic()
+                    out.flush();os.fsync(out.fileno())
+                    if identity(os.fstat(source.fileno()))!=stamp or count!=f['bytes']:error('import_source_changed','A component changed during import. Review the original again.')
             c=next(c for c in base['components'] if c['role']==f['role']);components.append({'role':f['role'],'name':name,'format':f['format'],'bytes':count,'sha256':h.hexdigest(),'import_id':job['id'],'sources':[]});total+=count
+            checkpoint.append({**f,'managed_name':name,'sha256':h.hexdigest()});manager._save(job,completed_bytes=total,completed_files=deepcopy(checkpoint))
         profile=deepcopy(base);task=job['review']['task']
         identical=all(any(c['role']==original['role'] and c['sha256']==original['sha256'] for original in base['components']) for c in components)
         license=deepcopy(base['license_details']) if identical else {'name':job['license'],'commercial':'conditional','url':None,'summary':'Owner supplied. Check all weight/component terms; no output rights are asserted.','attribution_required':False,'gated':False}

@@ -12,6 +12,10 @@ MEDIA_ERRORS={
     'task_pdf_encrypted':'This PDF requires a password. Export an unencrypted copy and choose it again.',
     'task_pdf_corrupt':'This PDF is damaged or has invalid pages. Repair or export a new PDF and choose it again.',
     'task_pages_exceeded':'Pages: choose an ascending range within the document page count and task limit.',
+    'chat_attachment_too_large':'Complete document data exceeds the Chat document work or text budget. The uploaded file is kept; increase Request bytes in Resources or send a smaller document.',
+    'chat_document_invalid':'This attachment could not be read as a supported document or image. The uploaded file is kept.',
+    'chat_ocr_unavailable':'Text recognition is not available in this runtime. The uploaded file is kept; use an image-capable model or set up an OCR runtime.',
+    'chat_ocr_failed':'Text recognition could not read this attachment. The uploaded file is kept; choose a different file or an image-capable model.',
 }
 
 
@@ -167,11 +171,19 @@ def main():
             result=audio(value['source'],out/'audio.wav',value.get('max_audio_seconds',7200))
             if value.get('chunk_seconds'):result['chunks']=audio_chunks(result['path'],out,value['chunk_seconds'])
         elif value['operation']=='images':result=images(value['source'],out,value['media_type'],value.get('options',{}),value.get('max_image_pixels',4194304),value.get('max_pages',1000))
+        elif value['operation']=='document_text':
+            if __package__:from .chat_pdf import prepare_document
+            else:
+                # -I intentionally removes the script directory. Helpers live
+                # beside this installed, pinned worker, never beside the upload.
+                sys.path.insert(0,str(Path(__file__).resolve().parent))
+                from chat_pdf import prepare_document
+            result=prepare_document(value['source'],out,value['media_type'],max_bytes=value['max_bytes'],max_pages=value.get('max_pages',128),max_pixels=value.get('max_image_pixels',4194304))
         else:raise ValueError('task_unsupported_input')
         write(value['result_path'],{'ok':True,'result':result})
     except (OSError,ValueError,RuntimeError) as error:
         # Decoder exception messages may contain paths or media. Only codes cross.
-        code=str(error) if str(error) in {'task_unsupported_input','task_input_too_large','task_pages_exceeded','task_audio_needs_pauses','task_pdf_encrypted','task_pdf_corrupt'} else 'task_unsupported_input'
+        code=str(error) if str(error) in {'task_unsupported_input','task_input_too_large',*MEDIA_ERRORS} else 'task_unsupported_input'
         write(value['result_path'],{'ok':False,'error_code':code,
               **({'page_count':error.page_count} if isinstance(error,PageRangeError) else {})});raise SystemExit(1)
 

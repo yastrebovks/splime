@@ -24,6 +24,11 @@ def register(app,service,body,envelope,prefix):
         scope=request.args.get('scope','all')
         if scope not in {'all','models','actions','functions','agents','tasks','settings'}:raise PythonFailure('invalid_schema',422,'Choose a supported search scope.')
         return jsonify(envelope(await asyncio.to_thread(service.search.search,request.args.get('q',''),scope=scope,limit=limit)))
+    @app.route(prefix+'/speech/defaults',methods=['GET','POST'])
+    async def chat_speech_defaults():
+        from .chat_speech import defaults
+        value=await body(None) if request.method=='POST' else None
+        return jsonify(envelope(await asyncio.to_thread(defaults,service,value)))
     @app.post(prefix+'/chats/<entity>/speech/settings')
     async def chat_speech_settings(entity):
         from .chat_speech import preferences
@@ -71,10 +76,17 @@ def register(app,service,body,envelope,prefix):
     @app.post(prefix+'/media/uploads')
     async def media_start():
         service.local_python._mutation()
-        return jsonify(envelope(await asyncio.to_thread(service.media.start,await body({'operation_id','filename','bytes'}),owner_scope())))
+        return jsonify(envelope(await asyncio.to_thread(service.media.start,await body(None),owner_scope())))
+    @app.get(prefix+'/media/uploads')
+    async def media_upload_receipt():
+        return jsonify(envelope(await asyncio.to_thread(service.media.uploads,request.args.get('operation_id'),owner_scope())))
     @app.get(prefix+'/media/uploads/<entity>')
     async def media_status(entity):
         return jsonify(envelope(service.media.status(entity,owner_scope())))
+    @app.post(prefix+'/media/uploads/<entity>/cancel')
+    async def media_upload_cancel(entity):
+        service.local_python._mutation();await body(set())
+        return jsonify(envelope(await asyncio.to_thread(service.media.cancel,entity,owner_scope())))
     @app.put(prefix+'/media/uploads/<entity>/chunks')
     async def media_chunk(entity):
         service.local_python._mutation()
@@ -141,6 +153,9 @@ def register(app,service,body,envelope,prefix):
     async def task_runs():return jsonify(envelope(service.task_models.list()))
     @app.get(prefix+'/task-models/<entity>')
     async def task_status(entity):return jsonify(envelope(service.task_models.status(entity)))
+    @app.post(prefix+'/task-models/<entity>/queue')
+    async def task_queue(entity):
+        return jsonify(envelope(await asyncio.to_thread(service.task_models.queue_action,entity,await body(None))))
     @app.post(prefix+'/task-models/<entity>/speakers')
     async def task_speakers(entity):
         service.local_python._mutation();value=await body({'labels'})
@@ -165,6 +180,8 @@ def register(app,service,body,envelope,prefix):
     @app.post(prefix+'/local-ai/models/<entity>/install')
     async def task_install(entity):
         return jsonify(envelope(service.task_setup.start(service.local_ai.profile(entity),await body(None))))
+    @app.get(prefix+'/local-ai/setup-operations/<entity>')
+    async def task_setup_operation(entity):return jsonify(envelope(service.task_setup.operation(entity)))
     @app.get(prefix+'/local-ai/models/<entity>/delete-plan')
     async def task_delete_plan(entity):return jsonify(envelope(service.blobs.plan(entity)))
     @app.post(prefix+'/local-ai/task-setup/cancel')

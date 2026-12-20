@@ -32,8 +32,16 @@ class NativeSchedules:
                     conn=c,source='schedule',marker='occurrence:'+occurrence['operation_id']+':'+state)
 
 
-    def snapshot(self,kind,entity,inputs,timeout,budgets=None,media=None,preset_version=None):
+    def snapshot(self,kind,entity,inputs,timeout,budgets=None,media=None,preset_version=None,process_version=None):
         from .chat_settings import capture_configuration
+        if kind=='process':
+            if type(process_version) is not int or process_version<1:raise PythonFailure('invalid_schema',422,'Choose an exact saved process version for recurring work.')
+            from .task_models import TaskModels
+            definition=self.service.processes.get(entity,process_version)
+            if list(TaskModels._refs({'inputs':inputs,'graph':definition['graph']})):
+                raise PythonFailure('schedule_durable_source_required',422,'Save attachments as durable Sources and bind their exact revisions through process inputs before recurring use.')
+            plan=self.service.processes.snapshot(entity,{'version':process_version,'inputs':inputs},scheduled=True,timeout=timeout)
+            return {'kind':kind,'entity':entity,'name':plan['name'],'version':process_version,'inputs':deepcopy(plan['inputs']),'source_inputs':deepcopy(inputs),'plan':plan,'timeout':timeout,'budgets':deepcopy(plan['config']['budgets'])}
         if kind=='preset':
             plan=self.service.studio.snapshot(entity,inputs,timeout=timeout,scheduled=True,version=preset_version)
             return {'kind':kind,'entity':entity,'name':plan['name'],'version':plan['version'],'inputs':deepcopy(inputs),'plan':plan,'timeout':timeout,'budgets':plan['config']['budgets']}
@@ -54,7 +62,7 @@ class NativeSchedules:
                 for child in node['definition']['delegates']:collect(child['pinned'])
             collect(p)
             return {'kind':kind,'entity':entity,'name':a['name'],'version':a['version'],'inputs':inputs,'pinned':p,'configurations':config,'budgets':chosen,'timeout':timeout,'media':deepcopy(media or [])}
-        if kind!='function':raise PythonFailure('invalid_schema',422,'Choose Function or Agent.')
+        if kind!='function':raise PythonFailure('invalid_schema',422,'Choose a Function, Agent, Studio preset or saved process.')
         f=self.service.local_python.functions.get(entity)
         if f['state']!='approved' or f.get('code_placement',{}).get('one_call'):raise PythonFailure('approval_required',403,'Select an approved reusable Function version. A one-call approval cannot authorize recurring work.')
         args=arguments_for(f['input_schema'],inputs)
@@ -63,8 +71,9 @@ class NativeSchedules:
 
     def save(self,b):
         required={'operation_id','kind','entity','inputs','timeout','calendar','expires_at','consent'}
-        if not isinstance(b,dict) or not required<=set(b) or set(b)-required-{'budgets','media','preset_version'} or b['consent'] is not True:raise PythonFailure('schedule_consent',422,'Review the exact version, static inputs, permissions and finite limits before enabling this schedule.')
+        if not isinstance(b,dict) or not required<=set(b) or set(b)-required-{'budgets','media','preset_version','process_version'} or b['consent'] is not True:raise PythonFailure('schedule_consent',422,'Review the exact version, static inputs, permissions and finite limits before enabling this schedule.')
         if 'preset_version' in b and (b['kind']!='preset' or type(b['preset_version']) is not int or b['preset_version']<1):raise PythonFailure('invalid_schema',422,'Choose an exact saved preset configuration version.')
+        if 'process_version' in b and (b['kind']!='process' or type(b['process_version']) is not int or b['process_version']<1):raise PythonFailure('invalid_schema',422,'Choose an exact saved process version.')
         validate('personal_id',b['operation_id']);validate('personal_id',b['entity'])
         if type(b['timeout']) not in (int,float) or not 0<b['timeout']<=__import__('spl.personal.workload_limits',fromlist=['current']).current(self.service)['seconds']:raise PythonFailure('invalid_timeout',422,'Choose a finite timeout within the approved version and selected workload profile.')
         cal=calendar(b['calendar']);now=self.scheduler.clock()
@@ -81,7 +90,7 @@ class NativeSchedules:
                 if old:
                     if old['digest']!=digest(b):raise PythonFailure('idempotency_conflict',409,'This save key belongs to different inputs.')
                     return old['result']
-            snapshot=self.snapshot(b['kind'],b['entity'],b['inputs'],b['timeout'],b.get('budgets'),b.get('media'),b.get('preset_version'))
+            snapshot=self.snapshot(b['kind'],b['entity'],b['inputs'],b['timeout'],b.get('budgets'),b.get('media'),b.get('preset_version'),b.get('process_version'))
             sid=new_id();schedule={'id':sid,'revision':1,'snapshot':snapshot,'snapshot_digest':digest(snapshot),'calendar':cal,'expires_at':b['expires_at'],'paused':False,'revoked':False,'created_at':now.timestamp(),'last_slot':now.isoformat().replace('+00:00','Z'),'occurrences':[]}
             with self.store.transaction() as c:
                 schedule['media_snapshot']=self.service.media.bind({'inputs':snapshot['inputs'],'media':snapshot.get('media',[])},('owner',self.store.owner_id),('schedule',sid),conn=c)
@@ -100,27 +109,52 @@ class NativeSchedules:
             result.append(s)
         return result
 
+    def receipt(self,operation):
+        validate('personal_id',operation)
+        with self.store.transaction() as c:
+            value=self._read(c,'native-schedule-command/'+operation)
+        if value is None:raise PythonFailure('schedule_receipt_missing',404,'No accepted native schedule command has this key. Read current schedules before repeating the saved command.')
+        return deepcopy(value)
+
     def change(self,sid,b):
-        if not isinstance(b,dict) or set(b)!={'revision','action'} or b['action'] not in {'pause','resume','revoke','cancel'}:raise PythonFailure('invalid_schema',422,'Choose pause, resume, revoke or cancel.')
+        operation=b.get('operation_id') if isinstance(b,dict) else None
+        if not isinstance(b,dict) or not isinstance(b.get('action'),str) or b['action'] not in {'pause','resume','revoke','cancel','edit'} or type(b.get('revision')) is not int or b['revision']<1 or set(b)!=(({'revision','action','calendar','consent'} if b['action']=='edit' else {'revision','action'})|({'operation_id'} if operation is not None else set())):raise PythonFailure('invalid_schema',422,'Choose pause, resume, revoke, cancel or an explicitly reviewed calendar edit with its exact revision.')
+        if operation is not None:validate('personal_id',operation)
+        if b['action']=='edit' and b['consent'] is not True:raise PythonFailure('schedule_consent',422,'Review the new calendar before changing this schedule. Its target, permissions and expiry stay pinned.')
+        changed_calendar=calendar(b['calendar']) if b['action']=='edit' else None
         validate('personal_id',sid)
         with self.scheduler.lock,self.service.lock:
             with self.store.transaction() as c:
+                request={'schedule_id':sid,'body':b}
+                prior=self._read(c,'native-schedule-command/'+operation) if operation is not None else None
+                if prior:
+                    if prior['digest']!=digest(request):raise PythonFailure('idempotency_conflict',409,'This schedule change key belongs to another request.')
+                    return prior['result']
                 s=self._read(c,'native-schedule/'+sid)
                 if not s:raise PythonFailure('missing_entity',404,'Schedule not found.')
                 if s['revision']!=b['revision']:raise PythonFailure('revision_conflict',409,'Refresh this schedule before changing it.')
                 if b['action']=='resume' and s['revoked']:raise PythonFailure('revoked',403,'A revoked schedule needs a new explicit authorization.')
-                s['revision']+=1;s['paused']=b['action']!='resume'
-                if b['action']=='resume':s['last_slot']=self.scheduler.clock().isoformat().replace('+00:00','Z')
+                s['revision']+=1
+                if b['action']=='edit':s['calendar']=changed_calendar
+                else:s['paused']=b['action']!='resume'
+                if b['action'] in {'resume','edit'}:s['last_slot']=self.scheduler.clock().isoformat().replace('+00:00','Z')
                 if b['action']=='revoke':s['revoked']=True
+                if b['action']=='cancel':
+                    for occurrence in s['occurrences']:
+                        if occurrence.get('run_id') and not occurrence.get('end_confirmed'):occurrence['cancel_requested']=True
                 self._write(c,'native-schedule/'+sid,s)
+                if operation is not None:self._write(c,'native-schedule-command/'+operation,{'digest':digest(request),'result':s})
+            result=deepcopy(s)
             if b['action']=='cancel':
                 for o in s['occurrences']:
                     if o.get('run_id') and not o.get('end_confirmed'):
-                        if s['snapshot']['kind']=='preset':self.service.studio.cancel(o['run_id'])
+                        if s['snapshot']['kind'] in {'preset','process'}:self.service.studio.cancel(o['run_id'])
                         elif s['snapshot']['kind']=='agent':self.service.agents.cancel(o['run_id'])
                         else:self.service.local_python.cancel(o['run_id'])
+                        o['cancel_sent']=True
+                with self.store.transaction() as c:self._write(c,'native-schedule/'+sid,s)
             self.next_check=0.;self.scheduler.wake()
-            return s
+            return result
 
     def tick(self):
         if getattr(self.service,'_closing',False):return
@@ -136,8 +170,16 @@ class NativeSchedules:
             for o in s['occurrences']:
                 if o.get('end_confirmed'):continue
                 if o.get('run_id'):
-                    r=self.service.studio.run(o['run_id']) if snap['kind']=='preset' else self.service.agents.status(o['run_id']) if snap['kind']=='agent' else self.service.local_python.task(o['run_id'])
-                    o.update(state=r['state'],end_confirmed=bool(r.get('end_confirmed') if snap['kind'] in {'agent','preset'} else r.get('exit_confirmed')))
+                    if o.get('cancel_requested') and not o.get('cancel_sent'):
+                        # Durable intent survives the commit/dispatch gap.
+                        # Cancellation is an exact-id idempotent controller
+                        # request; it is never positive evidence of END.
+                        if snap['kind'] in {'preset','process'}:self.service.studio.cancel(o['run_id'])
+                        elif snap['kind']=='agent':self.service.agents.cancel(o['run_id'])
+                        else:self.service.local_python.cancel(o['run_id'])
+                        o['cancel_sent']=True
+                    r=self.service.studio.run(o['run_id']) if snap['kind'] in {'preset','process'} else self.service.agents.status(o['run_id']) if snap['kind']=='agent' else self.service.local_python.task(o['run_id'])
+                    o.update(state=r['state'],end_confirmed=bool(r.get('end_confirmed') if snap['kind'] in {'agent','preset','process'} else r.get('exit_confirmed')))
                     busy=busy or not o['end_confirmed']
                 else:busy=True
             if listed['status']=='enabled':
@@ -154,11 +196,18 @@ class NativeSchedules:
                 if listed['status']!='enabled':
                     o.update(state='suppressed',end_confirmed=True);continue
                 try:
-                    if snap['kind']=='preset':self.service.studio.verify_snapshot(snap['plan'])
+                    if snap['kind'] in {'preset','process'}:
+                        self.service.studio.verify_snapshot(snap['plan'])
+                        if snap['kind']=='process':
+                            # Re-check exact durable sources before every start.
+                            # A schedule grant retains bytes but cannot make an
+                            # unavailable/revoked source silently usable again.
+                            self.service.processes.get(snap['entity'],snap['version'])
+                            self.service.sources.resolve_inputs(snap['source_inputs'],scope=('owner',self.store.owner_id))
                     else:
                         current=self.snapshot(snap['kind'],snap['entity'],snap['inputs'],snap['timeout'],snap['budgets'] if snap['kind']=='agent' else None,snap.get('media'))
                         if digest(current)!=s['snapshot_digest']:raise PythonFailure('schedule_pin_changed',409,'The pinned model, placement, configuration or Function changed. Create and review a new schedule; no replacement was used.')
-                    if snap['kind']=='preset':
+                    if snap['kind'] in {'preset','process'}:
                         plan=deepcopy(snap['plan']);plan['inputs']=s['media_snapshot']['inputs']
                         r=self.service.studio.start({'operation_id':o['operation_id'],'preset_id':snap['entity']},snapshot=plan,source='Schedule '+sid,input_scope=('schedule',sid))
                     elif snap['kind']=='agent':

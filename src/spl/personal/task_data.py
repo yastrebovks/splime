@@ -129,7 +129,7 @@ def function_result(service,row,entity):
     from copy import deepcopy
     value=deepcopy(row);grants={}
     for ref in row.get('output_media',[]):
-        grants[ref]=service.media.grant(ref,('task',row['id']),('function',entity))['media_ref']
+        grants[ref]=service.media.grant(ref,('task',row['id']),('function',entity),preserve_filename=True)['media_ref']
     def replace(node):
         if isinstance(node,str):return grants.get(node,node)
         if isinstance(node,list):return [replace(v) for v in node]

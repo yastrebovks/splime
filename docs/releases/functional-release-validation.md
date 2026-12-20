@@ -31,7 +31,7 @@ follow-up; there are no new test skips, expected failures or broad type-check
 exemptions. This separation does not certify untested branches or model quality.
 
 The published 0.7.0 and 0.7.2 SDKs and signed tags are immutable. Corrected source
-and package bytes use 0.7.3, and production deployment requires its exact artifact
+and package bytes use 0.7.4, and production deployment requires its exact artifact
 manifest. The coordinated test environment installs the exact published SDK and
 pinned Server noneditably, invokes pytest with an absolute interpreter and no
 source import override, and resolves Node and Chrome before the SDK suite. It

@@ -293,6 +293,7 @@ class Functions:
                     library='personal-functions', description='Private native Function; execution requires separate owner approval.')
             binding = {'execution_digest': execution_digest(saved), 'content_hash': record['content_hash']}
             c.execute('INSERT INTO function_versions VALUES(?,?,?,?)', (saved['id'], function_id, record['version_id'], encode(binding)))
+        binding['name'] = saved['name']
         binding['state'] = saved['state']
         if 'approved_at' in saved:
             binding['approved_at'] = saved['approved_at']

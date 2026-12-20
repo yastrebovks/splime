@@ -1,11 +1,11 @@
 """Real loopback task API and approved MCP Task Function media integration."""
-import base64,io,json,time
+import base64,io,json,time,gzip
 from copy import deepcopy
 from pathlib import Path
 from threading import Thread
 import httpx
 from support import Personal,operation,wait
-from task_models_support import setup,FIXTURES,note
+from task_models_support import setup,FIXTURES,note,OUT
 
 
 def approved(app,recipe,profile=None):
@@ -74,15 +74,35 @@ def gp76():
             assert len(app.request('/task-models'))==before
             # Revoke while an actual image worker is active, then wait for its
             # exact END. A transport failure alone cannot release the task hold.
-            observed=[]
+            observed=[];revocation={'schema':'spl.gp76.active_revocation.v1','connection_id':connection['id']}
+            def facts(task):
+                return {key:task[key] for key in ('id','state','phase','dispatched','end_confirmed','exit_confirmed',
+                    'completed_units','total_units','created_at','admitted_at','finished_at','error_code','timings') if key in task}
             def long_request():
-                try:observed.append(client.post('/images/generations',json={'model':profiles[2],'prompt':'A blue ceramic bowl.','size':'512x512','n':4,'response_format':'b64_json'}).status_code)
-                except httpx.TransportError:observed.append('transport_closed')
+                revocation['request_started_at']=time.time()
+                try:
+                    response=client.post('/images/generations',json={'model':profiles[2],'prompt':'A blue ceramic bowl.','size':'512x512','n':4,'response_format':'b64_json'})
+                    observed.append(response.status_code)
+                    if response.status_code!=200:
+                        try:revocation['response_error_code']=response.json().get('error',{}).get('code')
+                        except ValueError:revocation['response_error_code']='non_json_error'
+                except httpx.TransportError as exc:
+                    observed.append('transport_closed');revocation['transport_error_type']=type(exc).__name__
+                finally:revocation['response_observed_at']=time.time()
             thread=Thread(target=long_request);thread.start()
             row=wait(lambda:next((t for t in app.request('/task-models') if t['source']=='Model API' and t['task']=='image.generate' and not t['end_confirmed']),None),lambda r:r and r.get('dispatched'),seconds=30)
-            app.request('/model-api/connections/'+connection['id']+'/revoke',{'operation_id':operation()})
+            revocation['active_observed_at']=time.time();revocation['active_observed']=facts(row)
+            revocation['immediate_before_revoke']=facts(app.request('/task-models/'+row['id']))
+            revocation['revoke_started_at']=time.time()
+            revoked=app.request('/model-api/connections/'+connection['id']+'/revoke',{'operation_id':operation()})
+            revocation['revoke_returned_at']=time.time();revocation['connection_revoked']=revoked['revoked']
+            revocation['immediate_after_revoke']=facts(app.request('/task-models/'+row['id']))
             row=wait(lambda:app.request('/task-models/'+row['id']),lambda t:t['end_confirmed'],seconds=60);thread.join(30)
-            assert not thread.is_alive() and row['state'] in {'cancelled','partial','failed'} and observed and observed[0]!=200
+            revocation.update(final=facts(row),final_observed_at=time.time(),thread_alive=thread.is_alive(),observed=list(observed))
+            # Save only lifecycle facts, never prompts, keys, media or responses.
+            OUT.mkdir(parents=True,exist_ok=True)
+            with gzip.open(OUT/'gp76-active-revocation.json.gz','wt') as stream:json.dump(revocation,stream,allow_nan=False)
+            assert not thread.is_alive() and row['state'] in {'cancelled','partial','failed'} and observed and observed[0]!=200,revocation
         finally:client.close()
         transcribe=approved(app,'transcribe','whisper-base');speak=approved(app,'read-aloud','kokoro-en-v1-int8');generate=approved(app,'create-image','flux2-klein-4b-q4')
         mcp=MCP(app,[t['function_ref'] for t in (transcribe,speak,generate)])

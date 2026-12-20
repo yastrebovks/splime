@@ -1,9 +1,9 @@
 """Real Image decode → canvas paint → rerender → PNG export, without an engine."""
+from .browser_test_support import chrome_options
 import base64
 import functools
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 import io
-import os
 from pathlib import Path
 from threading import Thread
 import pytest
@@ -26,7 +26,7 @@ document.querySelector('#editor').onchange=e=>w.input(e.target);
 document.querySelector('#editor').onclick=e=>{if(e.target.dataset.tm)w.action(e.target.dataset.tm);};
 </script>'''
 
-LAYOUT_PAGE=r'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/console/local/local.css"><link rel="stylesheet" href="/console/local/density.css"><body class="personal-density"><main class="local-stack" style="padding:16px"><div id="studio"></div></main><script type="module">
+LAYOUT_PAGE=r'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/console/local/local.css"><link rel="stylesheet" href="/console/local/density.css"><link rel="stylesheet" href="/layout-style.css"><body class="personal-density"><main class="local-stack"><div id="studio"></div></main><script type="module">
 import {TaskWorkspace} from '/console/local/task-workspace.js';
 const w=new TaskWorkspace({},{});w.selectTask('image.generate');w.profile='long';w.definitions=[{id:'image.generate',ready_profiles:['long'],profile_titles:{long:'My custom imported Flux with a very long descriptive model name and exact revision'},profile_execution:{long:{placement:'host',accelerator:'metal'}}}];document.querySelector('#studio').innerHTML=w.executor('image.generate');
 </script>'''
@@ -42,6 +42,7 @@ def mask_site(tmp_path):
             elif self.path=='/layout':raw=LAYOUT_PAGE.encode();kind='text/html'
             elif self.path=='/mask-module.js':raw=re.search(r'<script type="module">(.*?)</script>',PAGE,re.S).group(1).encode();kind='text/javascript'
             elif self.path=='/layout-module.js':raw=re.search(r'<script type="module">(.*?)</script>',LAYOUT_PAGE,re.S).group(1).encode();kind='text/javascript'
+            elif self.path=='/layout-style.css':raw=b'main.local-stack{padding:16px}';kind='text/css'
             elif self.path=='/mask-style.css':raw=re.search(r'<style>(.*?)</style>',PAGE,re.S).group(1).encode();kind='text/css'
             elif self.path=='/personal/v1/media/rectangle':raw=rectangle.read_bytes();kind='image/png'
             else:return super().do_GET()
@@ -64,7 +65,7 @@ def exported(page):
 def test_painted_mask_loads_upload_and_saved_dimensions_and_survives_rerender(mask_site):
     url,square=mask_site
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('SPL_TEST_BROWSER','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
+        browser=pw.chromium.launch(headless=True,**chrome_options())
         try:
             page=browser.new_page();page.goto(url)
             for source,dimensions in [('upload',(512,512)),('saved',(512,256))]:
@@ -88,12 +89,14 @@ def test_painted_mask_loads_upload_and_saved_dimensions_and_survives_rerender(ma
 def test_studio_model_picker_fits_with_real_density_css_at_desktop_and_mobile(mask_site):
     url,_=mask_site
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('SPL_TEST_BROWSER','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
+        browser=pw.chromium.launch(headless=True,**chrome_options())
         try:
             page=browser.new_page()
             for width in (1440,375):
                 page.set_viewport_size({'width':width,'height':1000});page.goto(url+'/layout')
-                picker=page.get_by_label('Ready model');expect(picker).to_be_visible()
+                picker=page.get_by_role('combobox',name='Model · On this computer',exact=True);expect(picker).to_be_visible()
+                expect(picker).to_have_value('long')
+                expect(picker.locator('option:checked')).to_have_text('My custom imported Flux with a very long descriptive model name and exact revision · Ready')
                 bounds=picker.evaluate('e=>({control:e.getBoundingClientRect().toJSON(),card:e.closest("section").getBoundingClientRect().toJSON()})')
                 assert bounds['control']['left']>=bounds['card']['left'] and bounds['control']['right']<=bounds['card']['right']
                 picker.focus();assert picker.evaluate('e=>e===document.activeElement')

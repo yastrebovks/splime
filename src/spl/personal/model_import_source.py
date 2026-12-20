@@ -53,10 +53,10 @@ def local_file(path,expected=None,*,allowed_suffixes=None):
     finally:
         if fd is not None:os.close(fd)
 
-def inspect_local(path,*,projector=False,limits=None):
+def inspect_local(path,*,projector=False,limits=None,split=None):
     with local_file(path) as (stream,stamp):
         try:
-            if Path(path).suffix.lower()=='.gguf':metadata=gguf(stream,imported=True,projector=projector,limits=limits)
+            if Path(path).suffix.lower()=='.gguf':metadata=gguf(stream,imported=True,projector=projector,limits=limits,split=split)
             elif projector:error('invalid_import_file','A projector must be GGUF data.')
             else:
                 from .task_import_facts import inspect
@@ -70,57 +70,49 @@ def inspect_local(path,*,projector=False,limits=None):
 
 
 def pinned_hf(value):
-    if type(value) is not dict or set(value)-{'repo','revision','filename','projector_filename','template','task'} or not {'repo','revision','filename'}<=set(value):
+    if (type(value) is not dict or set(value)-{'repo','revision','filename','filenames','projector_filename','template','task'}
+        or not {'repo','revision'}<=set(value) or ('filename' in value)==('filenames' in value)):
         error('invalid_import_source','Provide a public Hugging Face repo, exact40-character commit and GGUF filename.')
     repo,revision=value['repo'],value['revision']
     if (not isinstance(repo,str) or re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}',repo) is None
         or not isinstance(revision,str) or re.fullmatch('[a-f0-9]{40}',revision) is None):
         error('invalid_import_source','Use owner/repo and an exact lowercase40-character commit, not a branch or tag.')
-    for name in ('filename','projector_filename'):
-        if value.get(name) is None and name=='projector_filename':continue
-        filename=value.get(name)
+    filenames=value.get('filenames') if 'filenames' in value else [value.get('filename')]
+    if not isinstance(filenames,list) or not 1<=len(filenames)<=1024:error('invalid_import_source','Choose one model variant and its complete bounded shard set.')
+    for filename in filenames+([value['projector_filename']] if value.get('projector_filename') is not None else []):
         if (not isinstance(filename,str) or not 1<=len(filename)<=512 or Path(filename).suffix.lower() not in SUFFIXES
             or filename.startswith('/') or '\\' in filename or any(p in {'','.','..'} for p in filename.split('/'))
             or any(ord(c)<32 or ord(c)==127 for c in filename)):
             error('invalid_import_source','Choose a relative GGUF filename without empty or parent path segments.')
+    if 'filenames' in value:
+        from .model_import_discovery import SHARD
+        matches=[SHARD.fullmatch(name) for name in filenames]
+        if (len(filenames)<2 or any(m is None or m[4].lower()!='.gguf' for m in matches)
+            or any(m[1]!=matches[0][1] or m[3]!=matches[0][3] for m in matches)
+            or int(matches[0][3])!=len(filenames) or [int(m[2]) for m in matches]!=list(range(1,len(filenames)+1))):
+            error('import_shards_missing','Choose the complete ordered GGUF shard set for one variant. Analyze the repository again.')
     return repo,revision
 
 
 def hf_metadata(value,*,transport_factory=HTTPTransport):
     repo,revision=pinned_hf(value)
-    response=None;deadline=time.monotonic()+15
-    try:
-        try:
-            response=transport_factory().open('https://huggingface.co/api/models/'+repo+'/revision/'+revision+'?blobs=true',0,None,lambda count:None,deadline=deadline)
-            if response.status!=200:error('import_metadata_unavailable','The pinned public repository metadata could not be read.')
-            if not response.headers.get('content-type','').startswith('application/json'):
-                error('import_metadata_invalid','The pinned repository did not return JSON metadata.')
-            raw=metadata_body(response,deadline=deadline)
-            data=loads(raw,max_bytes=1<<20)
-        finally:
-            if response is not None:response.close()
-    except (OSError,ModelError):
-        error('import_metadata_unavailable','The pinned public repository metadata could not be read. Check the network and source, then preview again.')
-    except PersonalError:
-        error('import_metadata_invalid','The pinned repository returned invalid or unbounded JSON metadata.')
-    if not isinstance(data,dict) or data.get('sha')!=revision or not isinstance(data.get('siblings'),list):
-        error('import_revision_unproven','The server did not confirm the exact requested commit.')
+    from .model_import_discovery import snapshot,published_metadata,SHARD
+    data,files=snapshot({'repo':repo,'requested_revision':revision},transport_factory=transport_factory)
     result=[]
-    for key in ('filename','projector_filename'):
-        name=value.get(key)
-        if name is None:continue
-        row=next((r for r in data['siblings'] if isinstance(r,dict) and r.get('rfilename')==name),None)
-        lfs=row.get('lfs') if row else None
-        if (not isinstance(lfs,dict) or not isinstance(lfs.get('sha256'),str) or re.fullmatch('[a-f0-9]{64}',lfs['sha256']) is None
-            or type(lfs.get('size')) is not int or not 24<=lfs['size']):
+    names=value.get('filenames') or [value['filename']]
+    for name in names+([value['projector_filename']] if value.get('projector_filename') else []):
+        row=files.get(name)
+        if row is None:error('import_file_missing','The selected file is absent from the pinned repository snapshot.',404)
+        if row['sha256'] is None or row['bytes'] is None or row['bytes']<24:
             error('import_digest_unavailable','The pinned GGUF needs an advertised SHA256 and byte size. Import a verified local file instead.')
-        result.append({'kind':'huggingface','repo':repo,'revision':revision,'filename':name,'bytes':lfs['size'],
-            'sha256':lfs['sha256'],'source':'https://huggingface.co/'+repo+'/resolve/'+revision+'/'+quote(name,safe='/'),
-            'metadata':None,'role':'projector' if key=='projector_filename' else 'weights'})
-    card=data.get('cardData',{});license=card.get('license') if isinstance(card,dict) else None
-    if isinstance(license,list) and len(license)<=16 and all(isinstance(x,str) for x in license):license=' / '.join(license)
-    if not isinstance(license,str) or len(license)>256:license=None
-    return {'files':result,'license':license,
+        row={**row,'role':'projector' if name==value.get('projector_filename') else 'weights'}
+        if 'filenames' in value and row['role']=='weights':
+            match=SHARD.fullmatch(name);index=int(match[2]);count=int(match[3])
+            row.update(split={'index':index-1,'count':count},managed_name=f'weights-{index:05d}-of-{count:05d}.gguf')
+        elif row['role']=='weights' and SHARD.fullmatch(name):
+            error('import_shards_missing','A shard cannot be imported by itself. Analyze the repository and choose its complete model variant.')
+        result.append(row)
+    return {'files':result,'license':published_metadata(data,repo)['license'],
             'license_status':'Declared by repository; not verified by the catalog'}
 
 def metadata_body(response,deadline,limit=1<<20):

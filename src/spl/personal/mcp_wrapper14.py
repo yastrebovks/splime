@@ -16,6 +16,9 @@ from .mcp_client14 import control_socket, receive, send
 from .validation import canonical, loads, new_id, validate
 
 COMPONENT_FILES = frozenset({
+    "personal/task_chat.py", "personal/task_process.py", "personal/task_creation.py", "personal/task_discovery.py",
+    "personal/chat_attachments.py", "personal/chat_media.py", "personal/chat_documents.py",
+    "personal/chat_preparation.py", "personal/model_vision.py",
     "telemetry_contract.py", "recipe_contract.py", "usage_client.py", "portable_function_source.py",
     "personal/telemetry.py", "personal/telemetry_schema.py", "personal/telemetry_generation.py",
     "personal/telemetry_delivery.py", "personal/telemetry_control.py", "personal/usage_cli.py",
@@ -126,6 +129,8 @@ COMPONENT_FILES = frozenset({
     'personal/task_import_facts.py',
     'personal/task_media_setup.py',
     'personal/task_media_worker.py',
+    'personal/chat_pdf.py',
+    'personal/chat_ocr.py',
     'personal/task_models.py',
     'personal/task_scratch.py',
     'personal/task_debian.py',

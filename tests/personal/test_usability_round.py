@@ -86,7 +86,8 @@ def test_unknown_import_trial_retains_unknown_geometry_and_finite_memory(python_
  p={'id':'import-sample','origin':'imported','bytes':1000,'kv_bytes_per_token':None,'quantization':'unknown','compatibility_unknown':True}
  f=estimate(runtime_profile(p,{'trial_memory_bytes':2**30}),hardware())
  assert f['terms']['kv_bytes'] is None and f['terms']['resident_bytes']==2**30
- assert f['terms']['resident_lower_bound_bytes']==2**30 and f['trial_reservation_bytes']==2**30
+ assert f['terms']['resident_lower_bound_bytes']==1000+(512<<20) and f['trial_reservation_bytes']==2**30
+ assert not f['terms']['resident_lower_bound_verified'] and f['terms']['physical_minimum_bytes'] is None
  assert 'Trial' in f['capacity']['status']
 
 def test_streamed_metadata_scalar_over_one_mib_is_not_a_file_or_tokenizer_limit():

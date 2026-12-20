@@ -38,6 +38,21 @@ def test_explicit_framework_uses_provided_interpreter_without_installing(monkeyp
         manager.function(solution)
 
 
+def test_source_egg_metadata_does_not_override_verified_framework_authority(monkeypatch,tmp_path):
+    monkeypatch.setattr(runtime,'installed_framework_distribution',lambda:SimpleNamespace(version='0.7.3'))
+    versions={'splime':'0.7.0','httpx':'0.28.1'}
+    monkeypatch.setattr(runtime.importlib.metadata,'version',lambda name:versions[name])
+    manager=prepared(tmp_path)
+    solution={'id':'reviewed','dependencies':['splime==0.7.3','httpx==0.28.1']}
+    assert manager.function(solution)==(sys.executable,[],None)
+    assert not (manager.root/'environments').exists()
+    versions['httpx']='0.28.2'
+    with pytest.raises(environment.EnvironmentError,match='httpx==0.28.1.*0.28.2'):
+        manager.function(solution)
+    with pytest.raises(environment.EnvironmentError,match='splime==0.7.0.*0.7.3'):
+        manager.function({'id':'stale','dependencies':['splime==0.7.0']})
+
+
 @pytest.mark.parametrize('versions,message', [
     ({'splime':'0.6.4','httpx':'0.28.1'},'splime==0.6.3'),
     ({'splime':'0.6.3'},'missing httpx==0.28.1'),

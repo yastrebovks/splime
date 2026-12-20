@@ -2619,6 +2619,8 @@ def test_docker_run_reports_clear_error_when_executable_is_missing(
 
 
 def _docker_available() -> bool:
+    if os.environ.get("SPL_GOLDEN_DOCKER") == "0":
+        return False
     if shutil.which("docker") is None:
         return False
     try:

@@ -123,7 +123,7 @@ def test_remembered_unloaded_profiles_do_not_accumulate_idle_threads(python_serv
 def test_child_idle_owner_retires_after_unload_and_restarts_for_next_load(python_service,monkeypatch):
     import time
     runtime=python_service.service.local_ai.runtime_for('qwen3-reranker-0.6b-q8');ended=[];threads=[]
-    def unload():ended.append(True);runtime.loaded=None;return {'exit_confirmed':True}
+    def unload(**context):ended.append(context);runtime.loaded=None;return {'exit_confirmed':True}
     monkeypatch.setattr(runtime,'_unload',unload)
     for _ in range(2):
         with runtime.lock:
@@ -132,3 +132,4 @@ def test_child_idle_owner_retires_after_unload_and_restarts_for_next_load(python
         thread.join(2)
         assert not thread.is_alive() and runtime.watcher is None and runtime.loaded is None
     assert len(ended)==2 and threads[0] is not threads[1]
+    assert all(c['reason']=='idle_timeout' and c['initiator']=={'kind':'idle_timer'} for c in ended)

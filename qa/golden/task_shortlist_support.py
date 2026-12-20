@@ -2,6 +2,7 @@
 from support import Personal,operation,wait
 from task_models_support import setup,upload,run,qualify,note
 from task_api_support import approved
+from native_scope import docker_enabled,not_run,require_docker
 
 
 def three_pages():
@@ -22,28 +23,34 @@ def gp84():
     with Personal() as app:
         for profile,task in [('whisper-small','asr.transcribe'),('pyannote-3.0-wespeaker-resnet34','audio.diarize'),('gemma-4-e4b-it','vision.describe'),('birefnet-onnx','image.remove_background')]:
             setup(app,profile,placement='host');checks[profile]=qualify(app,profile,task)
-        profile='tesseract-5-eng-rus';setup(app,profile,placement='docker')
-        definitions=app.request('/local-ai/tasks');assert profile in next(t for t in definitions if t['id']=='ocr.document')['ready_profiles']
-        checks[profile]=qualify(app,profile,'ocr.document');peak=checks[profile]['metrics']['peak_memory_bytes'];assert type(peak) is int and peak>0
-        media=upload(app,'three-pages.pdf',three_pages());row=run(app,'ocr.document',profile,{'document':media['media_ref']},{'pages':'1-3','output':'blocks'})
-        assert row['completed_units']==row['total_units']==3 and [p['index'] for p in row['result']['pages']]==[1,2,3]
-        assert len(row['page_previews'])==3 and all('729314' in p['text'] and p['blocks'] for p in row['result']['pages'])
-        assert 0<row['peak_memory_bytes']<=row['hold']['docker_memory_bytes']
-        from spl import SPLClient
-        client=SPLClient(personal_home=app.home);handle=client.models.ocr(media['media_ref'],pages='2',output='text',profile=profile,wait=False)
-        result=handle.result(timeout=120);assert result['pages'][0]['index']==2 and handle.current['end_confirmed']
-        app.setup();recipe=approved(app,'document-markdown',profile)
-        result=app.run(recipe,{'document':media['media_ref'],'pages':'1-3'},timeout=120);result=wait(lambda:app.task(result),lambda r:r.get('exit_confirmed'),seconds=120)
-        assert result['state']=='succeeded' and '729314' in result['result']['markdown'],{'state':result['state'],'error':result.get('error')}
-        docker_pairs=check_docker_task_pairs(app)
+        if docker_enabled():
+            profile='tesseract-5-eng-rus';setup(app,profile,placement='docker')
+            definitions=app.request('/local-ai/tasks');assert profile in next(t for t in definitions if t['id']=='ocr.document')['ready_profiles']
+            checks[profile]=qualify(app,profile,'ocr.document');peak=checks[profile]['metrics']['peak_memory_bytes'];assert type(peak) is int and peak>0
+            media=upload(app,'three-pages.pdf',three_pages());row=run(app,'ocr.document',profile,{'document':media['media_ref']},{'pages':'1-3','output':'blocks'})
+            assert row['completed_units']==row['total_units']==3 and [p['index'] for p in row['result']['pages']]==[1,2,3]
+            assert len(row['page_previews'])==3 and all('729314' in p['text'] and p['blocks'] for p in row['result']['pages'])
+            assert 0<row['peak_memory_bytes']<=row['hold']['docker_memory_bytes']
+            from spl import SPLClient
+            client=SPLClient(personal_home=app.home);handle=client.models.ocr(media['media_ref'],pages='2',output='text',profile=profile,wait=False)
+            result=handle.result(timeout=120);assert result['pages'][0]['index']==2 and handle.current['end_confirmed']
+            app.setup();recipe=approved(app,'document-markdown',profile)
+            result=app.run(recipe,{'document':media['media_ref'],'pages':'1-3'},timeout=120);result=wait(lambda:app.task(result),lambda r:r.get('exit_confirmed'),seconds=120)
+            assert result['state']=='succeeded' and '729314' in result['result']['markdown'],{'state':result['state'],'error':result.get('error')}
+            docker_pairs=check_docker_task_pairs(app)
+        else:
+            docker_pairs=not_run('GP84 Docker Tesseract pages/SDK/recipe and Docker task pairs')
+            row=None
         codecs=check_input_codecs(app)
         pdf_errors=check_pdf_errors(app)
         speech_auto=check_speech_auto(app)
-        note(84,{'docker_pairs':docker_pairs,'input_codecs':codecs,'pdf_errors':pdf_errors,'speech_auto':speech_auto,'qualifications':checks,'ocr_pages':3,'ocr_word_boxes':'PASS','ocr_page_previews':'PASS','sdk_wait_false':'PASS','approved_document_function':'PASS','peak_memory_bytes':row['peak_memory_bytes'],'end_confirmed':True,'native_linux_cuda':'NOT_RUN; Docker CPU on Mac is separate'})
+        note(84,{'docker_pairs':docker_pairs,'input_codecs':codecs,'pdf_errors':pdf_errors,'speech_auto':speech_auto,'qualifications':checks,'ocr_pages':3 if docker_enabled() else 'NOT_RUN','ocr_word_boxes':'PASS' if docker_enabled() else 'NOT_RUN','ocr_page_previews':'PASS' if docker_enabled() else 'NOT_RUN','sdk_wait_false':'PASS' if docker_enabled() else 'NOT_RUN','approved_document_function':'PASS' if docker_enabled() else 'NOT_RUN','peak_memory_bytes':row['peak_memory_bytes'] if row else None,'end_confirmed':True,'native_linux_cuda':'NOT_RUN; Docker CPU on Mac is separate'})
 
 
 def check_speech_auto(app):
-    for profile,placement in [('whisper-base','host'),('gigaam-v3-e2e-int8','docker'),('kokoro-en-v1-int8','host'),('vosk-tts-ru-0.9-multi','host')]:setup(app,profile,placement=placement)
+    for profile,placement in [('whisper-base','host'),('gigaam-v3-e2e-int8','docker'),('kokoro-en-v1-int8','host'),('vosk-tts-ru-0.9-multi','host')]:
+        if placement=='docker' and not docker_enabled():not_run('GP84 Docker GigaAM speech Auto setup');continue
+        setup(app,profile,placement=placement)
     audio=upload(app,'jfk.wav');row=run(app,'asr.transcribe','auto',{'audio':audio['media_ref']},{'language':'en'})
     assert row['profile_id']=='whisper-base' and row['end_confirmed']
     from spl import SPLClient
@@ -57,6 +64,7 @@ def check_speech_auto(app):
 def check_input_codecs(app):
     checks=[]
     for profile,placement in [('whisper-base','host'),('gigaam-v3-e2e-int8','docker')]:
+        if placement=='docker' and not docker_enabled():not_run('GP84 Docker GigaAM input codecs');continue
         setup(app,profile,placement=placement)
         for suffix,expected in [('ogg','audio/ogg'),('webm','video/webm'),('mp4','video/mp4')]:
             media=upload(app,'vosk-ru-0.'+suffix);assert media['media_type']==expected
@@ -70,6 +78,7 @@ def check_input_codecs(app):
 def check_pdf_errors(app):
     results=[]
     for profile,placement in [('glm-ocr','host'),('tesseract-5-eng-rus','docker')]:
+        if placement=='docker' and not docker_enabled():not_run('GP84 Docker Tesseract PDF errors');continue
         setup(app,profile,placement=placement)
         for name,code in [('encrypted.pdf','task_pdf_encrypted'),('corrupt.pdf','task_pdf_corrupt')]:
             ref=upload(app,name)['media_ref']
@@ -82,6 +91,7 @@ def check_pdf_errors(app):
 
 
 def check_docker_task_pairs(app):
+    require_docker('GP84 Docker task pairs')
     checks={}
     for profile,task in [('parakeet-tdt-0.6b-v3-int8','asr.transcribe'),('pyannote-3.0-campplus','audio.diarize'),('kokoro-en-v1-int8','tts.speak'),('vosk-tts-ru-0.9-multi','tts.speak'),('qwen3.5-4b','vision.describe')]:
         setup(app,profile,placement='docker');checks[profile]=qualify(app,profile,task)

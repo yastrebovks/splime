@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 import math
 import os
+import stat
 import time
 
 import psutil
@@ -50,6 +51,108 @@ def process_state(identity):
         return 'absent'
     except psutil.AccessDenied:
         return 'unproven'
+
+
+def same_process(left, right):
+    """Compare persisted launch authority, never a PID alone."""
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return False
+    if type(left.get('pid')) is not int or left.get('pid') != right.get('pid'):
+        return False
+    key = 'kernel_started_at' if 'kernel_started_at' in left or 'kernel_started_at' in right else 'started_at'
+    value = left.get(key)
+    return (type(value) in (int, float) and math.isfinite(value) and value >= 0
+            and type(right.get(key)) in (int, float) and right[key] == value)
+
+
+def process_tree(directory, identity):
+    """A bounded journal of positively observed native ownership, or fail closed.
+
+    Old jobs have no tree journal. They retain their original group-based END
+    semantics; a newly declared tracker cannot silently fall back to that path.
+    """
+    directory = Path(directory)
+    job = read_record(directory / 'job.json') or {}
+    owner = read_record(directory / 'identity.json') or {}
+    tracking_required = (job.get('owned_tree_tracking') == 1
+                         or same_process(owner, identity) and owner.get('owned_tree_tracking') == 1)
+    path = directory / 'process-tree.json'
+    if not path.exists():
+        return False if tracking_required or path.is_symlink() else None
+    try:
+        before = path.lstat()
+        parent = directory.lstat()
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                or before.st_mode & 0o077 or not stat.S_ISDIR(parent.st_mode)
+                or parent.st_uid != os.getuid() or parent.st_mode & 0o077):
+            return False
+        tree = read_record(path)
+        after = path.lstat()
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+                after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+            return False
+    except OSError:
+        return False
+    if (not tree or tree.get('version') != 1 or tree.get('complete') is not True
+            or not same_process(tree.get('owner'), identity)
+            or 'kernel_started_at' not in tree['owner']
+            or type(tree.get('limit')) is not int or not 1 <= tree['limit'] <= 256
+            or not isinstance(tree.get('members'), list) or len(tree['members']) > tree['limit']):
+        return False
+    seen = set()
+    for member in tree['members']:
+        if (not isinstance(member, dict) or type(member.get('pid')) is not int
+                or member['pid'] <= 1 or member['pid'] in seen
+                or 'kernel_started_at' not in member
+                or not same_process(member, member) or member['pid'] == identity.get('pid')):
+            return False
+        seen.add(member['pid'])
+    return tree
+
+
+def stop_observed_processes(members, *, grace=1):
+    """Drain retained exact births, including descendants which changed session.
+
+    The earlier positive ancestry/group observation is the authority. A later
+    argv or PGID change cannot revoke it, and PID reuse cannot inherit it.
+    """
+    owned = {}
+    try:
+        for identity in members:
+            state = process_state(identity)
+            if state == 'unproven':
+                return False
+            if state != 'alive':
+                continue
+            process = psutil.Process(identity['pid'])
+            if process_state(identity) != 'alive':
+                continue
+            owned[process.pid] = process
+            for child in process.children(recursive=True):
+                owned[child.pid] = child
+        for process in owned.values():
+            try:
+                process.terminate()
+            except psutil.NoSuchProcess:
+                pass
+        _, alive = psutil.wait_procs(list(owned.values()), timeout=grace)
+        for process in alive:
+            try:
+                process.kill()
+            except psutil.NoSuchProcess:
+                pass
+        psutil.wait_procs(alive, timeout=2)
+    except (PermissionError, psutil.AccessDenied, psutil.NoSuchProcess):
+        return False
+    for process in owned.values():
+        try:
+            if process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
+                return False
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied:
+            return False
+    return all(process_state(identity) == 'absent' for identity in members)
 
 
 def worker_witness(child, command):
@@ -123,6 +226,14 @@ def confirm_end(directory, identity=None, *, clean_orphan=False):
     status = read_record(directory / 'status.json') or {}
     if process_state(identity) != 'absent':
         return False
+    tree = process_tree(directory, identity)
+    if tree is False:
+        return False
+    if tree is not None:
+        if clean_orphan and not stop_observed_processes(tree['members']):
+            return False
+        if any(process_state(member) != 'absent' for member in tree['members']):
+            return False
     witness = read_record(directory / 'worker-identity.json')
     if witness is None and status.get('worker_pid') and status.get('worker_started_at'):
         # Older supervisors persisted only PID/time. These can prove absence,

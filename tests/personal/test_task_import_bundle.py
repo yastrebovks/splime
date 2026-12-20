@@ -71,3 +71,20 @@ def test_exact_imported_profile_cannot_skip_runtime_check_or_fall_back(bundle,mo
     monkeypatch.setattr(service.task_models,'_admit',lambda *a:pytest.fail('Unqualified import reached admission'))
     with pytest.raises(PythonFailure) as error:service.task_models.run({'task':'image.generate','profile':profile['id'],'input':{'prompt':'A green cube'},'operation_id':new_id()})
     assert error.value.code=='import_runtime_check_required' and not service.task_models.list()
+
+
+def test_bundle_retry_verifies_completed_components_and_preserves_profile_identity(bundle,tmp_path,monkeypatch):
+    manager,base,choices=bundle;path=tmp_path/'local-weights.gguf';path.write_bytes(tensor_file('weights.weight'))
+    choices['weights']={'path':str(path)}
+    review=manager.preview({'bundle':{'contract_profile':base['id'],'task':'image.generate','components':choices}})
+    save=manager._save
+    def interrupt_after_checkpoint(job,**changes):
+        save(job,**changes)
+        if changes.get('completed_files'):raise PythonFailure('controlled_interruption',409,'Controlled interruption after the copied component.')
+    monkeypatch.setattr(manager,'_save',interrupt_after_checkpoint)
+    job=manager.create({'operation_id':new_id(),'preview_id':review['id'],'preview_digest':review['digest'],'name':'Retry bundle','lineage':[],'license':'Owner terms','consent':True})
+    manager.thread.join(5);assert manager.get(job['id'])['state']=='failed'
+    monkeypatch.setattr(manager,'_save',save)
+    manager.retry(job['id']);manager.thread.join(5);result=manager.get(job['id'])
+    assert result['state']=='ready' and result['profile']['id']=='import-'+job['id'] and len(manager.list())==1
+    assert path.is_file() and manager.owner._artifact(result['profile']['components'][0]).read_bytes()==path.read_bytes()

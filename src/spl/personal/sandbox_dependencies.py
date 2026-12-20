@@ -55,6 +55,37 @@ def uv_binary():
         return uv.find_uv_bin()
     except (ImportError,FileNotFoundError):error('sandbox_resolver_missing','Install the SDK dependency uv==0.11.25 to review Docker dependencies.')
 
+def _host_package_applies(package):
+    """Flatten a conditional lock only for the exact known host environment.
+
+    Docker promises a Python minor/architecture, not its micro version or OS
+    release. Its conditional entries remain unsupported rather than borrowing
+    this computer's environment to select packages for a different runtime.
+    """
+    from packaging.markers import Marker,InvalidMarker,UndefinedComparison,UndefinedEnvironmentName,default_environment
+    from packaging.specifiers import SpecifierSet,InvalidSpecifier
+    environment=default_environment();marker=package.get('marker')
+    if marker is not None:
+        if not isinstance(marker,str) or not 0<len(marker)<=2048:
+            error('sandbox_dependency_resolution_failed','The host lock contains an invalid environment condition.')
+        try:
+            condition=Marker(marker)
+            # Extra/group contexts are not an installed-host environment. Never
+            # silently evaluate those as empty and omit a required dependency.
+            variables=set(re.findall(r'[A-Za-z_][A-Za-z_0-9]*',re.sub(r"'[^']*'|\"[^\"]*\"",'',str(condition))))-{'and','or','in','not'}
+            if variables-set(environment):
+                error('sandbox_dependency_resolution_failed','The host lock condition needs an unavailable dependency context.')
+            if not condition.evaluate(environment=environment):return False
+        except (InvalidMarker,UndefinedComparison,UndefinedEnvironmentName,TypeError,ValueError):
+            error('sandbox_dependency_resolution_failed','The host lock contains an invalid environment condition.')
+    if 'requires-python' in package:
+        constraint=package['requires-python']
+        if not isinstance(constraint,str):error('sandbox_dependency_resolution_failed','The host lock contains an invalid Python requirement.')
+        try:compatible=SpecifierSet(constraint).contains(environment['python_full_version'],prereleases=True)
+        except InvalidSpecifier:error('sandbox_dependency_resolution_failed','The host lock contains an invalid Python requirement.')
+        if not compatible:error('sandbox_dependency_resolution_failed','A selected package does not support this computer\'s Python version. Review its dependency constraints.')
+    return True
+
 def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on_accepted=None,host=False):
     preview=dependency_preview(dependencies)
     dependencies=preview['install']
@@ -80,7 +111,7 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
             python.cancel(task['id']);error('sandbox_dependency_preparation_unknown','Dependency preparation END is not confirmed. Its existing task reservation remains held; no code was executed.',409)
         time.sleep(.05);task=python.task(task['id'])
     if not task['exit_confirmed']:error('sandbox_dependency_preparation_unknown','Dependency metadata helper END is unproven. Its task keeps the resource reservation; no code was executed.',409)
-    if task['state']!='succeeded' or not output.is_file():error('sandbox_dependency_resolution_failed','Binary-only Linux/Python3.13 dependency metadata did not complete. Check its preparation task. No source/build hooks were executed.')
+    if task['state']!='succeeded' or not output.is_file():error('sandbox_dependency_resolution_failed',('Binary-only host dependency metadata' if host else 'Binary-only Linux/Python3.13 dependency metadata')+' did not complete. Check its preparation task. No source/build hooks were executed.')
     try:data=tomllib.loads(output.read_text())
     except (ValueError,OSError):error('sandbox_dependency_resolution_failed','The dependency resolver returned invalid lock metadata.')
     platforms=['manylinux_2_'+str(n)+'_'+architecture for n in range(28,16,-1)]+['manylinux2014_'+architecture,'linux_'+architecture]
@@ -90,9 +121,14 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
         rank={t:i for i,t in enumerate(sys_tags())}
     packages=data.get('packages')
     if data.get('lock-version')!='1.0' or type(packages) is not list or not 1<=len(packages)<=128:error('sandbox_dependency_resolution_failed','Expected at most128 binary-only PyPI packages.')
-    wheels=[]
+    wheels=[];selected=set()
     for package in packages:
-        if set(package)-{'name','version','wheels','marker','requires-python'} or 'marker' in package:error('sandbox_dependency_resolution_failed','Conditional or non-wheel lock entries need a more specific dependency declaration.')
+        if type(package) is not dict or set(package)-{'name','version','wheels','marker','requires-python'} or not {'name','version','wheels'}<=set(package):error('sandbox_dependency_resolution_failed','Non-wheel lock entries need a more specific dependency declaration.')
+        if 'marker' in package and not host:error('sandbox_dependency_resolution_failed','Conditional or non-wheel lock entries need a more specific dependency declaration.')
+        if host and not _host_package_applies(package):continue
+        identity=canonicalize_name(package['name'])
+        if identity in selected:error('sandbox_dependency_resolution_failed','The lock selects more than one version of a package for this environment.')
+        selected.add(identity)
         matches=[]
         for wheel in package.get('wheels',[]):
             u=urlsplit(wheel.get('url',''));name=unquote(u.path.rsplit('/',1)[-1]);hash=wheel.get('hashes',{}).get('sha256');size=wheel.get('size')
@@ -103,7 +139,7 @@ def resolve(dependencies,directory,*,machine,python,operation_id,aborted=None,on
             if canonicalize_name(distribution)!=canonicalize_name(package['name']) or str(wheel_version)!=package['version']:error('sandbox_dependency_resolution_failed','Wheel identity differs from its package lock.')
             compatible=wheel_tags & rank.keys()
             if compatible:matches.append((min(rank[t] for t in compatible),{'name':package['name'],'version':package['version'],'filename':name,'url':wheel['url'],'bytes':size,'sha256':hash}))
-        if not matches:error('sandbox_dependency_resolution_failed','No compatible Linux/Python3.13 binary wheel for '+package['name']+'. Source builds are unavailable.')
+        if not matches:error('sandbox_dependency_resolution_failed',('No compatible host binary wheel for ' if host else 'No compatible Linux/Python3.13 binary wheel for ')+package['name']+'. Source builds are unavailable.')
         wheels.append(min(matches,key=lambda x:x[0])[1])
     lock={'schema_version':1,'python_version':python_version,'machine':architecture,'packages':wheels,'total_bytes':sum(w['bytes'] for w in wheels),'resolver':'uv0.11.25 binary-only PyPI'}
     if host:lock['platform']=sys.platform

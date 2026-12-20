@@ -21,3 +21,21 @@ const screen=new ExperienceScreen(client,{render:()=>{},python:{enter:async()=>{
 await screen.action('open');if(!screen.wizard().includes('Server connection (optional)')||!screen.wizard().includes('Starter suggestions could not be read.')||!screen.wizard().includes('Retry setup information')||screen.state.step!==5||calls.some(([,o])=>o)||calls.filter(([p])=>p==='/experience/starter-status').length!==1)throw Error('Saved step lost because optional suggestions failed');
 await screen.action('skip');if(calls.at(-1)[1].body.step!==5||!screen.wizard().includes('Finish setup'))throw Error('Saved server step cannot be skipped');
 await screen.action('finish');if(screen.open)throw Error('Completed setup remains open');''')
+
+
+def test_skip_keeps_its_identity_when_back_appears_and_saves_once():
+    js(r'''import assert from 'node:assert/strict';
+const {ExperienceScreen}=await import(ROOT_URI+'/experience.js');
+let finish;const calls=[];
+const client={session:{},call:(path,options)=>new Promise(resolve=>{finish=resolve;calls.push(options.body)})};
+const screen=new ExperienceScreen(client,{render:()=>{},python:{gpuModels:[]}});
+screen.open=true;screen.state={step:0};
+const first=screen.action('skip');
+assert.match(screen.wizard(),/data-setup="skip" disabled data-render-key="setup-skip"/);
+await screen.action('skip');
+assert.deepEqual(calls,[{step:0,action:'skip'}]);
+finish({step:1});await first;
+const next=screen.wizard();
+assert.match(next,/data-render-key="setup-back"/);
+assert.match(next,/data-render-key="setup-skip"/);
+assert.doesNotMatch(next,/data-setup="skip" disabled/);''')

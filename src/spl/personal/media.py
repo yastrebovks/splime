@@ -70,6 +70,18 @@ def inspect_header(raw, size):
     return {'media_type':kind,**result}
 
 
+def inspect_source_header(raw, size, filename):
+    """Explicit data upload: retain unknown bytes as downloadable opaque data."""
+    try:return inspect_header(raw,size)
+    except PythonFailure as exc:
+        if exc.code!='task_unsupported_input':raise
+    suffix=Path(filename).suffix.casefold()
+    kind={'.txt':'text/plain','.md':'text/markdown','.csv':'text/csv','.json':'application/json'}.get(suffix,'application/octet-stream')
+    if suffix in {'.xlsx','.xlsm'} and raw.startswith(b'PK\x03\x04'):
+        kind='application/vnd.ms-excel.sheet.macroEnabled.12' if suffix=='.xlsm' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    return dict(media_type=kind,duration_s=None,pages=None,width=None,height=None)
+
+
 class MediaStore:
     def __init__(self,store,*,reserve_bytes=None,max_bytes=MAX_FILE_BYTES):
         self.store=store;self.lock=RLock();self.max_bytes=max_bytes
@@ -131,7 +143,8 @@ class MediaStore:
         if not row:fail('media_missing','The upload was not found.',404)
         return decode(row[0])
     def start(self,value,scope):
-        if not isinstance(value,dict) or set(value)!={'operation_id','filename','bytes'} or not isinstance(value['filename'],str) or not 1<=len(value['filename'])<=255 or Path(value['filename']).name!=value['filename'] or any(ord(c)<32 for c in value['filename']) or type(value['bytes']) is not int or not 1<=value['bytes']<=self.max_bytes:
+        data_upload=isinstance(value,dict) and value.get('purpose') in {'source','chat_attachment'}
+        if not isinstance(value,dict) or set(value) not in ({'operation_id','filename','bytes'},{'operation_id','filename','bytes','purpose'}) or 'purpose' in value and not data_upload or not isinstance(value['filename'],str) or not 1<=len(value['filename'])<=255 or Path(value['filename']).name!=value['filename'] or '\\' in value['filename'] or any(ord(c)<32 for c in value['filename']) or type(value['bytes']) is not int or not (0 if data_upload else 1)<=value['bytes']<=self.max_bytes:
             fail('task_input_too_large','Choose one file up to the configured media file limit.')
         operation_id(value['operation_id']);scope=self._scope(scope)
         command=digest({'value':value,'scope':list(scope)})
@@ -151,6 +164,30 @@ class MediaStore:
             job=self._upload(conn,entity)
             if tuple(job['scope'])!=self._scope(scope):fail('media_scope_denied','This upload belongs to another scope.',403)
             return job
+    def uploads(self,operation,scope):
+        operation_id(operation)
+        with self.store.transaction() as conn:
+            row=conn.execute('SELECT body FROM media_uploads WHERE operation_id=?',(operation,)).fetchone()
+            if not row:return {'uploads':[]}
+            job=decode(row[0])
+            if tuple(job['scope'])!=self._scope(scope):fail('media_scope_denied','This upload belongs to another scope.',403)
+            return {'uploads':[job]}
+    def cancel(self,entity,scope):
+        with self.lock,self.store.transaction() as conn:
+            self._checked();job=self._upload(conn,entity)
+            if tuple(job['scope'])!=self._scope(scope):fail('media_scope_denied','This upload belongs to another scope.',403)
+            if job['state'] in {'ready','cancelled'}:return job
+            try:
+                fd=os.open(entity,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=self.fds['uploads'])
+            except FileNotFoundError:fd=None
+            if fd is not None:
+                try:
+                    opened=os.fstat(fd);linked=os.stat(entity,dir_fd=self.fds['uploads'],follow_symlinks=False)
+                    if not stat.S_ISREG(opened.st_mode) or opened.st_nlink!=1 or (opened.st_dev,opened.st_ino)!=(linked.st_dev,linked.st_ino):fail('media_missing','The upload file changed. Its replacement was preserved.',409)
+                    os.unlink(entity,dir_fd=self.fds['uploads'])
+                finally:os.close(fd)
+            job.update(state='cancelled',cancelled_at=time.time())
+            conn.execute('UPDATE media_uploads SET body=? WHERE id=?',(encode(job),entity));return job
     def chunk(self,entity,raw,offset,sha256,scope):
         if not isinstance(raw,bytes) or not 1<=len(raw)<=CHUNK_BYTES or type(offset) is not int or offset<0 or hashlib.sha256(raw).hexdigest()!=sha256:
             fail('invalid_upload_chunk','Provide a chunk up to 8 MiB with its exact offset and SHA-256.')
@@ -193,12 +230,14 @@ class MediaStore:
             if job['state']=='ready':
                 if job['sha256']!=sha256:fail('upload_changed','The completed file digest changed.',409)
                 return job
+            if job['state']!='uploading':fail('upload_changed','This upload is no longer active. Select a new upload operation.',409)
             if job['offset']!=job['bytes']:fail('upload_incomplete','Upload all remaining chunks before finishing.',409)
             fd=os.open(entity,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=self.fds['uploads'])
             with os.fdopen(fd,'rb') as stream:
                 info=os.fstat(stream.fileno())
                 if not stat.S_ISREG(info.st_mode) or info.st_size!=job['bytes']:fail('upload_changed','The upload file changed.',409)
-                actual=hashlib.file_digest(stream,'sha256').hexdigest();stream.seek(0);metadata=inspect_header(stream.read(1<<20),info.st_size)
+                actual=hashlib.file_digest(stream,'sha256').hexdigest();stream.seek(0);raw=stream.read(1<<20)
+                metadata=inspect_source_header(raw,info.st_size,job['filename']) if job.get('purpose') in {'source','chat_attachment'} else inspect_header(raw,info.st_size)
             if actual!=sha256:fail('upload_changed','The completed file digest does not match.',409)
             try:os.mkdir(sha256[:2],0o700,dir_fd=self.fds['objects'])
             except FileExistsError:pass
@@ -227,18 +266,18 @@ class MediaStore:
             finally:os.close(folder)
     def ingest_prepared(self,path,scope):
         return self._ingest_file(path,scope,16<<20)
-    def ingest_output(self,path,scope):
+    def ingest_output(self,path,scope,*,purpose=None,filename=None):
         """Immutable task outputs live with their task, beyond input retention."""
         if self._scope(scope)[0] not in {'task','function','agent','qualification'}:fail('media_scope_denied','Outputs require a task or Function scope.',403)
-        ref=self._ingest_file(path,scope,self.max_bytes)
+        ref=self._ingest_file(path,scope,self.max_bytes,purpose=purpose,filename=filename)
         with self.store.transaction() as conn:
             obj=self._resolve(conn,ref,scope)
             conn.execute("UPDATE media_objects SET retention='output' WHERE sha256=?",(obj['sha256'],))
         return ref
-    def _ingest_file(self,path,scope,maximum):
+    def _ingest_file(self,path,scope,maximum,*,purpose=None,filename=None):
         path=Path(path);size=path.stat().st_size
-        if path.is_symlink() or not stat.S_ISREG(path.stat().st_mode) or not 0<size<=maximum:fail('task_input_too_large','The prepared media exceeds its task output limit.')
-        job=self.start({'operation_id':new_id(),'filename':path.name,'bytes':size},scope)
+        if path.is_symlink() or not stat.S_ISREG(path.stat().st_mode) or not (0 if purpose in {'source','chat_attachment'} else 1)<=size<=maximum:fail('task_input_too_large','The prepared media exceeds its task output limit.')
+        job=self.start({'operation_id':new_id(),'filename':filename or path.name,'bytes':size,**({'purpose':purpose} if purpose is not None else {})},scope)
         whole=hashlib.sha256();offset=0
         with path.open('rb') as stream:
             while raw:=stream.read(CHUNK_BYTES):
@@ -247,34 +286,53 @@ class MediaStore:
     def resolve(self,ref,scope):
         with self.store.transaction() as conn:return self._resolve(conn,ref,scope)
     def metadata(self,ref,scope):
-        """Return a filename only from this exact authorized upload reference."""
+        """Keep the name of this authorized reference through explicit grants."""
         with self.store.transaction() as conn:
             obj=self._resolve(conn,ref,scope)
-            saved=conn.execute("SELECT body FROM media_uploads WHERE json_extract(body,'$.media_ref')=?",(ref,)).fetchone()
-            name=None
-            if saved:
-                job=decode(saved[0])
-                if tuple(job['scope'])==self._scope(scope):name=job['filename']
+            name=self._filename(conn,ref,scope)
             return {key:obj.get(key) for key in ('media_ref','bytes','media_type','duration_s','pages','width','height')}|{'filename':name or 'Source media'}
+    def _filename(self,conn,ref,scope):
+        # Callers resolve the exact reference and scope first. Identical bytes
+        # uploaded elsewhere must never disclose another upload's filename.
+        saved=conn.execute("SELECT body FROM media_uploads WHERE json_extract(body,'$.media_ref')=?",(ref,)).fetchone()
+        if saved:
+            job=decode(saved[0])
+            if tuple(job['scope'])==self._scope(scope):return job['filename']
+        saved=conn.execute('SELECT body FROM experience WHERE id=?',('media-filename/'+ref,)).fetchone()
+        if saved:
+            value=decode(saved[0])
+            if isinstance(value,dict) and value.get('version')==1 and value.get('scope')==list(self._scope(scope)):
+                name=value.get('filename')
+                if isinstance(name,str) and 1<=len(name)<=255 and Path(name).name==name and '\\' not in name and not any(ord(c)<32 for c in name):return name
+        return None
+    def _granted_ref(self,conn,obj,ref,source_scope,target_scope,*,preserve_filename=False):
+        # Content grants do not implicitly transfer upload names. Studio asks
+        # explicitly when carrying the owner's selected input into its run.
+        name=self._filename(conn,ref,source_scope) if preserve_filename is True else None
+        new=self._new_ref(conn,obj['sha256'],target_scope)
+        if name is not None:
+            value={'version':1,'scope':list(self._scope(target_scope)),'filename':name}
+            conn.execute('INSERT INTO experience VALUES(?,?)',('media-filename/'+new,encode(value)))
+        return new
     def _resolve(self,conn,ref,scope):
         if not isinstance(ref,str) or not REF.fullmatch(ref):fail('media_missing','The media reference was not found.',404)
         row=conn.execute('SELECT o.*,r.scope_kind,r.scope_id,r.pinned FROM media_refs r JOIN media_objects o ON o.sha256=r.sha256 WHERE r.ref=?',(ref,)).fetchone()
         if row is None:fail('media_missing','The media reference was not found.',404)
         if (row['scope_kind'],row['scope_id'])!=self._scope(scope):fail('media_scope_denied','This media belongs to another task or conversation.',403)
         return {**dict(row),'media_ref':ref}
-    def grant(self,ref,source_scope,target_scope):
+    def grant(self,ref,source_scope,target_scope,*,preserve_filename=False):
         with self.lock,self.store.transaction() as conn:
-            obj=self._resolve(conn,ref,source_scope);new=self._new_ref(conn,obj['sha256'],target_scope)
+            obj=self._resolve(conn,ref,source_scope);new=self._granted_ref(conn,obj,ref,source_scope,target_scope,preserve_filename=preserve_filename)
             return {**obj,'media_ref':new,'scope_kind':target_scope[0],'scope_id':target_scope[1]}
-    def bind(self,value,source_scope,target_scope,*,conn=None):
+    def bind(self,value,source_scope,target_scope,*,conn=None,preserve_filename=False):
         """Transfer only references present in an owner-authorized call's inputs."""
         grants={}
         def walk(v):
             if isinstance(v,str) and v.startswith('media:'):
                 if v not in grants:
-                    if conn is None:grants[v]=self.grant(v,source_scope,target_scope)['media_ref']
+                    if conn is None:grants[v]=self.grant(v,source_scope,target_scope,preserve_filename=preserve_filename)['media_ref']
                     else:
-                        obj=self._resolve(conn,v,source_scope);grants[v]=self._new_ref(conn,obj['sha256'],target_scope)
+                        obj=self._resolve(conn,v,source_scope);grants[v]=self._granted_ref(conn,obj,v,source_scope,target_scope,preserve_filename=preserve_filename)
                 return grants[v]
             if isinstance(v,dict):return {k:walk(c) for k,c in v.items()}
             if isinstance(v,list):return [walk(c) for c in v]
@@ -333,5 +391,6 @@ class MediaStore:
                     sha=obj['sha256'];folder=os.open(sha[:2],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=self.fds['objects'])
                     try:os.unlink(sha,dir_fd=folder)
                     finally:os.close(folder)
+                    conn.execute("DELETE FROM experience WHERE id IN (SELECT 'media-filename/'||ref FROM media_refs WHERE sha256=?)",(sha,))
                     conn.execute('DELETE FROM media_refs WHERE sha256=?',(sha,));conn.execute('DELETE FROM media_objects WHERE sha256=?',(sha,))
             return {'objects':len(candidates),'bytes':sum(o['bytes'] for o in candidates),'items':items,'scratch':scratch,'plan_digest':identity,'more':more or scratch['more'],'deleted':execute}

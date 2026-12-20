@@ -336,7 +336,7 @@ class LocalPython:
             directory.mkdir(mode=0o700)
             if hasattr(self.service,'media'):
                 media_scope=('agent',agent_context['root_run_id']) if agent_context else ('mcp',scope) if scope else ('owner',self.store.owner_id)
-                arguments=self.service.media.bind(arguments,media_scope,('function',entity))
+                arguments=self.service.media.bind(arguments,media_scope,('function',entity),preserve_filename=True)
             source_path = directory / saved['filename']
             source_path.write_text(saved['source'])
             model_context=None if sandbox else self.model_calls.prepare(saved,entity,directory,bound_access=model_plan['access'] if model_plan else (agent_context or {}).get('task_model_access'))
@@ -348,9 +348,15 @@ class LocalPython:
                    'worker_result': str(directory / 'result.json'), 'source_path': str(source_path),
                    'filename': saved['filename'], 'entrypoint': saved['entrypoint'],
                    'arguments': arguments, 'timeout_seconds': value['timeout_seconds'],
+                   'owned_tree_tracking':1,'process_limit':self.service.host.policy()['limits']['processes'],
                    'memory_limit_bytes':sum(admission['demand'].get(k,0) for k in ('resident_bytes','scratch_bytes','loading_bytes','tool_bytes')) or admission['demand'].get('memory_bytes',512<<20)}
             if sandbox:job=self.sandbox.job(saved,arguments,directory,value['timeout_seconds'],engine)
-            else:job['server_environment']={**os.environ,'SPL_PERSONAL_TELEMETRY_POLICY':str(self.store.home/'telemetry-receipts-policy.json')}
+            else:
+                job['server_environment']={**os.environ,'SPL_PERSONAL_TELEMETRY_POLICY':str(self.store.home/'telemetry-receipts-policy.json')}
+                if hasattr(self.service,'media'):
+                    from ..source_worker import stage
+                    job['artifact_context']=stage(self.service,entity,directory,arguments)
+                    job['artifact_client']=str(Path(__file__).parents[1]/'artifact_client.py')
             if agent_context:
                 parent=self.service.agents._read(agent_context['agent_run_id'])
                 job['model_queue_seconds']=parent.get('wait_timeouts',{}).get('queue_seconds',1800)
@@ -422,7 +428,7 @@ class LocalPython:
                   'exit_confirmed':False,'memory_bytes':0,'logs_truncated':False,'model_usage':{'calls':0,'tokens':0},'model_calls':[],
                   'admission':admission,'duration_seconds':0,'revision':1}
             with self.store.transaction() as c:self._put('tasks',task,c);self._record(c,request,entity)
-            try:owned=OwnedProcess(directory,command,timeout=timeout,environment=environment)
+            try:owned=OwnedProcess(directory,command,timeout=timeout,environment=environment,process_limit=self.service.host.policy()['limits']['processes'])
             except OSError:
                 task.update(state='failed',exit_confirmed=True,error={'type':'PreparationLaunchError','message':'The dependency metadata helper could not start.','frames':[],'traceback':''})
                 self._put('tasks',task);return task
@@ -456,6 +462,11 @@ class LocalPython:
             task['error'] = {'type': 'ProcessOutcomeUnknown', 'message': 'The supervisor ended without confirming the Python process tree.', 'frames': [], 'traceback': ''}
         if terminal and task['state'] in {'cancelled', 'timed_out', 'succeeded'} and not task['exit_confirmed']:
             task['state'] = 'unknown'
+        if terminal and task['state']=='succeeded' and task['exit_confirmed'] and task.get('engine')!='docker_sandbox':
+            from ..source_worker import materialize
+            try:task=materialize(self.service,task,self.root/entity)
+            except PythonFailure as exc:
+                task.update(state='failed',result=None,error={'type':'ArtifactPublicationError','message':exc.public_message,'code':exc.code,'frames':[],'traceback':''})
         task['revision'] += 1
         self._put('tasks', task)
         return task

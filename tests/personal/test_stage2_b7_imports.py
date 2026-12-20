@@ -205,3 +205,17 @@ def test_copy_uses_reviewed_inspection_budget_when_active_profile_changes(import
     job=start(imports,review);imports.thread.join(5)
     result=imports.get(job['id'])
     assert result['state']=='ready' and result['completed_bytes']==review['total_bytes']
+
+
+def test_imported_hybrid_metadata_preserves_recurrent_evidence_without_claiming_zero(tmp_path):
+    from spl.personal.model_facts import gguf as inspect_gguf
+    from spl.personal.model_import_profile import memory_geometry
+    path=gguf(tmp_path/'hybrid.gguf',arch='qwen35');raw=path.read_bytes()
+    count=struct.unpack_from('<Q',raw,16)[0]
+    row=text('qwen35.ssm.state_size')+struct.pack('<II',4,128)
+    path.write_bytes(raw[:16]+struct.pack('<Q',count+1)+raw[24:-256]+row+raw[-256:])
+    with path.open('rb') as stream:metadata=inspect_gguf(stream,imported=True)
+    assert metadata['facts']['qwen35.ssm.state_size']==128
+    memory=memory_geometry(metadata)
+    assert memory['kv_bytes_per_token']>0
+    assert memory['recurrent_bytes'] is None and memory['unknown_memory_terms']==['recurrent_bytes']

@@ -1,15 +1,16 @@
 """Versioned built-in code proposals; approvals bind one exact call, never exports."""
 from copy import deepcopy
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_URL
 from .local_python.service import PythonFailure
 from .validation import digest,new_id
 from .sandbox import ProposalGrant
 from . import sandbox_profile as policy
 
 PROPOSE_TOOL={'type':'function','function':{'name':'propose_function',
- 'description':'Propose a Python function to run in the owner-approved Docker profile. Code and new dependencies require human review unless this exact Agent version explicitly permits automatic sandbox execution. You cannot change the sandbox profile.',
+ 'description':'Create a reusable Python Function with mode=draft, or propose one exact execution with mode=run (default for compatibility). When asked to create a Function, use draft: required function parameters need no example execution arguments. A draft is saved for owner code/dependency review, never executed or approved. For run, supply all required arguments. Saved source_id/revision and media: references are NOT filesystem paths. Read complete selected files with from splime_task import client; client.artifacts.open(ref,"rb") or client.artifacts.rows(ref, options). That file API requires owner-reviewed execution on this computer; Docker cannot read owner Sources through it. Never invent a path, grant, dependency installation, successful execution or complete dataset from a bounded preview. Code and new dependencies require human review. You cannot change the sandbox profile.',
  'parameters':{'type':'object','additionalProperties':False,'required':['source','dependencies'],'properties':{
   'source':{'type':'string','minLength':1,'maxLength':16384},'dependencies':{'type':'array','maxItems':32,'items':{'type':'string','maxLength':200}},
+  'mode':{'type':'string','enum':['draft','run'],'description':'draft saves reusable code without executing it; run proposes one exact call and requires arguments matching its signature.'},
   'arguments':{'type':'object','additionalProperties':True}}}}}
 
 def checked(manager,value):
@@ -29,24 +30,41 @@ def proposal(self,entity,call):
     r=self._check(entity);config=r['pinned']['definition']['propose_function'];manager=self.service.local_python.sandbox;p=r.get('pending')
     if not p or p.get('kind') not in {'sandbox_code','sandbox_dependencies'}:
         self._reserve(entity,tool_calls=1);r=self._check(entity)
+        from .proposal_source import prepare
+        from .workload_limits import current
+        source_text,source_preparation=prepare(call['arguments']['source'],call['arguments'],current(self.service)['source_bytes'])
         try:
             from .sandbox_dependencies import dependency_preview
             from packaging.requirements import InvalidRequirement
             try:dependencies=dependency_preview(call['arguments']['dependencies'])['install']
             except InvalidRequirement:return {'is_error':True,'code':'invalid_dependencies','content':'Use valid PyPI package names and version constraints.'}
             previous=next((t['proposal'] for t in r['trace'] if t['type']=='sandbox_proposed'
-                and t['proposal']['source']==call['arguments']['source'] and t['proposal']['dependencies']==dependencies
+                and t['proposal']['source']==source_text and t['proposal']['dependencies']==dependencies
                 and t['proposal']['sandbox_digest']==config['digest']),None)
             same_proposals={t['proposal']['id'] for t in r['trace'] if t['type'] in {'sandbox_proposed','sandbox_dependencies_review'} and previous and t['proposal']['source_digest']==previous['source_digest']}
             if previous and any(t['type']=='approval_decision' and t['decision']=='deny' and (t.get('source_digest')==previous['source_digest'] or t.get('pending_id') in same_proposals) for t in r['trace']):
                 message='The owner already denied this exact code'
                 self._event(entity,'proposal_denied',source_digest=previous['source_digest'],message=message)
                 return {'is_error':True,'code':'owner_already_denied','content':message}
-            f=self.service.local_python.functions.get(previous['solution_id']) if previous else self.service.local_python.save({'operation_id':str(uuid4()),'source':call['arguments']['source'],'filename':'proposed_function.py',
+            # The existing save receipt also protects a crash after draft
+            # creation but before the Agent records the tool result.
+            save_operation=str(uuid5(NAMESPACE_URL,'splime:agent-function:'+entity+':'+str(r['tool_index'])+':'+digest(call)))
+            f=self.service.local_python.functions.get(previous['solution_id']) if previous else self.service.local_python.save({'operation_id':save_operation,'source':source_text,'filename':'proposed_function.py',
                 'entrypoint':None,'name':None,'dependencies':call['arguments']['dependencies'],'provenance':'generated',
                 'sandbox_profile':manager.editable(config['profile'])},_generated_by={'agent_id':r['pinned']['id'],'agent_name':r['name'],'agent_version':r['pinned']['version'],'run_id':r['id'],'root_run_id':r['root_run_id']})
         except PythonFailure as exc:
+            self._event(entity,'invalid_call',code=exc.code,message=exc.public_message)
             return {'is_error':True,'code':exc.code,'content':exc.public_message}
+        if source_preparation:
+            self._event(entity,'function_source_prepared',solution_id=f['id'],source_preparation=source_preparation)
+        if call['arguments'].get('mode')=='draft':
+            self._event(entity,'function_draft',solution_id=f['id'],source_digest=f['source_digest'],
+                        name=f['name'],input_schema=f['input_schema'],state=f['state'])
+            import json
+            return {'is_error':False,'content':json.dumps({'state':'draft','executed':False,
+                'solution_id':f['id'],'name':f['name'],'input_schema':f['input_schema'],
+                'review_url':'#function/'+f['id'],
+                'next_step':'Open the saved Function to review code, dependencies and execution placement. Approve a version before adding it to a process or Agent. No function arguments or new permissions were inferred.'},ensure_ascii=False)}
         # Bind defaults and validate the exact signature before any approval.
         from .function_inputs import arguments_for
         try:arguments=arguments_for(f['input_schema'],call['arguments'].get('arguments',{}))

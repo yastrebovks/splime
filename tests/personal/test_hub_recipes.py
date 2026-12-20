@@ -18,7 +18,9 @@ def fixture_manifest(name='scoring-report'):
 
 def ready_hub(python,monkeypatch):
     synthetic_declared_target(monkeypatch)
-    service=python.service;hub=HubRecipes(service);service.hub_recipes=hub
+    service=python.service
+    synthetic_declared_hardware(service.local_ai,monkeypatch)
+    hub=HubRecipes(service);service.hub_recipes=hub
     source=files('spl.personal').joinpath('recipe_fixtures','case7_tools.py').read_text();mapping={}
     for entry in ('validate_scoring_csv','calculate_scoring_metrics'):
         f=python.save({'operation_id':str(uuid4()),'source':source,'filename':'case7_tools.py','entrypoint':entry,'name':entry,'dependencies':[],'provenance':'owner','side_effects':False})
@@ -320,6 +322,23 @@ def test_handoff_lost_ack_and_reload_reuse_durable_home_session_without_drafts(p
         after=(len(service.agents.list()),service.store._conn.execute("SELECT count(*) FROM experience WHERE id LIKE 'studio-preset/%'").fetchone()[0])
         assert after==before
     finally:server.shutdown();server.server_close();thread.join()
+
+
+def synthetic_declared_hardware(owner,monkeypatch):
+    """Synthetic unit host, consistent with the declared target; no inference."""
+    import spl.personal.local_ai as module
+    host={'os':'Darwin','arch':'arm64',
+        'memory':{'total_bytes':128<<30,'available_bytes':80<<30},
+        'gpus':[{'id':'synthetic-metal','name':'Synthetic unit GPU','vendor':'Apple',
+            'backend':'Metal','available':True,'unified_memory':True,
+            'memory_bytes':128<<30,'available_memory_bytes':80<<30}]}
+    monkeypatch.setattr(module,'hardware',lambda **kwargs:deepcopy(host))
+    owner.refresh_backend()
+    expected=fixture_manifest()['runtimes'][0]
+    artifact=expected['artifacts'][0]
+    assert {k:owner.snapshot['runtime'].get(k) for k in ('os','arch','backend','release','sha256')}=={
+        'os':artifact['os'],'arch':artifact['arch'],'backend':expected['backend'],
+        'release':expected['release'],'sha256':artifact['artifact']['sha256']}
 
 
 def synthetic_declared_target(monkeypatch, *, system="Darwin", arch="arm64"):

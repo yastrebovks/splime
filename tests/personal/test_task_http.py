@@ -69,3 +69,29 @@ async def test_native_capabilities_are_separate_from_advanced_vm_schedule_prereq
     assert not caps['scheduler']['available'] and caps['scheduler']['reason']=='advanced_vm_schedule_setup_required'
     assert caps['execution_profile09']['available'] is False
     service.local_ai.models.pop('qwen3.5-4b')
+
+
+@pytest.mark.asyncio
+async def test_setup_operation_status_is_authenticated_read_only_and_keeps_failure(local,monkeypatch):
+    service,auth,_,app=local;client,headers=await login(app,auth);operation=new_id()
+    saved={'id':new_id(),'operation_id':operation,'profile_id':'qwen3.5-4b','state':'failed','phase':'Setup failed','end_confirmed':True,'dispatched':False,'error_code':'source_dns_failed','error':'The model source could not be found by DNS.'}
+    monkeypatch.setattr(service.task_setup,'current',saved)
+    response=await client.get('/personal/v1/local-ai/setup-operations/'+operation,headers=headers)
+    assert response.status_code==200 and (await response.get_json())['data']==saved
+    assert service.task_setup.current is saved and service.task_setup.thread is None
+    missing=await client.get('/personal/v1/local-ai/setup-operations/'+new_id(),headers=headers)
+    assert missing.status_code==404 and service.task_setup.current is saved
+    denied=await app.test_client().get('/personal/v1/local-ai/setup-operations/'+operation,headers={'Host':headers['Host']})
+    assert denied.status_code in {401,403}
+
+
+@pytest.mark.asyncio
+async def test_speech_defaults_use_existing_session_origin_boundary(local):
+    service,auth,_,app=local;client,headers=await login(app,auth)
+    response=await client.get('/personal/v1/speech/defaults',headers=headers)
+    assert response.status_code==200 and (await response.get_json())['data']['auto_send'] is False
+    response=await client.post('/personal/v1/speech/defaults',headers=headers,json={'speed':1.25,'auto_send':True})
+    assert response.status_code==200 and (await response.get_json())['data']['auto_send'] is True
+    before=service.experience.read('chat-speech-defaults',{})
+    denied=await app.test_client().post('/personal/v1/speech/defaults',headers={'Host':headers['Host'],'Origin':headers['Origin']},json={'auto_send':False})
+    assert denied.status_code in {401,403} and service.experience.read('chat-speech-defaults',{})==before

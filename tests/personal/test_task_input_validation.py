@@ -60,6 +60,7 @@ def test_accepted_task_retains_input_name_and_exact_scoped_metadata(python_servi
     assert row['name']=='Transcribe · audio.wav' and row['input_scope']==list(scope)
     assert row['input_media'][0]['filename']=='audio.wav' and row['input_media'][0]['duration_s']==1
     assert row['input_media'][0]['media_ref']==row['input']['audio']!=obj['media_ref']
+    assert service.media.metadata(row['input']['audio'],('task',row['id']))['filename']=='audio.wav'
     service.task_models._update(row['id'],state='cancelled',end_confirmed=True)
 
 
