@@ -13,12 +13,14 @@ In an evidence-based record, assigning assumed owners, deadlines or other missin
 Compare each requested change with its affected output, source, operation and downstream references. Check for missing results, substitutions and unrelated edits. Shared roles do not imply shared formulas. Only apply a requirement to the outputs in its scope. Do not require any stage to restate shared conditions.
 Compare outcomes, direction of comparisons, aggregate order, units, boundary behaviour, time horizons and evaluation partitions when relevant.
 An explicit contradiction or a missing requested deliverable needs correction. Use missing_evidence only when an owner decision is essential and genuinely absent. In that case detail must be a short question about that missing fact.
+Treat latest as authoritative where it changes an earlier decision. A revision can reverse an earlier filter. Audit whether every requested class of items can reach its final consumer through at least one real dependency path. A discarded class cannot be recreated from a filtered input. Removing just a marker does not discard an item. Check inclusion, ordering and exact output marks against latest. Flag competing old and new instructions even if they appear in different stages.
 Respect removals and the latest edits. Do not invent additional requirements, change the plan, call tools or authorize execution.
 Check every numbered owner decision, each named method, conditional delivery, denominators, observation windows and required inputs. Do not infer a short window from a longer one. Treat missing outcomes as unknown. Keep implementation gaps separate from business decisions.
 Trace edits all the way to the final output. Check that a transformation (for example shifting times) is not applied twice and that the last stage does not restore a removed item. A discrepancy requires a specific conflicting statement in a stage or a missing outcome in the plan as a whole. Judge the complete plan with shared constraints, not each stage in isolation. Excluded columns must be absent. A separate evaluation on a holdout set is not training on it.
 Do not turn resolved owner decisions into new questions. Distinguish incomplete implementation details from discrepancies. Never ask for specific option values when the owner asked to explore alternatives. Start with your verdict. When consistent, discrepancies MUST be [].
 Do not demand a single choice for alternatives. Return an empty discrepancies array if the combined plan and requirements meet the request."""
-FIX="""Repair only the indicated stage descriptions to resolve the reported discrepancies.
+FIX="""The latest explicit edit replaces older instructions on the same property. Keep all required records reachable. Change both a stale filter and the affected presentation when they conflict.
+Repair only the indicated stage descriptions to resolve the reported discrepancies.
 Use short, complete sentences only. Do not change facts, numbers, identifiers, stage roles or logical sources. Do not add conditions.
 Return the corrected goal and expected result for each affected stage in the dialogue language."""
 

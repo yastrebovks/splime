@@ -7,6 +7,8 @@ from copy import deepcopy
 import json
 import time
 
+from . import semantic_memory
+from .generation_identity import resolved
 from .local_python.service import PythonFailure
 from .model_catalog import ModelError
 from .validation import digest,new_id
@@ -87,8 +89,6 @@ def summarize(service,profile_id,raw_messages,fallback_result,*,configuration,pr
     receives only the exact positively ended generation. The accepted hook is
     ``on_accepted(g,key)`` and never exposes a summary as the normal answer.
     """
-    from . import semantic_memory
-    from .generation_identity import resolved
     from .local_ai import count_prompt
     from .inference_adapter import output_schema
     window=configuration['context_tokens']
@@ -184,6 +184,9 @@ def summarize(service,profile_id,raw_messages,fallback_result,*,configuration,pr
         notify('queued',call=len(receipts)+1)
         request.update(profile_id=profile_id,session_id='summary-'+key,tools=[],cache=False,thinking='off')
         for negotiation in range(2):
+            # The state callback may itself spend the remaining deadline.
+            if aborted():return fallback('parent_cancelled',status='cancelled',receipts=receipts)
+            if time.monotonic()>=end_by:return fallback('summary_deadline',receipts=receipts)
             try:
                 runtime.chat(request,request_label='Summarizing earlier context',configuration=summary_configuration,
                     configuration_owner=configuration_owner,queue_seconds=min(queue_seconds,max(.1,end_by-time.monotonic())),
@@ -215,7 +218,7 @@ def summarize(service,profile_id,raw_messages,fallback_result,*,configuration,pr
                     if generation['state'] in TERMINAL:break
                     time.sleep(.04)
                 break
-            time.sleep(.03)
+            time.sleep(max(0,min(.03,end_by-time.monotonic())))
             generation=runtime.generation(generation['id'])
         if not generation.get('request_end_confirmed'):
             exc=PythonFailure('task_end_unknown',409,'The context-summary request has not confirmed END. The main request was not started; its reservation remains held.')

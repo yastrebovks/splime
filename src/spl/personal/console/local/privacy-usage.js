@@ -10,7 +10,17 @@ export class PrivacyUsageScreen {
  retire(){this.sequence++;this.loading=false;this.busy=false;}
  handles(route){return route==='privacy';}
  async enter(){const seq=++this.sequence,owner=this.h.owner();this.loading=true;this.error='';this.h.render();try{const value=await this.client.call('/telemetry');if(seq===this.sequence&&this.h.owns(owner)){this.value=value;this.form.origin=value.collector_origin||'';this.localRuns=await this.client.call('/telemetry/local-runs?period='+this.period);}}catch(error){if(seq===this.sequence&&this.h.owns(owner)&&!this.h.auth(error))this.error=errorText(error);}finally{if(seq===this.sequence&&this.h.owns(owner)){this.loading=false;this.h.render();}}}
- notice(){if(!this.value?.notice_pending)return '';return `<aside class="local-card usage-notice" aria-label="${e(t('usage.notice.title','Technical usage sharing'))}"><p>${e(t('usage.notice','Technical usage sharing is on. It helps improve local model support and Hub recommendations. Prompts, files, code, model responses and secrets are not included. You can turn it off in Settings.'))}</p><div class="local-actions"><a href="#settings/privacy">${e(t('usage.settings','Privacy & usage'))}</a>${button('dismiss',t('usage.dismiss','Dismiss'),this.busy)}</div></aside>`;}
+ notice(){
+  if(!this.value?.notice_pending)return '';
+  const notice=t('usage.notice','Technical usage sharing is on. It helps improve local model support and Hub recommendations. Prompts, files, code, model responses and secrets are not included. You can turn it off in Settings.');
+  const title=t('usage.notice.title','Technical usage sharing');
+  return `<aside class="local-card usage-notice" aria-label="${e(title)}">
+   <p>${e(notice)}</p>
+   <details class="usage-compact"><summary>${e(t('usage.sharingOn','Technical usage sharing is on'))}</summary>
+    <p>${e(notice)}</p></details>
+   <div class="local-actions"><a href="#settings/privacy">${e(t('usage.settings','Privacy & usage'))}</a>${button('dismiss',t('usage.dismiss','Dismiss'),this.busy)}</div>
+  </aside>`;
+ }
  input(el){const key=el.dataset?.usageField;if(!key)return false;if(key==='period'){this.period=el.value;this.action('local-period');return true;}this.form[key]=el.type==='checkbox'?el.checked:el.value;if(['authority','historical','reset_confirm','delete_confirm'].includes(key))this.h.render();return true;}
  async action(action){if(this.busy)return;if(action==='collector-setup'){this.collectorSetupOpen=true;this.h.render();globalThis.document?.getElementById?.('usage-collector-origin')?.focus?.();return;}const owner=this.h.owner(),seq=this.sequence;this.busy=true;this.error='';this.message='';this.h.render();try{const call=async(path,options)=>{const result=await this.client.call(path,options);if(seq!==this.sequence||!this.h.owns(owner))throw {code:'stale_response'};return result;};let value;
  if(action==='local-period'){this.localRuns=await call('/telemetry/local-runs?period='+this.period);}

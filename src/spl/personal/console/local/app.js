@@ -13,6 +13,7 @@ import {HostCodeChoice} from './host-code.js';
 import {TaskWorkspace} from './task-workspace.js';
 import {CommandPalette} from './command-palette.js';
 import {ownerDialog} from './dialog.js';
+import {activityTab,acknowledgeTab} from './chat-activity.js';
 import {ChatScreen} from './chat.js';
 import {ExperienceScreen} from './experience.js';
 import {SandboxSettingsScreen} from './sandbox.js';
@@ -242,6 +243,7 @@ function page() {
 }
 function render() {
   if (!client.session || !state.ready) {
+    activityTab(null);
     app.innerHTML = `<main class="login-screen"><section class="login-panel"><div class="local-brand"><img src="/assets/assets/logo.png" alt="">splime Personal</div><h1 id="route-title" tabindex="-1">Opening Personal</h1>${state.message?`<p class="local-message local-error" role="alert">${e(state.message)}</p><p>Open this home with <code>splime-personal</code> or its desktop launcher.</p><button class="button secondary" data-action="reconnect">Check connection</button>`:'<p role="status">Connecting to Personal on this computer…</p>'}</section></main>`;
     return;
   }
@@ -281,6 +283,7 @@ function render() {
   }
   if (route() === state.editorRoute) restoreFormDrafts(state, app);
   restoreRenderContinuity(document, window, continuity);
+  activityTab(chatScreen.handles(r)?app:null);
   chatScreen.afterRender(chatScroll);
   popups.sync();
   if(state.resourceEditor?.confirm&&route()==='resources'){const modal=app.querySelector('.personal-dialog');if(modal&&!modal.contains(document.activeElement))modal.focus({preventScroll:true});}
@@ -722,6 +725,15 @@ app.addEventListener('focusout',ev=>{
   if(value!==ev.target.value){ev.target.value=value;ev.target.dispatchEvent(new Event('input',{bubbles:true}));}
 });
 app.addEventListener('paste',ev=>{if(taskWorkspace.presets.paste(ev))return;if(!schedule10.native.pasteString(ev))pythonScreen.pasteString(ev);});
+// An edit touching the generated address turns it into ordinary text,
+// even when its replacement happens to have exactly the same letters.
+app.addEventListener('beforeinput',ev=>{
+ const field=ev.target,prefix=chatScreen.editPrefix;
+ if(field.id==='chat-message'&&prefix&&field.selectionStart<prefix.length){
+  chatScreen.editPrefix=null;
+  chatScreen.editStep=null;
+ }
+});
 app.addEventListener("input", ev => {
   if(processScreen.handles(route())&&processScreen.update(ev.target))return;
   if(speechDefaults.input(ev.target))return;
@@ -779,7 +791,7 @@ app.addEventListener('change',async ev=>{
   if(ev.target.dataset.nativeScheduleMedia){try{await schedule10.native.attach(ev.target.dataset.nativeScheduleMedia,ev.target.files);}catch(err){state.message=err.publicMessage||'Could not attach the selected files.';render();}return;}
   if(ev.target.id==='agent-media'){await pythonScreen.attachAgent(ev.target.files);return;}
   if(ev.target.dataset.functionMedia){await pythonScreen.attachFunction(ev.target.dataset.functionMedia,ev.target.files);return;}
-  if(ev.target.id==='chat-attachment'){const files=[...ev.target.files||[]];for(const file of files)await chatScreen.attach(file);if(ev.target.isConnected)ev.target.value='';return;}
+  if(ev.target.id==='chat-attachment'){const files=[...ev.target.files||[]];await chatScreen.attachBatch(files);if(ev.target.isConnected)ev.target.value='';return;}
   if(ev.target.dataset.spBinding){await taskWorkspace.presets.binding(ev.target);return;}
   if(await taskWorkspace.change(ev.target))return;
   if(ev.target.id==='model-import-file'){await (taskWorkspace.handles(route())?taskWorkspace.imports:nativeModels.imports).upload(ev.target.files?.[0]);return;}
@@ -1012,7 +1024,7 @@ document.addEventListener?.('pointerdown',()=>{if(document.documentElement?.data
 
 function desktopSettings(){const d=state.desktop;return `<section class="local-card"><h2>${ui('Desktop launcher')}</h2><p>${ui(d?.installed?'Installed for this Personal home.':'Open this Personal home from an icon.')}</p><button class="button secondary" data-desktop="${d?.installed?'uninstall':'install'}">${ui(d?.installed?'Uninstall launcher':'Install desktop launcher')}</button>${d?.installed?`<label class="personal-check"><input type="checkbox" id="desktop-autostart" ${d.autostart?'checked':''}>${ui('Start splime at login (optional)')}</label>`:''}</section>`;}
 app.addEventListener('change',async ev=>{if(ev.target.id==='desktop-autostart'){try{state.desktop=await client.call('/desktop/autostart',{method:'POST',body:{enabled:ev.target.checked}});render();}catch(error){state.message=error.publicMessage||'Autostart could not be changed.';render();}}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route()))chatScreen.schedule();});
+
 document.addEventListener('keydown',ev=>{
  if(ev.defaultPrevented)return;
  if(!experience.open)return;
@@ -1021,7 +1033,7 @@ document.addEventListener('keydown',ev=>{
  if(ev.key==='Tab'){const nodes=[...dialog.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),summary')].filter(el=>el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===first)){ev.preventDefault();last?.focus();}else if(!ev.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===last)){ev.preventDefault();first?.focus();}}
 });
 
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&chatScreen.handles(route())&&client.session)chatScreen.schedule();});
+document.addEventListener('visibilitychange',()=>{acknowledgeTab();if(chatScreen.handles(route())&&client.session)chatScreen.schedule();});
 
 document.addEventListener('visibilitychange',()=>{if(client.session&&taskWorkspace.handles(route()))taskWorkspace.schedule();});
 

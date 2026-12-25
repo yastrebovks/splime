@@ -366,12 +366,32 @@ class ProcessService:
                 with self.store.transaction() as c:self._record(operation,request,{'id':accepted['id']},c)
             return accepted
 
+    def verify_closed_launch(self, entity, operation):
+        validate('personal_id', operation)
+        with self.lock, self.store.transaction() as c:
+            marker=self._read('closed-launch/'+operation,c)
+            if (not marker or marker['entity']!=entity or self._read('operation/'+operation,c)
+                    or self.studio.read('studio-operation/'+operation,c)):
+                fail('Could not verify the closed launch.',code='process_conflict',status=409)
+
+    def close_unaccepted_launch(self, entity, body):
+        """An explicit owner decision. Serialize with start and fence late delivery."""
+        self._mutation()
+        with self.lock:
+            run=self.accepted_run(entity, body)
+            if run:return run
+            with self.store.transaction() as c:
+                self._write('closed-launch/'+body['operation_id'], {'entity':entity}, c)
+        return None
+
     def start(self, entity, body, *, agent_context=None):
         self._mutation(); operation = body.get('operation_id'); request = {'action':'run', 'entity':entity, 'body':body}
         if agent_context is not None: request['agent_context']=deepcopy(agent_context)
         with self.lock:
             prior=self.accepted_run(entity,body,agent_context=agent_context)
             if prior:return prior
+            if self._read('closed-launch/'+operation):
+                fail('This pending launch was closed. Review a new run separately.',code='process_launch_closed',status=409)
             try:
                 snapshot = self.snapshot(entity, body, agent_context=agent_context)
             except PythonFailure as exc:

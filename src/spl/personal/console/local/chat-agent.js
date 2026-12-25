@@ -1,6 +1,7 @@
 import {questionCard,questionText,readableQuestion,say} from './chat-question.js';
-import {taskActions} from './agent-responses-ui.js';
+import {taskActions} from './plan-controls.js';
 import {agentQueueReview} from './agent-queue.js';
+import {stopControl} from './chat-queue.js';
 import {answerView} from './answer-view.js';
 import {chatService,serviceDisclosure} from './chat-controls.js';
 import {managementReview,isManagementPending,managementLinks,isManagementTool} from './agent-management.js';
@@ -13,6 +14,9 @@ import {agentResponseProgress} from './agent-responses-ui.js';
 const decisionLabel=value=>value==='approve'?'Approved by you':value==='approve_host'?'Approved by you · On this computer':value==='deny'?'Denied by you':'Decision recorded';
 export function agentTurn(m,screen,{includeResponses=true}={}){
  if(!m.agent_run_id)return '';
+ const chat=screen?.current;
+ const stop=m.agent_queue_review?.queue_review_digest&&m.request_id&&m.request_id===chat?.active&&!m.end_confirmed
+  ?stopControl(chat,screen):'';
  const serviceLabel=e(t('chat.serviceLabel'));
  const run=m.approval_run,p=run?.pending,trace=m.trace||[],tools=[...new Set(trace.filter(t=>t.type==='tool_start').map(t=>t.name))],decisions=trace.filter(t=>t.type==='approval_decision'),approvals=trace.filter(t=>t.type==='approval_requested').length;
  const used=k=>k==='seconds'?activeSeconds(m):(m.usage?.[k]??0),label=k=>k==='seconds'?'active seconds':k.replaceAll('_',' ');
@@ -31,10 +35,9 @@ export function agentTurn(m,screen,{includeResponses=true}={}){
      <div class="question-text">${questionText(readableQuestion(c,v.question))}</div>
      <button type="button" class="button secondary" data-chat="amend-answer" data-pending-id="${e(v.pending_id)}">${say(c,'Изменить ответ','Edit answer')}</button></details>`;
   }).join('');
-  const progress=c.active===m.agent_run_id&&!p&&!m.agent_queue_review&&c.recovery?.reason!=='unknown'?say(c,'Обдумываю задачу…','Working on the task…'):'';
-  return taskActions(m,say(c,true,false))+history+questionView+review+agentQueueReview(m.agent_queue_review,{chat:true,busy:screen?.agentQueueBusy,ru:say(c,true,false)})+(progress?`<p role="status">${progress}</p>`:'');
+  return taskActions(m,c)+history+questionView+review+agentQueueReview(m.agent_queue_review,{chat:true,stop,busy:screen?.agentQueueBusy,ru:say(c,true,false)});
  }
- return `<section aria-label="Agent turn">${includeResponses?agentResponseProgress(m,{key:'chat:'+(screen?.current?.id||'saved')+':'+m.id,feedback:screen?.feedback}).html:''}${managementLinks(m)}${ownerMediaResults(m.owner_results)}${serviceDisclosure(actionOutcome(m,{chat:true})+failureView,{summary:'Saved tool outcomes'+(failures.length?' · '+failures.length+' failed call'+(failures.length===1?'':'s'):''),key:'outcomes:'+m.id})}${decisions.length?chatService(`<p>${decisions.map(t=>decisionLabel(t.decision)).join(' · ')}</p>`,{className:'chat-decision'}):''}${near.length?serviceDisclosure(chatService(`<p>Turn limit near or reached: ${e(near.map(([k])=>label(k)).join(', '))}. <span>Review turn details.</span></p>`,{level:'warning',role:'status'}),{summary:'Turn budget usage',key:'near-budget:'+m.id}):''}<details class="chat-turn" data-render-key="chat-turn-${e(m.id)}"><summary aria-label="${e(summary)} · Agent turn details">${e(summary)}</summary><dl class="chat-turn-budget">${Object.entries(m.budgets||{}).map(([k,v])=>`<div><dt>${e(label(k))}</dt><dd>${used(k)===null?'Not recorded':e(k==='seconds'?used(k).toFixed(1):used(k))} / ${e(v)}</dd></div>`).join('')}</dl><p>${e(waitTimes(m))}</p><details><summary>Model calls and effective configuration</summary><ol class="agent-trace">${trace.filter(t=>t.type==='model').map(t=>traceStep(t,m.agent_run_id,{chat:true,agentId:screen?.current?.agent_id,chatId:screen?.current?.id})).join('')}</ol></details><ol class="agent-trace">${trace.filter(t=>!['model','answer'].includes(t.type)).map(t=>traceStep(t,m.agent_run_id,{chat:true,agentId:screen?.current?.agent_id,chatId:screen?.current?.id})).join('')}</ol></details>${agentQueueReview(m.agent_queue_review,{chat:true,busy:screen?.agentQueueBusy})}${questionView}${review}</section>`;
+ return `<section aria-label="Agent turn">${includeResponses?agentResponseProgress(m,{key:'chat:'+(screen?.current?.id||'saved')+':'+m.id,feedback:screen?.feedback}).html:''}${managementLinks(m)}${ownerMediaResults(m.owner_results)}${serviceDisclosure(actionOutcome(m,{chat:true})+failureView,{summary:'Saved tool outcomes'+(failures.length?' · '+failures.length+' failed call'+(failures.length===1?'':'s'):''),key:'outcomes:'+m.id})}${decisions.length?chatService(`<p>${decisions.map(t=>decisionLabel(t.decision)).join(' · ')}</p>`,{className:'chat-decision'}):''}${near.length?serviceDisclosure(chatService(`<p>Turn limit near or reached: ${e(near.map(([k])=>label(k)).join(', '))}. <span>Review turn details.</span></p>`,{level:'warning',role:'status'}),{summary:'Turn budget usage',key:'near-budget:'+m.id}):''}<details class="chat-turn" data-render-key="chat-turn-${e(m.id)}"><summary aria-label="${e(summary)} · Agent turn details">${e(summary)}</summary><dl class="chat-turn-budget">${Object.entries(m.budgets||{}).map(([k,v])=>`<div><dt>${e(label(k))}</dt><dd>${used(k)===null?'Not recorded':e(k==='seconds'?used(k).toFixed(1):used(k))} / ${e(v)}</dd></div>`).join('')}</dl><p>${e(waitTimes(m))}</p><details><summary>Model calls and effective configuration</summary><ol class="agent-trace">${trace.filter(t=>t.type==='model').map(t=>traceStep(t,m.agent_run_id,{chat:true,agentId:screen?.current?.agent_id,chatId:screen?.current?.id})).join('')}</ol></details><ol class="agent-trace">${trace.filter(t=>!['model','answer'].includes(t.type)).map(t=>traceStep(t,m.agent_run_id,{chat:true,agentId:screen?.current?.agent_id,chatId:screen?.current?.id})).join('')}</ol></details>${agentQueueReview(m.agent_queue_review,{chat:true,stop,busy:screen?.agentQueueBusy})}${questionView}${review}</section>`;
 }
 export function budgetPanel(c,draft,open=false){
  const b=draft||c.turn_budget;

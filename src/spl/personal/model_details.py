@@ -25,8 +25,8 @@ def details(service,profile):
                 if tool.get('task_profile')==profile['id']:reasons.append('Selected task-tool profile')
                 elif tool.get('task_profile','auto')=='auto' and functions.get(tool.get('function_ref',{}).get('version_id')):reasons.append('Approved on-demand tool profile; Auto pins at run start')
             if reasons:uses.append({'kind':'Agent','title':agent['name'],'version':agent['version'],'url':'#agent/'+agent['id'],'reason':'; '.join(dict.fromkeys(reasons))})
-        for row in conn.execute('SELECT body FROM chats'):
-            chat=decode(row[0])
+        for row in service.chats.listed_rows(conn, with_body=True):
+            chat=decode(row['body'])
             if chat.get('backend')=='local' and chat.get('model')==profile['id']:
                 uses.append({'kind':'Chat','title':chat.get('title') or 'Conversation','url':'#chat/'+chat['id'],'reason':'Selected model'})
     profile={**profile,'used_by':uses}

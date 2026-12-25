@@ -13,6 +13,15 @@ _DATA=re.compile(r'\x60{3}.*?\x60{3}|\x60[^\x60]*\x60|https?://\S+|\b[\w.]*[_0-9
 _EN=re.compile(r"\b(?:the|an|which|what|when|why|how|should|would|please|could|choose|specify|select|confirm|your|you|are|is|will|do|does|for|from|and|with|using|calculate|compare|generate|build|prepare|show|create|find|filter|analyse|analyze|give|write|use|need|include|report|plan|data|results|provide|missing|compute|failed|cannot|clarify)\b",re.I)
 
 
+_HINTS=(
+    ('de','bitte|die|das|der|eine|einen|und|vergleiche|erstelle|zeige|antworten|ergebnis|prüfen|für|werden|über|auf'),
+    ('fr','veuillez|montrez|résumé|créer|les|avec|pour|une'),
+    ('es','muestre|muestra|haga|por favor|los|las|datos|precio'),
+)
+_ASCII_HINTS=tuple((language,frozenset(pattern.split('|'))) for language,pattern in _HINTS)
+_WORD_HINTS=tuple((language,re.compile(r'\b(?:'+pattern+r')\b',re.I)) for language,pattern in _HINTS)
+
+
 def normalize(locale):
     key=str(locale or '').lower().split('-')[0].split('_')[0]
     return key if key in LANGUAGES else 'en'
@@ -20,16 +29,31 @@ def normalize(locale):
 
 def signal(text):
     if not isinstance(text,str):return None
-    text=_DATA.sub(' ',text).strip()
+    return _signal_clean(_DATA.sub(' ',text))
+
+
+def _signal_clean(text):
+    text=text.strip()
     if not text or re.match(r'^(?:def |class |from \w+ import |import |SELECT |[{\[])',text,re.I):return None
+    # A long plain-text history otherwise incurs several full Unicode
+    # regex searches per turn. Preserve word boundaries and language priority.
+    if text.isascii():
+        lower=text.lower()
+        words=set(re.findall(r'\w+',lower))
+        for language,hints in _ASCII_HINTS:
+            if not words.isdisjoint(hints):return language
+        if 'por' in words and re.search(r'\bpor favor\b',lower):return 'es'
+        if _EN.search(text):
+            tokens=re.finditer(r'\b[a-zA-Z]+\b',text)
+            if next(tokens,None) and next(tokens,None):return 'en'
+        return None
     if re.search('[ぁ-んァ-ン]',text):return 'ja'
     if re.search('[一-鿿]{3}',text):return 'zh'
     cyr=re.findall('[а-яёіїєґ]+',text.lower())
     if cyr and (len(cyr)>=2 or max(map(len,cyr))>=5):
         return 'uk' if re.search('[іїєґ]',text.lower()) else 'ru'
-    if re.search(r'\b(?:bitte|die|das|der|eine|einen|und|vergleiche|erstelle|zeige|antworten|ergebnis|prüfen|für|werden|über|auf)\b',text,re.I) or re.search('[äöüß]',text,re.I):return 'de'
-    if re.search(r'\b(?:veuillez|montrez|résumé|créer|les|avec|pour|une)\b',text,re.I):return 'fr'
-    if re.search(r'\b(?:muestre|muestra|haga|por favor|los|las|datos|precio)\b',text,re.I):return 'es'
+    for language,pattern in _WORD_HINTS:
+        if pattern.search(text) or (language=='de' and re.search('[äöüß]',text,re.I)):return language
     if _EN.search(text) and len(re.findall(r'\b[a-zA-Z]+\b',text))>=2:return 'en'
     return None
 
@@ -43,12 +67,14 @@ def resolve(previous=None,text='',locale='en'):
         state.update(output_scope=old['output_scope'],output_language=old['output_language'])
     clean=_DATA.sub(' ',text or '')
     if not old.get('explicit'):
-        found=signal(clean)
+        found=_signal_clean(clean)
         if found:state['response_language']=found
     if state.get('output_scope') and re.search(r'друг(?:ой|ое)|нов(?:ый|ое)|следующ|another|next|new ',clean,re.I) and re.search(_SCOPE[state['output_scope']],clean,re.I):
         state.pop('output_language',None)
         state.pop('output_scope',None)
-    for sentence in re.split(r'[.!?;\n]',clean.lower()):
+    lower=clean.lower()
+    if lower.isascii() and 'in ' not in lower and 'into ' not in lower:return state
+    for sentence in re.split(r'[.!?;\n]',lower):
         target=_TARGET.search(sentence)
         if not target:continue
         if re.search(r'\b(?:не|никогда не|do not|don.t|never|not)\s+(?:(?:отвечай|пиши|говори|respond|reply|write|answer)\s*)?$',sentence[:target.start()]):continue

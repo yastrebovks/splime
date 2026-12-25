@@ -47,6 +47,19 @@ def reason(message,run):
     return 'failed'
 
 
+def issue_location(issue,task,draft):
+    import re
+    result={k:issue[k] for k in ('code','path','reference','sources') if k in issue}
+    steps=(task.get('plan') or {}).get('steps',[])
+    ids=[row.get('id') for row in draft or steps]
+    match=re.match(r'^\.steps\.([a-zA-Z_][a-zA-Z_0-9]*)',issue.get('path','')[1:])
+    for name,key in [('stage','step_number'),('source','source_number')]:
+        sid=issue.get(name)
+        if not sid and name=='stage' and match:sid=match[1]
+        if sid and sid in ids:result[key]=ids.index(sid)+1
+    return result
+
+
 def project(chats,saved):
     task=saved['task']
     if task['phase'] not in ('planning','clarify'):return None
@@ -66,7 +79,7 @@ def project(chats,saved):
                 actions=(['replace_input'] if absent else ['replan','edit','new']) if retry else ['answer'] if state=='question' else ['check'],
                 files=len(task['files']),answers=len(task.get('answers',[])),
                 corrections=max(0,len(task.get('requests',[]))-1),runs=len(task.get('runs',[])),
-                issues=[{k:i[k] for k in ('code','path','reference','sources') if k in i} for i in diagnostic.get('issues',[])],
+                issues=[issue_location(i,task,diagnostic.get('draft')) for i in diagnostic.get('issues',[])],
                 draft=diagnostic.get('draft',[]),remaining=diagnostic.get('remaining',0))
 
 

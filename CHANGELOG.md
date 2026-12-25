@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-25
+
+- Review a plan in Chat, see which steps are complete and follow the current step. Check model choices and revise individual instructions before starting.
+- Keep the next message and its attachments while editing an earlier turn. Chat warns you if another tab has changed the conversation.
+- Save selected results and run a process again with new files. Replacing a file preserves the assignments of the other inputs.
+- Stop a pending run, recover an interrupted step and distinguish model activity from a completed response in Chat and the browser tab.
+- Inspect and revise a process in Studio. Internal step conversations stay out of the chat list.
+
 ## [0.7.4] - 2026-12-20
 
 - Plan multi-step tasks in Personal, review proposed changes, undo edits and reuse approved processes with new inputs.

@@ -83,9 +83,10 @@ def proposal(self,entity,call):
         p['digest']=digest(p)
         self._event(entity,'sandbox_proposed',proposal=p)
         automatic=config['approval']=='auto' and config['auto_confirmed'] and not f['dependencies']
-        self._update(entity,pending=p,decision='sandbox_auto' if automatic else None,state='running' if automatic else 'waiting_for_answer')
         if not automatic:
-            self._event(entity,'approval_requested',proposal=p);return None
+            self._request_approval(entity,p)
+            return None
+        self._update(entity,pending=p,decision='sandbox_auto',state='running')
     r=self._check(entity)
     def right():
         now=self._check(entity);pending=now.get('pending');definition=now['pinned']['definition']['propose_function']

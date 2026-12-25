@@ -83,6 +83,28 @@ FILE=re.compile(r'^(?:(?:рабоч\w*|текущ\w*|исходн\w*|входн\
 REFERENCE=re.compile(r'\b(?:пример\w*|образец|справк\w*|сравн\w*|образца|reference|example|compare)\b',re.I)
 
 
+# Consume a complete file instruction, never just a matching verb.
+# An unrecognised suffix can carry a condition or a different destination.
+_POINTER=re.compile(r'(?:эт(?:от|у|о)|нов(?:ый|ую)|приложенн(?:ый|ую)|прикрепл[её]нн(?:ый|ую)|вложенн(?:ый|ую)|this|the attached|attached|new)(?:\s+(?:файл|книгу|таблицу|документ|file|one|workbook))?',re.I)
+_GUARD=re.compile(r'(?:(?:но\s+)?не\s+запускай(?:\s+план)?|(?:название\s+не\s+меняй|не\s+меняй\s+название)|(?:but\s+)?do not (?:run|rename))[.!]?',re.I)
+_CONDITION=re.compile(r'^(?:(?:но|but)\s+)?(?:только|если|когда|после|при|пока|без|до|вместо|лишь|сначала|only|if|unless|after|when|before|without|instead|nur|wenn|erst|si|après)\b',re.I)
+
+
+def _simple_change(clause,slots,items):
+    rest=SWAP.sub('',clause,count=1).strip().rstrip('.!').strip()
+    # Match filenames as literals including spaces, before interpreting prose.
+    def drop_slot(value):
+        for key in sorted({f[k] for f in slots for k in ('field','label','name') if f.get(k)},key=len,reverse=True):
+            m=re.match(re.escape(key)+r'(?=\s|$)',value,re.I)
+            if m:return value[m.end():].strip()
+        return value
+    rest=drop_slot(FILE.sub('',rest,count=1).strip())
+    if not rest:return True
+    target=re.sub(r'^(?:на|этим|with|by|to|mit|par|por)\s+','',rest,flags=re.I).strip(' «»“”"')
+    if _POINTER.fullmatch(target):return True
+    return any(target.casefold()==item['name'].casefold() for item in items)
+
+
 def route(service,saved,text):
     task=saved['task']
     message=saved['messages'][-1]
@@ -93,6 +115,7 @@ def route(service,saved,text):
     if task['phase'] not in ('review','choose','saved','ready','succeeded','clarify'):return False
     answering=prior.get('reason')=='input_slot'
     if answering:items=prior['items']+items
+    items=list({item['ref']:item for item in items}.values())
     if not items or not task.get('files'):return False
     slots=working(task)
     def mentions(f,fragment):
@@ -109,7 +132,11 @@ def route(service,saved,text):
     def request(clause):
         if coordinated and clause==coordinated:return True
         match=SWAP.match(clause)
-        if not match or '?' in clause or REFERENCE.search(clause):return False
+        if not match or '?' in clause:return False
+        prose=clause
+        for item in items:
+            prose=re.sub(r'(?<!\w)'+re.escape(item['name'])+r'(?!\w)',' ',prose,flags=re.I)
+        if REFERENCE.search(prose):return False
         tail=clause[match.end():]
         return bool(FILE.match(tail) or any(mentions(f,tail) for f in slots))
     selected=[s for s in pieces if request(s) or answering and any(mentions(f,s) for f in slots+items)]
@@ -118,7 +145,7 @@ def route(service,saved,text):
     matches=[f for f in slots if mentions(f,clause)]
     incoming=[f for f in items if mentions(f,clause)]
     if len(slots)==1 and (not answering or incoming):matches=slots
-    if len(items)==1:incoming=items
+    if not incoming and len(items)==1:incoming=items
     tail=[s for s in pieces if s!=clause and s.strip()]
     if request(clause):
         # Unmarked second commands are not part of a file name.
@@ -127,6 +154,12 @@ def route(service,saved,text):
             tail.append(clause[extra.start():].strip())
             clause=clause[:extra.start()]
     if answering and prior.get('remainder'):tail.insert(0,prior['remainder'])
+    tail=[s for s in tail if not _GUARD.fullmatch(s.strip())]
+    if ((request(clause) and clause!=coordinated and not _simple_change(clause,slots,items))
+            or any(_CONDITION.match(s.strip()) for s in tail)):
+        task.update(unresolved=dict(reason='input_constraint',text=text,message=message.get('id'),
+                    edition=task['edition'],names=[i['name'] for i in items]),revision=task['revision']+1)
+        return True
     span=text.find(clause)
     pending=dict(reason='input_slot',items=items,text=text,message=message.get('id'),edition=task['edition'],
                  fragment=clause,span=[span,span+len(clause)],remainder=' '.join(tail),

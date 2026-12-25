@@ -128,14 +128,3 @@ export function agentResponseProgress(row,{runId=row.agent_run_id,key,feedback}=
  flush();const html=fragments.join('');
  return {html:html?`<div class="agent-response-progress" aria-label="Agent responses and progress" data-render-key="${e(key+':responses')}">${html}</div>`:'',responseCount:records.length,hasText:records.some(record=>record.text||record.reasoning),coversContent:!!text(row.content)&&last?.text===row.content,coversReasoning:!!text(row.reasoning)&&records.some(record=>record.reasoning===row.reasoning)};
 }
-
-/** One disclosure per planning attempt. Raw model output stays private. */
-export function taskActions(m,ru){
- const labels=ru?{model:'Обращение к модели',task_search:'Поиск операций',stop:'Попытка завершена',question_answered:'Ответ получен',question_requested:'Уточнение'}:
- {model:'Model request',task_search:'Operation search',stop:'Attempt ended',question_answered:'Answer received',question_requested:'Clarification'};
- const entries=(m.trace||[]).filter(v=>Object.hasOwn(labels,v.type));
- if(!entries.length)return '';
- const duration=v=>Number.isFinite(v)?' · '+v.toLocaleString(ru?'ru':'en',{maximumFractionDigits:1})+(ru?' с':' s'):'';
- return `<details class="task-events" data-render-key="events-${e(m.id)}"><summary>${ru?'Действия':'Actions'} · ${entries.length}${duration(m.duration_seconds)}</summary>
- <ol>${entries.map(v=>`<li>${labels[v.type]}${v.count!=null?' · '+e(v.count):''}${duration(v.elapsed_seconds)}</li>`).join('')}</ol></details>`;
-}

@@ -1,3 +1,4 @@
+import {activity,activityTab} from './chat-activity.js';
 import {icon} from '../icons.js';
 import {ui,isRu} from './ui-copy.js';
 import {answer,waiting,reveal,observeEditor,releaseEditor,measure,say,readableQuestion} from './chat-question.js';
@@ -8,7 +9,7 @@ import {ChatWorkspace} from './chat-workspace.js';
 import {ChatFeedback} from './chat-feedback.js';
 import {modelName} from './chat-message-view.js';
 import {t} from './studio-messages.js';
-import {ChatDrafts} from './chat-drafts.js';
+import {ChatDrafts,replayFiles,restorableFile} from './chat-drafts.js';
 import {filePicker} from './file-picker.js';
 import {ChatSpeech} from './chat-speech.js';
 import {uploadMedia} from './media-upload.js';
@@ -22,12 +23,44 @@ import {modelSelector,modelStatus,modelLibraryURL,readLocalModels,returnedModel,
 const active=c=>!!c?.active;
 import {markdown} from './markdown.js';
 export {markdown} from './markdown.js';
+function turnAnchor(chat){
+ const user=chat.messages.findLast(m=>m.role==='user');
+ return user?{user:user.id,tail:chat.messages.at(-1).id}:null;
+}
 export class ChatScreen {
+ finishEdit(){
+  const old=this.suspendedDraft;
+  this.message=old?.text||'';this.attachments=old?.files||[];
+  this.editPrefix=old?.prefix||null;this.editStep=old?.step||null;
+  this.editing=false;this.editTarget=null;this.suspendedDraft=null;
+ }
+
+ get current(){return this.conversation;}
+ set current(next){
+  const prev=this.conversation;
+  if(prev?.id!==next?.id||prev?.task?.id!==next?.task?.id){
+   this.planTip=null;this.editPrefix=null;this.editStep=null;this.preparedRun=null;
+   this.rejectedDraft=null;this.incompleteFiles=false;this.suspendedDraft=null;this.editTarget=null;this.repeatDraft=null;this.saveDraft=null;
+  }
+  if(prev?.task?.revision!==next?.task?.revision)this.planTip=null;
+  if(prev?.task?.id&&prev.id===next?.id&&prev.task.id!==next.task?.id){
+   // Also runs when reconciliation or another tab reveals a new task.
+   this.drafts?.snapshot();
+   this.message='';this.attachments=[];this.editing=false;this.pendingInsert=null;
+   this.stepNotes={};this.stepModel=null;this.inlineResults=null;
+   this.saveDraft=null;this.repeatDraft=null;this.studioIssue=null;
+   this.pendingAttachmentTasks?.clear();
+   for(const [id,row] of this.uploads||[]){
+    if(row.chat===prev.id){row.abort?.abort();this.uploads.delete(id);this.fileUploads.delete(row.file);}
+   }
+  }
+  this.conversation=next;
+ }
  constructor(client,h){this.client=client;this.h=h;this.markdown=markdown;this.reset();}
- reset(){this.drafts?.dispose();this.retire();this.taskCode=codeReview(this);this.stepModel=null;this.feedback=new ChatFeedback(this);this.workspace=new ChatWorkspace(this);this.retryCommands=new Map();this.sendReceipts=new Map();this.uploads=new Map();this.fileUploads=new WeakMap();this.settingsSection='model';this.stopRequests=new Map();this.queueCommands=new Map();this.items=[];this.current=null;this.profiles=[];this.providers=[];this.agents=[];this.agentMode='model';this.budgetDraft=null;this.error='';this.message='';this.search='';this.busy=false;this.creating=false;this.editing=false;this.backend='local';this.provider='';this.newDraft={};this.newDraftRestored=false;this.newDraftIntent=null;this.newChatSettings=null;this.questionDrafts={};this.answering=false;this.settingsInfo=null;this.settingsDraft=null;this.settingsReview=null;this.saveDefault=false;this.systemDraft=null;this.settingsOpen=false;this.settingsFocus=null;this.settingsError='';this.settingsNotice='';this.settingsSaving=false;this.composerHeight='';this.followLatest=true;this.attachments=[];this.pendingAttachmentTasks=new Set();this.speech=new ChatSpeech(this);this.drafts=new ChatDrafts(this);}
+ reset(){this.repeatDraft=null;this.saveDraft=null;this.drafts?.dispose();this.retire();this.taskCode=codeReview(this);this.stepModel=null;this.feedback=new ChatFeedback(this);this.workspace=new ChatWorkspace(this);this.retryCommands=new Map();this.sendReceipts=new Map();this.uploads=new Map();this.fileUploads=new WeakMap();this.settingsSection='model';this.stopRequests=new Map();this.queueCommands=new Map();this.items=[];this.current=null;this.profiles=[];this.providers=[];this.agents=[];this.agentMode='model';this.budgetDraft=null;this.error='';this.message='';this.search='';this.busy=false;this.creating=false;this.editing=false;this.backend='local';this.provider='';this.newDraft={};this.newDraftRestored=false;this.newDraftIntent=null;this.newChatSettings=null;this.questionDrafts={};this.answering=false;this.settingsInfo=null;this.settingsDraft=null;this.settingsReview=null;this.saveDefault=false;this.systemDraft=null;this.settingsOpen=false;this.settingsFocus=null;this.settingsError='';this.settingsNotice='';this.settingsSaving=false;this.composerHeight='';this.followLatest=true;this.attachments=[];this.pendingAttachmentTasks=new Set();this.speech=new ChatSpeech(this);this.drafts=new ChatDrafts(this);}
  storeModelDraft(){if(this.newDraftRestored&&this.newDraft&&!this.current)saveModelDraft(this.client,'chat',this.newDraftIntent||'new',{newDraft:this.newDraft,backend:this.backend,provider:this.provider,agentMode:this.agentMode,message:this.message,attachments:this.attachments});if(this.current&&this.settingsDraft&&this.settingsOpen&&readModelDraft(this.client,'chat','settings:'+this.current.id)?.settings)saveModelDraft(this.client,'chat','settings:'+this.current.id,{settings:this.settingsDraft});}
  restoreModelDraft(){if(this.newDraftRestored)return;this.newDraftRestored=true;const saved=readModelDraft(this.client,'chat','new');if(!saved)return;this.newDraft=saved.newDraft||{};this.backend=['local','remote'].includes(saved.backend)?saved.backend:'local';this.provider=saved.provider||'';this.agentMode=saved.agentMode==='agent'?'agent':'model';this.message=typeof saved.message==='string'?saved.message:'';this.attachments=Array.isArray(saved.attachments)?saved.attachments:[];}
- retire(){this.revealRequest=null;this.returnSelection=null;this.scrollNode?.removeEventListener?.('wheel',this.cancelReveal);this.scrollNode?.removeEventListener?.('touchmove',this.cancelReveal);this.scrollNode?.removeEventListener?.('scroll',this.scrollUpdate);this.scrollNode=null;this.scrollUpdate=null;releaseEditor(this);this.storeModelDraft();this.speech?.retire();this.feedback?.retire();for(const row of this.uploads?.values()||[])if(row.state==='uploading')row.abort?.abort();this.settingsOpen=false;this.detailsSequence=(this.detailsSequence||0)+1;clearTimeout(this.previewTimer);this.settingsSeq=(this.settingsSeq||0)+1;clearTimeout(this.timer);this.timer=null;this.seq=(this.seq||0)+1;}
+ retire(){this.hiddenDone=false;this.progressMark=null;this.activityOffline=false;this.pollOwner=null;this.revealRequest=null;this.returnSelection=null;this.scrollNode?.removeEventListener?.('wheel',this.cancelReveal);this.scrollNode?.removeEventListener?.('touchmove',this.cancelReveal);this.scrollNode?.removeEventListener?.('scroll',this.scrollUpdate);this.scrollNode=null;this.scrollUpdate=null;releaseEditor(this);this.storeModelDraft();this.speech?.retire();this.feedback?.retire();for(const row of this.uploads?.values()||[])if(['queued','uploading'].includes(row.state)){row.state='cancelled';row.abort?.abort();}this.settingsOpen=false;this.detailsSequence=(this.detailsSequence||0)+1;clearTimeout(this.previewTimer);this.settingsSeq=(this.settingsSeq||0)+1;clearTimeout(this.timer);this.timer=null;this.seq=(this.seq||0)+1;}
  chooseModelForNewChat(){
   const c=this.current;if(!c||c.agent_id||c.active||this.busy)return;
   const input={newDraft:{model:c.model,system_prompt:this.systemDraft??c.system_prompt,settings:structuredClone(this.settingsDraft||this.settingsInfo?.settings||c.settings||{}),source_chat:{id:c.id,title:c.title}},backend:'local',provider:'',agentMode:'model',message:this.message,attachments:structuredClone(this.attachments)};
@@ -59,26 +92,101 @@ export class ChatScreen {
    await this.speech.consumeSelection();if(!this.h.owns(owner)||seq!==this.seq)return;
    const carried=this.current&&(this.newChatSettings?.id===this.current.id?this.newChatSettings:readModelDraft(this.client,'chat','settings:'+this.current.id));
    if(carried?.settings){this.settingsDraft=carried.settings;this.newChatSettings=null;this.settingsOpen=true;this.settingsNotice='Preserved model settings are unsaved. Review and Save them before sending this draft.';}
-   this.error='';this.h.render();if(carried?.settings)globalThis.document?.querySelector?.('[data-chat=settings-close]')?.focus();this.schedule();
+   this.error='';
+   this.h.render();if(carried?.settings)globalThis.document?.querySelector?.('[data-chat=settings-close]')?.focus();this.schedule();
   }catch(err){if(this.h.owns(owner)&&seq===this.seq&&!this.client.isSessionLoss(err)){this.error=err.publicMessage||'Chat could not be read.';this.h.render();}}
  }
- schedule(){clearTimeout(this.timer);if(!active(this.current)&&!['running','cancelling'].includes(this.current?.task?.phase)&&![...(this.current?.attachment_cards||[]),...(this.current?.dictation_cards||[]),...(this.current?.read_aloud_cards||[])].some(r=>!r.end_confirmed)&&!this.speech.pending.size)return;
-  const id=this.current.id,seq=this.seq;
-  this.timer=setTimeout(async()=>{if(document.visibilityState!=='visible')return;const owner=this.h.owner();try{const c=await this.client.call('/chats/'+id);if(!this.h.owns(owner)||seq!==this.seq||this.current?.id!==id||this.h.route()!=='chat/'+id)return;this.reconcileStops(c);if(JSON.stringify(c)!==JSON.stringify(this.current)){this.current=c;await this.drafts.questions(c,()=>this.h.owns(owner)&&seq===this.seq);if(!this.h.owns(owner)||seq!==this.seq||this.current?.id!==id)return;this.insertCompletedAttachments();this.h.render();}await this.speech.completed();if(seq===this.seq)this.schedule();}catch(err){if(this.h.owns(owner)&&seq===this.seq&&this.current?.id===id){this.error=this.current?.task_mode?say(this.current,'Не удалось проверить состояние ответа.','Could not check response status.'):err.publicMessage||'Response status could not be read.';this.h.render();}}},500);
+ schedule(){
+  clearTimeout(this.timer);
+  const chat=this.current;
+  if(!chat||this.pollOwner)return;
+  const run=active(chat)||['running','cancelling'].includes(chat.task?.phase);
+  const hidden=globalThis.document?.visibilityState==='hidden';
+  // One existing read loop. In another tab track only an active request,
+  // never start work, play audio, or poll an idle or paused conversation.
+  if(!hidden)this.hiddenDone=false;
+  if(hidden&&(!run||this.activityOffline||this.hiddenDone||!document.querySelector?.('.chat-activity')||
+     ['answer','review','unconfirmed'].includes(activity(chat,this).code)))return;
+  if(!run&&![...(chat.attachment_cards||[]),...(chat.dictation_cards||[]),...(chat.read_aloud_cards||[])].some(r=>!r.end_confirmed)&&!this.speech.pending.size)return;
+  const id=chat.id,seq=this.seq;
+  this.timer=setTimeout(async()=>{
+   const owner=this.h.owner(),ticket={};
+   const valid=()=>this.h.owns(owner)&&seq===this.seq&&this.current?.id===id&&this.h.route()==='chat/'+id;
+   if(!valid()||this.pollOwner)return;
+   const previous=this.current,request=previous.active;
+   this.pollOwner=ticket;
+   try{
+    const c=await this.client.call('/chats/'+id);
+    if(!valid()||c.id!==id||this.current.active!==request||this.current!==previous)return;
+    // A hidden tab needs only the badge. Reconcile drafts, focus and audio
+    // with one fresh visible read, even if a question arrived while hidden.
+    if(document.visibilityState==='hidden'){
+     const view=activity(c,this);
+     this.hiddenDone=(!c.active&&!['running','cancelling'].includes(c.task?.phase))||
+        ['answer','review','unconfirmed'].includes(view.code);
+     activityTab(null,view.icon,c);
+     return;
+    }
+    const recovered=this.activityOffline;
+    this.activityOffline=false;
+    this.reconcileStops(c);
+    const changed=JSON.stringify(c)!==JSON.stringify(previous);
+    if(changed){
+     this.current=c;
+     await this.drafts.questions(c,valid);
+     if(!valid())return;
+     this.insertCompletedAttachments();
+    }
+    const shown=document.querySelector?.('.chat-activity')?.dataset.activity;
+    if(recovered||changed||shown&&shown!==activity(c,this).code)this.h.render();
+    if(document.visibilityState==='visible')await this.speech.completed();
+   }catch(err){
+    if(valid()&&this.current.active===request&&!this.client.isSessionLoss?.(err)){
+     this.activityOffline=true;
+     if(document.visibilityState==='hidden'){activityTab(null,'alert',previous);return;}
+     if(!run)this.error=err.publicMessage||'Could not check response status.';
+     this.h.render();
+    }
+   }finally{
+    if(this.pollOwner===ticket){
+     this.pollOwner=null;
+     if(valid()&&(!this.activityOffline||run))this.schedule();
+    }
+   }
+  },hidden?5000:this.activityOffline?3000:500);
  }
  reconcileStops(c){for(const m of c.messages||[])if(m.end_confirmed)this.stopRequests.delete(attemptKey(c.id,m.request_id));}
  focusComposer(){globalThis.document?.getElementById?.('chat-message')?.focus?.({preventScroll:true});}
  async stopRequest(c,request,check=false){
-  if(!request)return;const key=attemptKey(c.id,request),owner=this.h.owner(),seq=this.seq;
-  if(!check&&this.stopRequests.has(key))return;
+  if(!request||this.current?.id!==c.id||this.current.active!==c.active||(c.active&&request!==c.active))return;
+  const key=attemptKey(c.id,request),owner=this.h.owner(),seq=this.seq;
+  const stops=this.stopRequests,previous=stops.get(key);
+  if(previous&&previous!=='unconfirmed')return;
+  if((previous||check)&&activeMessage(c)?.request_id!==request)return;
+  const phase=check?'checking':'sending';
+  const pending=()=>this.stopRequests===stops&&stops.get(key)===phase;
+  const visible=()=>this.h.owns(owner)&&seq===this.seq&&this.current?.id===c.id&&this.current.active===c.active;
   if(!check)this.focusComposer();
-  this.stopRequests.set(key,'sending');this.h.render();
+  stops.set(key,phase);this.h.render();
   try{
    if(!check)await this.client.call('/chats/'+c.id+'/stop',{method:'POST',body:{request_id:request}});
-   const next=await this.client.call('/chats/'+c.id);this.reconcileStops(next);
-   if(!next.messages.some(m=>m.request_id===request&&m.end_confirmed))this.stopRequests.set(key,'accepted');
-   if(this.h.owns(owner)&&seq===this.seq&&this.current?.id===c.id){this.current=next;this.h.render();this.schedule();}
-  }catch(err){this.stopRequests.set(key,'unconfirmed');if(this.h.owns(owner)&&seq===this.seq&&this.current?.id===c.id&&!this.client.isSessionLoss(err)){this.h.render();this.schedule();}}
+   const next=await this.client.call('/chats/'+c.id);
+   // A poll may already have observed END or moved to the next request.
+   if(!pending())return;
+   const message=next.id===c.id&&next.messages.find(m=>m.request_id===request);
+   if(!message){stops.set(key,'unconfirmed');}
+   else{
+    if(message.end_confirmed)stops.delete(key);
+    // A successful status read alone never acknowledges a lost Stop.
+    else stops.set(key,!check||message.state==='cancelling'?'accepted':'unconfirmed');
+    if(visible())this.current=next;
+   }
+  }catch(err){
+   if(!pending())return;
+   stops.set(key,'unconfirmed');
+   if(this.client.isSessionLoss(err))return;
+  }
+  if(this.h.owns(owner)&&seq===this.seq&&this.current?.id===c.id){this.h.render();this.schedule();}
  }
  async queueAction(c,request,action,target=globalThis.document?.activeElement){
   const key=attemptKey(c.id,request),owner=this.h.owner(),seq=this.seq;
@@ -140,7 +248,15 @@ export class ChatScreen {
    reveal(node);
    const y=node.scrollTop;
    globalThis.requestAnimationFrame?.(()=>{if(node.isConnected&&node.questionId===question&&node.reviewKey===review&&Math.abs(node.scrollTop-y)<2)reveal(node);});
-  }else if(!question&&!review&&(opening||previous?.follow))node.scrollTop=node.scrollHeight;
+  }else if(!question&&!review&&(opening||previous?.follow)){
+   node.scrollTop=node.scrollHeight;
+   // Keep the final output in view even when the commands below it fill a phone screen.
+   const settled=node.querySelector?.('.task-journey:is([data-phase="saved"],[data-phase="succeeded"])');
+   if(settled&&!settled.querySelector('.solve-results,.solve-replay[open],.solve-save[open],.plan-footer>details[open]')){
+    const result=settled.querySelector('.flow-list li:last-child .flow-step[open] pre');
+    if(result)node.scrollTop+=Math.min(0,result.getBoundingClientRect().top-node.getBoundingClientRect().top-8);
+   }
+  }
   else if(!opening&&previous){
    node.scrollTop=previous.top;
    if(previous.anchor){
@@ -163,6 +279,15 @@ export class ChatScreen {
   if(this.scrollNode!==node){
    this.scrollNode?.removeEventListener?.('wheel',this.cancelReveal);
    this.scrollNode?.removeEventListener?.('touchmove',this.cancelReveal);
+   this.scrollNode?.removeEventListener?.('toggle',this.showSection,true);
+   this.showSection=({target})=>{
+    if(!target.open||!target.matches?.('.task-journey :is(.solve-replay,.solve-save,.solve-create,.plan-footer>details)')||
+       target.querySelector(':scope>summary')!==document.activeElement)return;
+    const r=target.getBoundingClientRect(),frame=node.getBoundingClientRect();
+    const room=r.top-frame.top-8;
+    node.scrollTop+=Math.max(0,r.height>frame.height/2?room:Math.min(room,r.bottom-frame.bottom+8));
+   };
+   node.addEventListener('toggle',this.showSection,true);
    this.cancelReveal=()=>{this.revealRequest=null;};
    node.addEventListener('wheel',this.cancelReveal,{passive:true});
    node.addEventListener('touchmove',this.cancelReveal,{passive:true});
@@ -172,6 +297,10 @@ export class ChatScreen {
   update();
  }
  keydown(ev){
+  // A held key can follow focus to a different command after a rerender.
+  if(ev.key==='Enter'&&ev.repeat&&ev.target.closest?.('button[data-chat],.plan-panel button')){
+   ev.preventDefault();return true;
+  }
   if(ev.key==='Escape'&&!this.settingsOpen&&this.recoveryUI?.panel){
    ev.preventDefault();const panel=this.recoveryUI.panel;this.recoveryUI.panel=null;this.h.render();
    document.querySelector('[data-chat=solve-'+(panel==='model'?'model-menu':'other-menu')+']')?.focus({preventScroll:true});return true;
@@ -180,7 +309,12 @@ export class ChatScreen {
    if(ev.target.dataset?.chatQuestion){if(!this.answering)ev.target.form.requestSubmit();return true;}
    if(!this.busy&&!active(this.current)&&!this.current?.provider_removed&&(ev.target.value.trim()||this.attachments.length)&&!this.hasUploading()&&!this.pendingSend())ev.target.form.requestSubmit();return true;}return false;}
  input(t){const handled=this.draftInput(t);this.storeModelDraft();return handled;}
- draftInput(t){if(rememberSave(this,t))return true;if(t.id==='solve-model'){this.stepModel=t.value;this.h.render();return true;}if(t.id==='chat-new-message'){this.message=t.value;return true;}if(t.dataset?.chatNewSetting){const key=t.dataset.chatNewSetting;this.newDraft.settings={...this.newDraft.settings,[key]:key==='automatic_tokens'?t.checked:['run_on','thinking'].includes(key)?t.value:key==='stop'?t.value.split('\n').filter(Boolean):Number(t.value.replace(',','.'))};return true;}if(t.id==='retry-edit'){this.recoveryUI.text=t.value;return true;}
+ draftInput(t){if(rememberSave(this,t))return true;if(t.id==='solve-feedback'){
+   this.stepNotes??={};
+   this.stepNotes[t.dataset.stepNote]=t.value;
+   return true;
+  }
+  if(t.id==='solve-model'){this.stepModel=t.value;this.h.render();return true;}if(t.id==='chat-new-message'){this.message=t.value;return true;}if(t.dataset?.chatNewSetting){const key=t.dataset.chatNewSetting;this.newDraft.settings={...this.newDraft.settings,[key]:key==='automatic_tokens'?t.checked:['run_on','thinking'].includes(key)?t.value:key==='stop'?t.value.split('\n').filter(Boolean):Number(t.value.replace(',','.'))};return true;}if(t.id==='retry-edit'){this.recoveryUI.text=t.value;return true;}
   if(t.id==='retry-model'){this.recoveryUI.model=t.value;this.h.render();return true;}
   if(t.id==='retry-consent'){this.recoveryUI.confirm=t.checked;this.h.render();return true;}
   if(t.dataset?.pickStage){
@@ -188,7 +322,8 @@ export class ChatScreen {
    if(t.checked)ids.add(t.dataset.pickStage);else ids.delete(t.dataset.pickStage);
    this.stagePick.ids=[...ids];this.h.render();return true;
   }
-  if(t.dataset?.chatQuestion){const draft=this.questionDrafts[t.dataset.chatQuestion]??={};draft.text=t.value;draft.error='';measure(t);this.drafts.queue('question-'+t.dataset.chatQuestion,t.value);return true;}if(this.speech.input(t))return true;if(t.id==='solve-mode'){this.newDraft[this.backend==='remote'?'remote_task_mode':'task_mode']=t.checked;this.h.render();return true;}if(t.id==='chat-kind'){this.agentMode=t.value;this.h.render();return true;}if(t.name==='agent_id'){this.newDraft.agent_id=t.value;this.h.render();return true;}if(t.dataset?.chatBudget){this.budgetDraft={...(this.budgetDraft||this.current.turn_budget),[t.dataset.chatBudget]:Number(t.value)};return true;}if(t.dataset?.chatSetting){this.settingsDraft={...(this.settingsDraft||this.settingsInfo.settings),[t.dataset.chatSetting]:t.dataset.chatSetting==='automatic_tokens'?t.checked:['run_on','thinking'].includes(t.dataset.chatSetting)?t.value:t.dataset.chatSetting==='stop'?t.value.split('\n').filter(Boolean):Number(t.value.replace(',','.'))};this.settingsReview=null;this.settingsError='';this.settingsSeq=(this.settingsSeq||0)+1;this.schedulePreview();return true;}if(t.id==='chat-system'){this.systemDraft=t.value;return true;}if(t.form?.id==='chat-create'&&t.name){this.newDraft[t.name]=t.value;if(t.name==='model'&&this.backend==='local'){this.h.render();return true;}}if(t.id==='chat-message'){this.message=t.value;measure(t);this.drafts.queue('text',t.value);return true;}if(t.id==='chat-search'){this.search=t.value;this.h.render();return true;}if(t.id==='chat-backend'){
+  if(t.dataset?.chatQuestion){const draft=this.questionDrafts[t.dataset.chatQuestion]??={};draft.text=t.value;draft.error='';measure(t);this.drafts.queue('question-'+t.dataset.chatQuestion,t.value);return true;}if(this.speech.input(t))return true;if(t.id==='solve-mode'){this.newDraft[this.backend==='remote'?'remote_task_mode':'task_mode']=t.checked;this.h.render();return true;}if(t.id==='chat-kind'){this.agentMode=t.value;this.h.render();return true;}if(t.name==='agent_id'){this.newDraft.agent_id=t.value;this.h.render();return true;}if(t.dataset?.chatBudget){this.budgetDraft={...(this.budgetDraft||this.current.turn_budget),[t.dataset.chatBudget]:Number(t.value)};return true;}if(t.dataset?.chatSetting){this.settingsDraft={...(this.settingsDraft||this.settingsInfo.settings),[t.dataset.chatSetting]:t.dataset.chatSetting==='automatic_tokens'?t.checked:['run_on','thinking'].includes(t.dataset.chatSetting)?t.value:t.dataset.chatSetting==='stop'?t.value.split('\n').filter(Boolean):Number(t.value.replace(',','.'))};this.settingsReview=null;this.settingsError='';this.settingsSeq=(this.settingsSeq||0)+1;this.schedulePreview();return true;}if(t.id==='chat-system'){this.systemDraft=t.value;return true;}if(t.form?.id==='chat-create'&&t.name){this.newDraft[t.name]=t.value;if(t.name==='model'&&this.backend==='local'){this.h.render();return true;}}if(t.id==='chat-message'){if(this.editPrefix&&!t.value.startsWith(this.editPrefix)){this.editPrefix=null;this.editStep=null;}
+   this.message=t.value;measure(t);this.drafts.snapshot();return true;}if(t.id==='chat-search'){this.search=t.value;this.h.render();return true;}if(t.id==='chat-backend'){
    if(this.backend!==t.value){
     // A local instruction draft must never follow the provider switch.
     const draft=this.newDraft;
@@ -198,15 +333,62 @@ export class ChatScreen {
    this.h.render();return true;
   }if(t.id==='chat-provider'){this.provider=t.value;this.h.render();return true;}return false;}
  stage(text,media=[]){this.message=(this.message?this.message+'\n\n':'')+text;this.pendingInsert=this.message;for(const m of media)if(!this.attachments.some(a=>a.media_ref===m.media_ref))this.attachments.push({...m,name:m.filename||m.name||'Source image'});this.h.open(this.current?'chat/'+this.current.id:'chat');}
- hasUploading(){return [...this.uploads.values()].some(r=>r.chat===this.current?.id&&r.state==='uploading');}
- async attach(file){if(!file)return;let row=this.fileUploads.get(file);if(row?.state==='uploading'||row?.state==='ready')return;if(!row){row={id:operationKey(),chat:this.current?.id,file,name:file.name,state:'new',done:0,total:file.size};this.uploads.set(row.id,row);this.fileUploads.set(file,row);}await this.uploadAttachment(row);}
- async uploadAttachment(row){if(row.state==='uploading'||row.chat!==this.current?.id)return;const owner=this.h.owner(),chat=row.chat;row.abort=new AbortController();row.state='uploading';row.error='';this.h.render();try{const media=await uploadMedia(this.client,row.file,{operation:row.id,purpose:'chat_attachment',signal:row.abort.signal,progress:(done,total)=>{row.done=done;row.total=total;if(this.h.owns(owner)&&this.current?.id===chat)this.h.render();}});row.state='ready';if(this.h.owns(owner)&&this.current?.id===chat){if(!this.attachments.some(m=>m.media_ref===media.media_ref))this.attachments.push({...media,name:row.name});this.drafts.snapshot();this.h.render();}}catch(error){row.state=error.name==='AbortError'?'cancelled':'failed';row.error=error.name==='AbortError'?'Upload cancelled. Your file and message draft are kept.':error.publicMessage||error.message||t('chat.fileFailed');if(this.h.owns(owner)&&this.current?.id===chat&&!this.client.isSessionLoss(error))this.h.render();}}
+ ownsUpload(row){
+  return row.chat===this.current?.id&&row.task===this.current?.task?.id&&row.edit===this.editTarget?.tail;
+ }
+ hasUploading(){return [...this.uploads.values()].some(r=>this.ownsUpload(r)&&['queued','uploading'].includes(r.state));}
+ async attach(file){if(file)await this.attachBatch([file]);}
+ async attachBatch(files){
+  if(this.pendingTask?.action==='repeat'||this.pendingTask?.action==='new')return;
+  const pending=[];
+  for(const file of files){
+   const existing=this.fileUploads.get(file);
+   if(existing&&this.ownsUpload(existing)&&['queued','uploading','ready'].includes(existing.state))continue;
+   const selection=Math.max(this.selection||0,...this.attachments.map(a=>a.selection||0))+1;
+   this.selection=selection;
+   const row={id:operationKey(),chat:this.current?.id,task:this.current?.task?.id,edit:this.editTarget?.tail,
+    selection,file,name:file.name,state:'queued',done:0,total:file.size};
+   this.uploads.set(row.id,row);this.fileUploads.set(file,row);pending.push(row);
+  }
+  replayFiles(this.current?.task,[...this.attachments,...[...this.uploads.values()].filter(r=>this.ownsUpload(r)&&['queued','uploading'].includes(r.state))]);
+  this.incompleteFiles=false;
+  await this.drafts.flushComposer();
+  for(const row of pending){
+   if(!this.ownsUpload(row)||this.uploads.get(row.id)!==row||row.state!=='queued')break;
+   await this.uploadAttachment(row);
+  }
+ }
+ async uploadAttachment(row){
+  if(row.state==='uploading'||!this.ownsUpload(row))return;
+  const owner=this.h.owner(),current=()=>this.uploads.get(row.id)===row&&this.h.owns(owner)&&this.ownsUpload(row);
+  row.abort=new AbortController();row.state='uploading';row.error='';this.h.render();
+  try{
+   const media=await uploadMedia(this.client,row.file,{operation:row.id,purpose:'chat_attachment',signal:row.abort.signal,
+    progress:(done,total)=>{row.done=done;row.total=total;if(current())this.h.render();}});
+   if(!current()||row.abort.signal.aborted){row.state='cancelled';return;}
+   row.state='ready';
+   if(!this.attachments.some(m=>m.media_ref===media.media_ref)){
+    const {inputField,inputVersion,selection,name}=row;
+    this.attachments.push({...media,inputField,inputVersion,selection,name});
+    this.attachments.sort((a,b)=>(a.selection||0)-(b.selection||0));
+    // The composer, replay card and request must agree even when the
+    // replacement for the first field was the last file selected.
+    const {fields,slots,extra}=replayFiles(this.current?.task,this.attachments);
+    if(fields.length)this.attachments=[...fields.map(f=>slots.get(f.id)).filter(Boolean),...extra];
+   }
+   this.drafts.snapshot();this.h.render();
+  }catch(error){
+   row.state=error.name==='AbortError'?'cancelled':'failed';
+   row.error=error.name==='AbortError'?'Upload cancelled. Your file and message draft are kept.':error.publicMessage||error.message||t('chat.fileFailed');
+   if(current()&&!this.client.isSessionLoss(error))this.h.render();
+  }
+ }
 
  insertCompletedAttachments(){for(const row of this.current?.attachment_cards||[])if(row.end_confirmed&&this.pendingAttachmentTasks.has(row.id)){this.pendingAttachmentTasks.delete(row.id);if(row.result?.text){this.message+=(this.message?'\n\n':'')+row.result.text;this.settingsNotice='Attachment result inserted. Edit it, then choose Send.';}}}
  async attachmentTask(ref,task){const owner=this.h.owner();try{const current=await this.client.call('/chats/'+this.current.id+'/attachment-task',{method:'POST',body:{media_ref:ref,task,operation_id:operationKey()}});if(!this.h.owns(owner))return;this.current=current;this.pendingAttachmentTasks.add(current.attachment_cards.at(-1).id);this.attachments=this.attachments.filter(m=>m.media_ref!==ref);this.insertCompletedAttachments();this.h.render();this.schedule();}catch(error){if(this.h.owns(owner)&&!this.client.isSessionLoss(error)){this.error=error.publicMessage||'This attachment task could not start.';this.h.render();}}}
  async attachmentStop(id,force=false){const owner=this.h.owner(),chat=this.current?.id;try{await this.client.call('/task-models/'+id+(force?'/force-stop':'/cancel'),{method:'POST',body:{},timeoutMs:30000});if(this.h.owns(owner)&&this.current?.id===chat)await this.enter('chat/'+chat);}catch(error){if(this.h.owns(owner)&&this.current?.id===chat&&!this.client.isSessionLoss(error)){this.error=error.publicMessage||'The attachment runtime could not be stopped. Check its status before trying again.';this.h.render();}}}
  attachmentCards(){return (this.current?.attachment_cards||[]).map(r=>`<article class="local-card chat-task-card chat-service-notice ${r.error?'chat-service-error':'chat-service-info'}" data-render-key="attachment-task-${e(r.id)}"><span class="chat-service-label">${e(t('chat.serviceLabel'))}</span><h3>${e({'asr.transcribe':'Transcribe','ocr.document':'Read text','vision.describe':'Describe image'}[r.task])}</h3><p role="status">${e(r.phase||r.state)}${r.total_units?' · '+r.completed_units+'/'+r.total_units:''}${r.queue_reason?' · '+e(r.queue_reason):''}</p>${r.error?`<p role="alert">${e(r.error)}</p>`:''}${!r.end_confirmed?`<button type="button" class="button secondary" data-chat-task-stop="${e(r.id)}">Stop</button>${['unknown','cancelling'].includes(r.state)?`<button type="button" class="button secondary" data-chat-task-stop="${e(r.id)}" data-chat-task-force="true">Force stop model</button>`:''}`:r.result?.text?`<button type="button" class="button secondary" data-chat-task-insert="${e(r.id)}">Insert editable text</button>`:''}<a href="#studio/${r.task}?run=${e(r.id)}">Open in Studio</a></article>`).join('');}
- attachmentPanel(){const profile=this.profiles.find(p=>p.id===this.current?.model),vision=!!profile?.tasks?.['vision.describe'];return filePicker(`id="chat-attachment" hidden multiple aria-label="Attach file"`)+`<div class="chat-attachments">${[...this.uploads.values()].filter(r=>r.chat===this.current?.id&&r.state!=='ready').map(r=>`<div class="chat-attachment-chip chat-service-notice ${r.state==='failed'?'chat-service-error':r.state==='cancelled'?'chat-service-warning':'chat-service-info'}" data-render-key="upload-${e(r.id)}"><span class="chat-service-label">${e(t('chat.serviceLabel'))}</span><span>${e(r.name)}</span><span role="${r.state==='failed'?'alert':'status'}">${r.state==='uploading'?e(t('chat.fileUploading'))+' '+Math.floor(r.done/Math.max(1,r.total)*100)+'%':e(r.error)}</span>${r.state==='uploading'?`<button type="button" class="personal-row-link" data-chat="attachment-upload-cancel" data-id="${e(r.id)}">Cancel upload</button>`:`<button type="button" class="personal-row-link" data-chat="attachment-upload-retry" data-id="${e(r.id)}">${e(t('chat.retryUpload'))}</button><button type="button" class="personal-row-link" data-chat="attachment-upload-dismiss" data-id="${e(r.id)}">${e(t('chat.dismiss'))}</button>`}</div>`).join('')}${this.attachments.map(m=>attachmentView(m,this.current,vision)).join('')}</div>`;}
+ attachmentPanel(){const profile=this.profiles.find(p=>p.id===this.current?.model),vision=!!profile?.tasks?.['vision.describe'];return filePicker(`id="chat-attachment" hidden multiple aria-label="Attach file"`)+`<div class="chat-attachments">${[...this.uploads.values()].filter(r=>this.ownsUpload(r)&&r.state!=='ready').map(r=>`<div class="chat-attachment-chip chat-service-notice ${r.state==='failed'?'chat-service-error':r.state==='cancelled'?'chat-service-warning':'chat-service-info'}" data-render-key="upload-${e(r.id)}"><span class="chat-service-label">${e(t('chat.serviceLabel'))}</span><span>${e(r.name)}</span><span role="${r.state==='failed'?'alert':'status'}">${r.state==='uploading'?e(t('chat.fileUploading'))+' '+Math.floor(r.done/Math.max(1,r.total)*100)+'%':e(r.error)}</span>${r.state==='uploading'?`<button type="button" class="personal-row-link" data-chat="attachment-upload-cancel" data-id="${e(r.id)}">Cancel upload</button>`:`<button type="button" class="personal-row-link" data-chat="attachment-upload-retry" data-id="${e(r.id)}">${e(t('chat.retryUpload'))}</button><button type="button" class="personal-row-link" data-chat="attachment-upload-dismiss" data-id="${e(r.id)}">${e(t('chat.dismiss'))}</button>`}</div>`).join('')}${this.attachments.map((m,index)=>attachmentView(m,this.current,vision,index)).join('')}</div>`;}
 
 
  async create(form){const data=new FormData(form),backend=data.get('backend'),owner=this.h.owner(),sequence=this.seq,carriedSettings=this.newDraft.settings?structuredClone(this.newDraft.settings):null,intent=this.newDraftIntent||'new';
@@ -222,17 +404,46 @@ export class ChatScreen {
  pendingSend(){return this.sendReceipts.get(this.current?.id);}
  async sendSnapshot(row){if(row.busy||row.id!==this.current?.id)return;
   if(this.current.task_mode)this.revealRequest={id:row.id,revision:this.current.task.revision};
-  this.focusComposer();const owner=this.h.owner(),seq=this.seq;row.busy=true;this.busy=true;this.h.render();try{await this.client.call('/chats/'+row.id+'/send',{method:'POST',body:row.body});const next=await this.client.call('/chats/'+row.id);this.sendReceipts.delete(row.id);clearModelDraft(this.client,'chat','send:'+row.id);if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq){this.current=next;this.schedule();}}catch(error){row.unconfirmed=true;row.checked=false;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq&&!this.client.isSessionLoss(error)){this.error=this.current?.task_mode?say(this.current,'Не удалось подтвердить отправку. Текст и вложения сохранены.','Delivery is unconfirmed. Your text and files are kept.'):error.publicMessage||'Message acceptance is unconfirmed. Your submitted input is kept separately from the next draft.';if(error.code==='task_revision_changed'){this.current=await this.client.call('/chats/'+row.id);this.error=say(this.current,'План обновлён. Проверьте текст перед отправкой.','The plan changed. Review your message before sending.');}if(error.code==='task_revision_changed'||[400,403,413,422].includes(error.status)){this.message=row.text+(this.message?'\n\n'+this.message:'');this.attachments=[...new Map([...row.media,...this.attachments].map(m=>[m.media_ref,m])).values()];this.editing=row.edit;this.sendReceipts.delete(row.id);clearModelDraft(this.client,'chat','send:'+row.id);}}}finally{row.busy=false;this.busy=false;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq)this.h.render();}}
+  let accepted=false;this.focusComposer();const owner=this.h.owner(),seq=this.seq;row.busy=true;this.busy=true;this.h.render();try{await this.client.call('/chats/'+row.id+'/send',{method:'POST',body:row.body});accepted=true;const next=await this.client.call('/chats/'+row.id);this.sendReceipts.delete(row.id);clearModelDraft(this.client,'chat','send:'+row.id);if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq){this.current=next;this.schedule();}}catch(error){row.unconfirmed=true;row.checked=false;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq&&!this.client.isSessionLoss(error)){this.error=this.current?.task_mode?say(this.current,'Не удалось подтвердить отправку. Текст и вложения сохранены.','Delivery is unconfirmed. Your text and files are kept.'):error.publicMessage||'Message acceptance is unconfirmed. Your submitted input is kept separately from the next draft.';if(!accepted&&(['task_revision_changed','turn_changed'].includes(error.code)||[400,403,413,422].includes(error.status))){
+     const rejected=error.code==='task_revision_changed'||error.code==='turn_changed';
+     if(rejected){
+      const fresh=await this.client.call('/chats/'+row.id);
+      if(!this.h.owns(owner)||this.current?.id!==row.id||seq!==this.seq)return;
+      this.current=fresh;
+      this.error=say(fresh,'Чат изменился. Проверьте последнее сообщение. Отправки не было.','The chat changed. Review the latest message. Nothing was sent.');
+     }
+     if(row.body.task_id!==this.current.task?.id||error.code==='turn_changed'){
+      this.rejectedDraft=row;
+     }else{
+      if(row.edit){
+       this.suspendedDraft={text:this.message,files:this.attachments};
+       this.editTarget=row.body.expected_turn;this.editing=true;
+       this.message=row.text;this.attachments=row.media;
+      }else if(!this.message&&!this.attachments.length){
+       this.message=row.text;this.attachments=row.media;
+      }else if(!rejected&&!this.current.task&&!this.current.task_mode&&!this.editing&&!row.media.length&&!this.attachments.length&&!this.hasUploading()&&!this.incompleteFiles){
+       // Both fragments are plain, unsent text in this same conversation.
+       // A rejected edit, stale operation or file draft must stay separate.
+       this.message=row.text+'\n\n'+this.message;
+      }else this.rejectedDraft=row;
+     }
+     this.sendReceipts.delete(row.id);clearModelDraft(this.client,'chat','send:'+row.id);
+   }}}finally{row.busy=false;this.busy=false;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq)this.h.render();}}
  async checkSend(){const row=this.pendingSend();if(!row||row.busy)return;const owner=this.h.owner(),seq=this.seq;row.busy=true;this.h.render();try{const next=await this.client.call('/chats/'+row.id);if(next.messages.some(m=>m.operation_id===row.operation_id)){this.sendReceipts.delete(row.id);clearModelDraft(this.client,'chat','send:'+row.id);}else row.checked=true;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq){this.current=next;this.error='';this.schedule();}}catch(error){if(this.h.owns(owner)&&this.current?.id===row.id&&!this.client.isSessionLoss(error))this.error=say(this.current,'Не удалось проверить отправку. Сообщение сохранено.',error.publicMessage||'Saved message status could not be read. The submitted input is kept.');}finally{row.busy=false;if(this.h.owns(owner)&&this.current?.id===row.id&&seq===this.seq)this.h.render();}}
- sendReceiptPanel(){const row=this.pendingSend();return row?`<section class="chat-send-receipt chat-service-notice chat-service-warning" aria-label="${say(this.current,'Состояние отправки','Submitted message status')}"><span class="chat-service-label">${e(t('chat.serviceLabel'))}</span><p role="status">${row.busy?t('chat.checkAcceptance'):row.checked?t('chat.noSendReceipt'):t('chat.unknownSend')}</p><div class="local-actions"><button type="button" class="button secondary" data-chat="send-check" ${row.busy?'disabled':''}>${e(t('chat.checkMessage'))}</button>${row.checked?`<button type="button" class="button secondary" data-chat="send-resume" ${row.busy?'disabled':''}>${e(t('chat.sameSavedMessage'))}</button>`:''}</div><details><summary>${e(t('chat.submittedInput'))}</summary><p class="local-text">${e(row.text)}</p>${row.media.map(m=>`<p>${e(m.name||m.filename||'Attachment')}</p>`).join('')}</details></section>`:'';}
+ sendReceiptPanel(){
+  const failed=this.rejectedDraft;
+  if(failed&&failed.id===this.current?.id&&!this.pendingSend())return `<details class="chat-service-notice chat-service-warning"><summary>${say(this.current,'Неотправленный текст · скопировать вручную','Unsent draft · copy manually')}</summary>
+   <p>${e(failed.text)}</p><small>${e(failed.media.map(m=>m.name||m.filename).join(' · '))}</small>
+   <button type="button" class="button secondary" data-chat="close-draft">${say(this.current,'Закрыть','Dismiss')}</button></details>`;
+  const row=this.pendingSend();return row?`<section class="chat-send-receipt chat-service-notice chat-service-warning" aria-label="${say(this.current,'Состояние отправки','Submitted message status')}"><span class="chat-service-label">${e(t('chat.serviceLabel'))}</span><p role="status">${row.busy?t('chat.checkAcceptance'):row.checked?t('chat.noSendReceipt'):t('chat.unknownSend')}</p><div class="local-actions"><button type="button" class="button secondary" data-chat="send-check" ${row.busy?'disabled':''}>${e(t('chat.checkMessage'))}</button>${row.checked?`<button type="button" class="button secondary" data-chat="send-resume" ${row.busy?'disabled':''}>${e(t('chat.sameSavedMessage'))}</button>`:''}</div><details><summary>${e(t('chat.submittedInput'))}</summary><p class="local-text">${e(row.text)}</p>${row.media.map(m=>`<p>${e(m.name||m.filename||'Attachment')}</p>`).join('')}</details></section>`:'';}
  async submit(form){
   if(form.id==='chat-send'&&(waiting(this.current)||form.dataset?.answer)){
    const m=waiting(this.current);
    if(m&&form.dataset?.answer===m.approval_run.pending.id)return answer(this,m,'answer-question',{dataset:{pendingId:form.dataset.answer}});
    return;
   }
-  if(this.busy||form.id==='chat-send'&&(this.h.route()!=='chat/'+this.current?.id||active(this.current)||this.pendingSend()||this.hasUploading()||this.current?.provider_removed||(!this.message.trim()&&!this.attachments.length)))return;
-  if(form.id==='chat-send'){const operation_id=operationKey(),row={id:this.current.id,operation_id,text:this.message,edit:this.editing,media:[...this.attachments],body:{text:this.message,operation_id,...(this.current.task?{task_id:this.current.task.id,task_revision:this.current.task.revision}:{}),...(this.attachments.length?{attachments:this.attachments.map(m=>m.media_ref)}:{}),...(this.editing?{edit_last:true}:{})}};this.sendReceipts.set(row.id,row);saveModelDraft(this.client,'chat','send:'+row.id,row);this.message='';this.editing=false;this.attachments=[];await this.sendSnapshot(row);return;}
+  if(this.busy||['new','repeat'].includes(this.pendingTask?.action)||form.id==='chat-send'&&(this.h.route()!=='chat/'+this.current?.id||active(this.current)||this.pendingSend()||this.hasUploading()||this.current?.provider_removed||(!this.message.trim()&&!this.attachments.length)))return;
+  if(form.id==='chat-send'){const operation_id=operationKey(),row={id:this.current.id,operation_id,text:this.message,edit:this.editing,media:[...this.attachments],body:{text:this.message,operation_id,...(this.current.task?{task_id:this.current.task.id,task_revision:this.current.task.revision,...(this.editStep?{edit_step:this.editStep}:{})}:{}),...(this.editing||this.attachments.length?{attachments:this.attachments.map(m=>m.media_ref)}:{}),...(this.editing?{edit_last:true,expected_turn:this.editTarget}:{})}};this.incompleteFiles=false;this.sendReceipts.set(row.id,row);saveModelDraft(this.client,'chat','send:'+row.id,row);if(this.editing)this.finishEdit();else{this.message='';this.attachments=[];this.editPrefix=null;this.editStep=null;}await this.sendSnapshot(row);return;}
   const owner=this.h.owner();this.busy=true;try{await this.create(form);}catch(error){if(this.h.owns(owner))this.error=error.publicMessage||'The chat could not be created. Your draft is kept.';}finally{this.busy=false;if(this.h.owns(owner))this.h.render();}
  }
 
@@ -241,7 +452,7 @@ export class ChatScreen {
   if(action.startsWith('workspace-')){await this.workspace.attach(action==='workspace-clear',action==='workspace-check');return;}
   if(action==='send-check'){await this.checkSend();return;}if(action==='send-resume'){const row=this.pendingSend();if(row?.checked)await this.sendSnapshot(row);return;}
   if(action==='attach-file'){document.getElementById('chat-attachment')?.click();return;}
-  if(action.startsWith('attachment-upload-')){const row=this.uploads.get(id);if(!row||row.chat!==c?.id)return;if(action==='attachment-upload-cancel')row.abort?.abort();if(action==='attachment-upload-retry')await this.uploadAttachment(row);if(action==='attachment-upload-dismiss')this.uploads.delete(id);this.h.render();return;}
+  if(action.startsWith('attachment-upload-')){const row=this.uploads.get(id);if(!row||!this.ownsUpload(row))return;if(action==='attachment-upload-cancel')row.abort?.abort();if(action==='attachment-upload-retry')await this.uploadAttachment(row);if(action==='attachment-upload-dismiss')this.uploads.delete(id);this.h.render();return;}
   if(['speech-settings','chat-details'].includes(action)){if(!this.settingsOpen||!target?.closest?.('#chat-model-settings'))this.settingsReturn=target;this.settingsSection=action==='speech-settings'?'speech':'details';this.settingsOpen=true;clearTimeout(this.previewTimer);this.settingsSeq++;this.detailsSequence=(this.detailsSequence||0)+1;this.h.render();globalThis.document?.querySelector?.(action==='speech-settings'?'#chat-speech-title':'[data-chat=settings-close]')?.focus({preventScroll:true});return;}
   if(action==='message-details'||action==='diagnostics'){await this.messageInformation(id,action==='diagnostics',target);return;}
   if(action==='retry'||action==='retry-check'){await this.retryAttempt(c,id,action==='retry-check');return;}
@@ -281,8 +492,16 @@ export class ChatScreen {
    return;
   }
   if(action==='new'){this.creating=true;this.current=null;this.message='';if(this.h.route()!=='chat'||globalThis.location?.hash==='#chat?view=list')this.h.open('chat?new=1');else{this.h.render();globalThis.document?.querySelector?.('#chat-kind')?.focus();}return;}
-  if(action==='cancel-edit'){this.editing=false;this.message='';this.attachments=[];this.h.render();return;}
-  if(action==='edit'){const m=[...c.messages].reverse().find(m=>m.role==='user');this.message=m?.content||'';this.attachments=(m?.attachments||[]).map(ref=>({...m.attachment_metadata?.[ref],media_ref:ref,name:m.attachment_metadata?.[ref]?.filename||'Attachment',media_type:m.attachment_metadata?.[ref]?.media_type||'application/octet-stream'}));this.editing=true;this.h.render();document.getElementById('chat-message')?.focus();return;}
+  if(action==='close-draft'){this.rejectedDraft=null;this.h.render();return;}
+  if(action==='acknowledge-files'){this.incompleteFiles=false;this.drafts.snapshot();this.h.render();return;}
+  if(action==='cancel-edit'){this.finishEdit();this.h.render();return;}
+  if(action==='edit'){
+   if(this.editing||this.hasUploading())return;
+   const m=c.messages.findLast(m=>m.role==='user');
+   if(!m||id&&id!==m.id)return;
+   this.suspendedDraft={text:this.message,files:this.attachments.filter(restorableFile),prefix:this.editPrefix,step:this.editStep};
+   this.editTarget=turnAnchor(c);this.editPrefix=null;this.editStep=null;
+   this.message=m?.content||'';this.attachments=(m?.attachments||[]).map(ref=>({...m.attachment_metadata?.[ref],media_ref:ref,name:m.attachment_metadata?.[ref]?.filename||'Attachment',media_type:m.attachment_metadata?.[ref]?.media_type||'application/octet-stream'}));this.editing=true;this.h.render();document.getElementById('chat-message')?.focus();return;}
   if(action.startsWith('preset-')||action==='settings-reset'){
    this.settingsDraft=action==='settings-reset'?{...this.settingsInfo.defaults}:presetSettings(this.settingsDraft||this.settingsInfo.settings,this.settingsInfo.defaults,action.slice(7));
    this.settingsReview=null;this.settingsError='';this.h.render();this.schedulePreview();return;
@@ -315,9 +534,9 @@ export class ChatScreen {
     if(!p||p.id!==target.dataset.pendingId)throw {publicMessage:'The pending proposal changed. Review it again.'};
     await this.client.call('/chats/'+c.id+'/decision',{method:'POST',body:{operation_id:operationKey(),expected_revision:r.revision,pending_id:p.id,pending_digest:p.digest,decision:action==='approve-tool'?'approve':'deny'}});
    }
-   if(action==='continue'){this.focusComposer();await this.client.call('/chats/'+c.id+'/send',{method:'POST',body:{continue:true}});}
+   if(action==='continue'){this.focusComposer();await this.client.call('/chats/'+c.id+'/send',{method:'POST',body:{continue:true,expected_turn:turnAnchor(c),operation_id:operationKey()}});}
    if(action==='force-stop')await this.client.call('/local-ai/runtime/force-stop',{method:'POST',body:{profile_id:target?.dataset?.profileId||c.model},timeoutMs:30000});
-   if(action==='regenerate'){this.focusComposer();await this.client.call('/chats/'+c.id+'/send',{method:'POST',body:{regenerate:true}});}
+   if(action==='regenerate'){this.focusComposer();await this.client.call('/chats/'+c.id+'/send',{method:'POST',body:{regenerate:true,expected_turn:turnAnchor(c),operation_id:operationKey()}});}
    if(action==='rename'){const title=await ownerDialog({title:'Rename conversation',value:c.title,action:'Save name'});if(!this.h.owns(owner))return;if(title?.trim())await this.client.call('/chats/'+c.id,{method:'PATCH',body:{title}});}
    if(action==='system'){const system_prompt=document.getElementById('chat-system').value;await this.client.call('/chats/'+c.id,{method:'PATCH',body:{system_prompt}});}
    if(action==='delete'){if(!await ownerDialog({title:'Delete conversation?',message:'This removes the saved conversation and its messages from this Personal home.',action:'Delete conversation',destructive:true})||!this.h.owns(owner))return;await this.client.call('/chats/'+c.id,{method:'DELETE',body:{confirm:true}});this.h.open('chat');return;}
@@ -327,7 +546,7 @@ export class ChatScreen {
     await this.client.call('/chats/'+next.id+'/send',{method:'POST',body:{summary_of:c.id,operation_id:operationKey()}});this.h.open('chat/'+next.id);return;
    }
    if(this.h.owns(owner))await this.enter('chat/'+c.id);
-  }catch(err){if(this.h.owns(owner)&&!this.client.isSessionLoss(err)){if(this.settingsOpen)this.settingsError=err.publicMessage||'Settings could not be saved.';else this.error=c?.task_mode?say(c,'Действие не подтверждено. Проверьте состояние задачи.','Action unconfirmed. Check task status.'):err.publicMessage||'The chat action could not be completed.';this.settingsSaving=false;this.h.render();}}
+  }catch(err){if(this.h.owns(owner)&&!this.client.isSessionLoss(err)){if(this.settingsOpen)this.settingsError=err.publicMessage||'Settings could not be saved.';else this.error=err.code==='turn_changed'?say(c,'Ответ изменился. Обновите чат перед повтором.','The answer changed. Refresh the conversation before retrying.'):c?.task_mode?say(c,'Действие не подтверждено. Проверьте состояние задачи.','Action unconfirmed. Check task status.'):err.publicMessage||'The chat action could not be completed.';this.settingsSaving=false;this.h.render();}}
  }
  newModelSettingsFields(){
   const settings=this.newDraft.settings;if(!settings)return '';

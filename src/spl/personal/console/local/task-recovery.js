@@ -25,15 +25,39 @@ export function recoveryCard(c,screen){
  };
  const issues=Array.from(new Map((r.issues||[]).map(v=>[v.code+'-'+(v.stage||v.path?.split('.bindings.')[0]),v])).values()),conflicts=issues.filter(v=>v.code==='source_conflict').length;
  const malformed=issues.some(i=>/^(invalid_json|schema_|duplicate_key|tool_schema|incomplete_json|no_action|mixed_action|step_order)/.test(i.code));
- const why=reasons[r.reason]||(malformed?t('Модель передала некорректный план.','The model returned an invalid plan.'):conflicts?t('Для одного входа указано несколько источников. Таких связей — ','Multiple sources for one input. Affected bindings · ')+conflicts:
+ const field=i=>({
+  expected:t('Ожидаемый результат','Expected result'),goal:t('Задание','Goal'),title:t('Название','Title'),
+  question:t('Вопрос','Question'),label:t('Подпись','Label')
+ })[i.path?.split('.').at(-1)];
+ const position=i=>{
+  if(i.step_number)return i.step_number;
+  const index=i.path?.match(/^\$\.(?:steps|stages)\[(\d+)\]/);
+  return index?Number(index[1])+1:null;
+ };
+ const locations=issues.filter(i=>i.code==='language');
+ const first=locations[0];
+ const numbers=[...new Set(locations.filter(i=>field(i)===field(first)).map(position).filter(Boolean))];
+ const languageError=first&&field(first)?t('Проверка языка не пройдена. Поле «','Language check failed for “')+field(first)+t('»','”')+(numbers.length?' · '+(numbers.length===1?t('шаг ','step '):t('шаги ','steps '))+numbers.join(', '):'')+'.':'';
+ const cause=issues.find(i=>i.code==='semantic_discard'||i.code==='semantic_selection_conflict'||i.code==='semantic_custom_instruction'||i.code==='semantic_text_capability');
+ const explain=i=>{
+  if(i.code==='semantic_discard'&&i.source_number&&position(i)&&i.source_number!==position(i))
+   return t('Шаг ','Step ')+i.source_number+t(' исключает записи, которые нужны на шаге ',' removes records needed in step ')+position(i)+'.';
+  return ({
+   semantic_discard:t('План исключает нужные записи. Проверьте условие отбора.','The plan removes required records. Review the filter.'),
+   semantic_selection_conflict:t('Отбор или метка расходятся с последней правкой.','The selection or marker conflicts with the latest edit.'),
+   semantic_custom_instruction:t('У шага есть ручная инструкция. Проверьте её в Studio.','Review the custom instruction for this step in Studio.'),
+   semantic_text_capability:t('Проверьте длину инструкции и возможность выполнить шаг только с текстом.','Check the instruction length and whether this step requires more than text.')
+  })[i.code];
+ };
+ const why=reasons[r.reason]||(cause&&explain(cause))||languageError||(malformed?t('Модель передала некорректный план.','The model returned an invalid plan.'):conflicts?t('Для одного входа указано несколько источников. Таких связей — ','Multiple sources for one input. Affected bindings · ')+conflicts:
  issues.some(i=>i.code==='requirement_aggregation')?t('В плане не подтверждена формула расчёта.','The proposed formula could not be verified.'):
  issues.some(i=>i.code==='missing_training')?t('В плане отсутствует запрошенный этап обучения.','The requested training stage is missing.'):
  issues.some(i=>i.code==='language')?t('Модель ответила на другом языке.','The model used the wrong language.'):
  t('План не прошёл проверку.','The plan did not pass validation.'));
  const saved=[r.files&&t('файлы','files'),r.answers&&!malformed&&t('ответы','answers'),r.corrections&&t('правки','edits')].filter(Boolean);
  const details=issues.length?`<details data-render-key="faults-${e(r.attempt)}"><summary>${t('Подробности','Details')}</summary><ol>${issues.map(i=>{
-  const pos=Number(i.path.match(/\[(\d+)\]/)?.[1]),port=i.path.split('.bindings.')[1]?.split('.')[0];
-  const name={source_conflict:t('Нужен один источник','Choose one source'),unknown_file:t('Нет такого файла','Unknown file'),language:t('Язык ответа','Response language'),unknown_port:t('Неизвестный выход','Unknown output'),wrong_type:t('Несовместимый тип','Incompatible type'),missing_input:t('Пропущен вход','Missing input'),unknown_input:t('Неизвестный вход','Unknown input'),
+  const pos=position(i),port=i.path?.split('.bindings.')[1]?.split('.')[0];
+  const name=explain(i)||(i.code==='language'&&field(i))||{source_conflict:t('Нужен один источник','Choose one source'),unknown_file:t('Нет такого файла','Unknown file'),language:t('Язык ответа','Response language'),unknown_port:t('Неизвестный выход','Unknown output'),wrong_type:t('Несовместимый тип','Incompatible type'),missing_input:t('Пропущен вход','Missing input'),unknown_input:t('Неизвестный вход','Unknown input'),
     requirement_aggregation:t('Проверьте формулу, порядок величин и дату расчёта','Check the formula, operand order and date'),
     requirement_group_rule:t('Уточните границу для небольших групп','Check the group size boundary'),
     requirement_exclusions:t('Включено поле, которое вы исключили','An excluded field was used'),
@@ -44,7 +68,7 @@ export function recoveryCard(c,screen){
     semantic_arithmetic:t('Уточните, на сколько изменить значение или каким оно должно стать.','Specify the change or the new value.'),
     semantic_turn:t('Часть сообщения не удалось однозначно связать с изменениями.','Part of the request could not be matched to an edit.'),
     missing_training:t('Пропущен этап обучения','The training step is missing'),missing_report:t('Пропущен отчёт','The report is missing')}[i.code]||t('Ошибка в предложении модели','Invalid model proposal');
-  return `<li>${Number.isFinite(pos)?t('Шаг ','Step ')+(pos+1)+' · ':''}${e(port||i.reference||'')} ${name}</li>`;
+  return `<li>${Number.isFinite(pos)?t('Шаг ','Step ')+pos+' · ':''}${e(port||i.reference||'')} ${name}</li>`;
  }).join('')}</ol>${r.remaining?'+'+r.remaining:''}
   ${r.draft?.length?`<p>${t('Шаги черновика','Draft steps')} · ${e(r.draft.map(v=>v.id).join(' → '))}</p>`:''}</details>`:'';
  const button=(action,title,main=false,off=false)=>`<button type="button" data-chat="solve-${action}" class="button ${main?'primary':'secondary'}" ${off?'disabled':disabled}>${e(title)}</button>`;
@@ -66,7 +90,7 @@ export function recoveryCard(c,screen){
  const main=can?button('replan',busy?t('Отправка…','Sending…'):title,true,remote?!ui.confirm:!ready(choice)):
   r.missing?.length?`<p>${t('Нужно заменить файл','Replace missing file')} · ${e(c.task.files.find(f=>f.field===r.missing[0])?.name)}</p>${screen.attachments.length===1?button('replace_input',t('Использовать выбранный файл','Use selected file'),true):button('files',t('Выбрать файл','Choose file'),true)}`:button('retry-check',t('Проверить состояние','Check status'),true);
  return `<section class="solve-panel recovery" data-review-anchor="retry-${e(r.attempt)}" aria-busy="${!!busy}" data-render-key="retry-${e(r.attempt)}">
-  <h3>${r.reason==='unknown'?t('Проверяем состояние','Checking status'):r.reason==='cancelled'?t('Составление плана остановлено','Planning stopped'):t('Не удалось составить план','Could not prepare a plan')}</h3>
+  <h3>${r.reason==='unknown'?t('Проверяем состояние','Checking status'):r.reason==='cancelled'?t('Составление плана остановлено','Planning stopped'):c.task?.plan&&r.reason==='invalid'?t('Правка не применена','Edit not applied'):t('Не удалось составить план','Could not prepare a plan')}</h3>
   ${r.reason==='cancelled'?'':`<p>${why}</p>`}${details}
   <p>${malformed&&r.answers?t('Ваши ответы сохранены. ','Your answers are saved. '):''}${t('Сохранили цель','Saved the goal')}${saved.length?', '+saved.join(', '):''}. ${r.runs||r.reason==='unknown'?'':t('Расчёты не запускались.','No calculations ran.')}</p>
   <small class="retry-current">${t('Текущая модель','Current model')} · ${e(c.model_name||label(models.find(p=>p.id===c.model))||'—')}</small>

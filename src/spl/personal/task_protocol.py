@@ -135,6 +135,17 @@ def literals(run,text):
     return result
 
 
+def normalize_results(run,value):
+    from .task_projection import display_result
+    info=run.get('chat_context',{}).get('outline',{})
+    protected={key for f in info.get('inputs',[]) for key in f.get('column_names',[])}
+    for path,text in fields(value):
+        if path[-1]!='expected':continue
+        target=value
+        for key in path[:-1]:target=target[key]
+        target['expected']=display_result(text,run['dialogue']['response_language'],protected)
+
+
 def translations(run,raw):
     from .dialogue import accepts
     bad=[]
@@ -272,6 +283,8 @@ def handle(agents,r,g,schema):
         if r['outline_mode']=='coverage' and 'additional' in value and not r.get('review_candidate'):
             from .task_semantics import grounded_slots
             value=grounded_slots(agents,r,value)
+        if r.get('outline_mode')!='review':
+            normalize_results(r,value)
         # Internal audit notes never reach the conversation. Only a proposed
         # question may be displayed, after its dedicated language and safety gate.
         invalid=[] if r.get('outline_mode')=='review' else translations(r,value)

@@ -301,10 +301,10 @@ class AgentProcesses:
             pending['digest']=digest(pending)
             self.agents._event(entity,'process_proposed',proposal=pending,**{k:review[k] for k in ('process_id','process_run_id') if k in review})
             automatic=config['approval']=='auto' and config['auto_confirmed'] and not force_review
-            self.agents._update(entity,pending=pending,decision='management_auto' if automatic else None,
-                state='running' if automatic else 'waiting_for_answer')
             if not automatic:
-                self.agents._event(entity,'approval_requested',proposal=pending);return None
+                self.agents._request_approval(entity,pending)
+                return None
+            self.agents._update(entity,pending=pending,decision='management_auto',state='running')
         run=self.agents._check(entity);self.right(run);now=run.get('pending')
         if not now or now['id']!=pending['id'] or now['digest']!=pending['digest'] or now['call_digest']!=digest(call) or now['call_index']!=run['tool_index'] or run.get('decision') not in {'approve','management_auto'}:
             fail('proposal_changed','Review the exact management proposal again.',409)

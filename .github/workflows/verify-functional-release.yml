@@ -268,6 +268,11 @@ jobs:
               assert "site-packages" in Path(module.__file__).resolve().parts
               direct = json.loads(distribution.read_text("direct_url.json") or "{}")
               assert not direct.get("dir_info", {}).get("editable", False)
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "personal-browser-evidence"
+          evidence.mkdir(exist_ok=True)
+          with Path(os.environ["GITHUB_ENV"]).open("a") as env:
+              print(f"HARNESS_EVIDENCE={evidence}", file=env)
+              print(f"EXPECTED_SRC={Path(spl.__file__).resolve().parents[1]}", file=env)
           print("Exact SDK and pinned Server installed noneditably:", expected)
           PY
 

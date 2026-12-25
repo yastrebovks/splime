@@ -1,3 +1,4 @@
+import {ui} from './ui-copy.js';
 import {filePicker} from './file-picker.js';
 import { escapeText as e } from './client.js';
 
@@ -53,6 +54,15 @@ ${e(raw)}</textarea>`
     return spec['x-advanced']?`<details><summary>Advanced · use a saved transcript</summary>${field}</details>`:field;
   }).join('');
 }
+// Check decimal scale before Number can round away a fractional part.
+function integralDecimal(text){
+  const [mantissa,power='0']=text.split(/[eE]/);
+  const [whole,part='']=mantissa.replace(/^[+-]/,'').split(/[.,]/);
+  const digits=whole+part;
+  let end=digits.length;
+  while(end&&digits[end-1]==='0')end--;
+  return !end||end<=whole.length+Number(power);
+}
 export function parseArgument(raw, spec = {}) {
   const type = inputType(spec);
   if(spec['x-document-list'])return validateArgument(raw.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean),spec);
@@ -60,12 +70,19 @@ export function parseArgument(raw, spec = {}) {
   const numeric=numericType(spec);
   let value;
   if(numeric&&!spec.enum&&raw.trim()!=='null') {
-    if(!decimalPattern.test(raw.trim()))throw new Error(numeric==='integer'?'Enter a whole number.':'Enter a finite number.');
-    value=Number(raw.trim().replace(',','.'));
-    if(numeric==='integer'&&!Number.isSafeInteger(value))throw new Error('Enter a whole number.');
-    if(!Number.isFinite(value))throw new Error('Enter a finite number.');
+    if(!decimalPattern.test(raw.trim()))throw new Error(ui(numeric==='integer'?'Enter a whole number.':'Enter a finite number.'));
+    const decimal=raw.trim().replace(',','.');
+    value=Number(decimal);
+    if(value===0&&/[1-9]/.test(decimal.split(/[eE]/)[0]))throw new Error(ui('This number is too small to represent.'));
+    // The JSON reader rejects unsafe integer tokens. Check the wire form
+    // too, since a decimal point or exponent may disappear in JSON.
+    if(numeric==='number'&&Number.isInteger(value)&&!Number.isSafeInteger(value)
+       &&(/^[+-]?[0-9]+$/.test(decimal)||!JSON.stringify(value).includes('e')))
+      throw new Error(ui('This whole number exceeds the exact input range.'));
+    if(numeric==='integer'&&(!Number.isSafeInteger(value)||!integralDecimal(raw.trim())))throw new Error(ui('Enter a whole number.'));
+    if(!Number.isFinite(value))throw new Error(ui('Enter a finite number.'));
   } else value = textType(spec) && !spec.enum && !(spec.anyOf&&raw.trim()==='null') ? raw : JSON.parse(raw);
-  if(numeric&&value===null&&!type.split(' | ').includes('null'))throw new Error(numeric==='integer'?'Enter a whole number.':'Enter a finite number.');
+  if(numeric&&value===null&&!type.split(' | ').includes('null'))throw new Error(ui(numeric==='integer'?'Enter a whole number.':'Enter a finite number.'));
   return validateArgument(value,spec);
 }
 export function parseNumbers(raw) {
@@ -82,8 +99,8 @@ function validateArgument(value,spec){
   const type=inputType(spec);
   if(type==='null'&&value!==null)throw new Error('Enter null.');
   if(type==='string'&&typeof value!=='string')throw new Error('Enter text.');
-  if (type === 'integer' && (!Number.isSafeInteger(value))) throw new Error('Enter a whole number.');
-  if (type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error('Enter a finite number.');
+  if (type === 'integer' && (!Number.isSafeInteger(value))) throw new Error(ui('Enter a whole number.'));
+  if (type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error(ui('Enter a finite number.'));
   if (type === 'boolean' && typeof value !== 'boolean') throw new Error('Choose True or False.');
   if (type === 'array' && !Array.isArray(value)) throw new Error('Enter a JSON array.');
   if (type === 'object' && (!value || typeof value !== 'object' || Array.isArray(value))) throw new Error('Enter a JSON object.');

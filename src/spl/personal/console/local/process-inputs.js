@@ -1,3 +1,4 @@
+import {ui} from './ui-copy.js';
 /** Typed values and port choices, shared by the minimal process forms. */
 import {escapeText as e} from './client.js';
 import {t} from './studio-messages.js';
@@ -19,7 +20,7 @@ export function valueControl(schema,value,attrs='',raw,context={},path=[]){
  }
  if(type==='array'&&schema.items&&schema.items.type){return `<fieldset class="process-value-array"><legend>${e(schema.title||'Items')}</legend>${(Array.isArray(value)?value:[]).map((item,i)=>`<div class="personal-input-field"><label>Item ${i+1}${valueControl(schema.items,item,attrs,undefined,context,[...path,i])}</label><button type="button" class="button secondary" data-process="remove-value-item" data-id="${e(valueContext(context,[...path,i]))}">Remove item ${i+1}</button></div>`).join('')}<button type="button" class="button secondary" data-process="add-value-item" data-id="${e(valueContext(context,path))}">Add item</button>${hint}</fieldset>`;}
  if(schema?.enum)return `<select ${leafAttrs}><option value="">${e(t('solve.chooseValue'))}</option>${schema.enum.map(v=>`<option value="${e(JSON.stringify(v))}" ${JSON.stringify(v)===JSON.stringify(value)?'selected':''}>${e(schema['x-enum-labels']?.[v]||(typeof v==='string'?v:JSON.stringify(v)))}</option>`).join('')}</select>${hint}`;
- if(type==='boolean')return `<select ${leafAttrs}><option value="">Choose a value</option><option value="true" ${text==='true'?'selected':''}>True</option><option value="false" ${text==='false'?'selected':''}>False</option></select>${hint}`;
+ if(type==='boolean')return `<select ${leafAttrs}><option value="">${e(ui('Choose a value'))}</option><option value="true" ${text==='true'?'selected':''}>${e(ui('True'))}</option><option value="false" ${text==='false'?'selected':''}>${e(ui('False'))}</option></select>${hint}`;
  return (type==='string'||['object','array'].includes(type)?`<textarea ${leafAttrs} rows="${type==='string'?2:4}" ${type==='string'?'':'placeholder="JSON value"'}>${e(text)}</textarea>`:`<input ${leafAttrs} ${['number','integer'].includes(type)?'inputmode="decimal"':''} value="${e(text)}">`)+hint;
 }
 export function parseValue(text,schema){
@@ -27,7 +28,7 @@ export function parseValue(text,schema){
  catch(err){
   if(schema?.type==='integer'&&!schema.enum){
    if(Number.isFinite(schema.minimum)&&(Number(text)<schema.minimum||!Number.isSafeInteger(Number(text))))throw Error(t('solve.integerMin')+' '+schema.minimum+'.');
-   if(!Number.isSafeInteger(Number(text)))throw Error(t('solve.whole'));
+   if(err.message==='Enter a whole number.'||!Number.isSafeInteger(Number(text)))throw Error(t('solve.whole'));
   }
   throw err;
  }

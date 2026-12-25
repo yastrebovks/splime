@@ -361,3 +361,27 @@ def test_preserving_main_budget_does_not_queue_an_auxiliary_request(service,opti
     s,native=service;raw,fallback=archive()
     result=run_summary(s,native,raw,fallback,**options)
     assert result['status']=='fallback' and result['native_model_requests']==0 and not native.calls
+
+
+def test_deadline_elapsed_during_notification_does_not_enqueue(service,monkeypatch):
+    s,native=service
+    raw,fallback=archive()
+    clock=[100.]
+    monkeypatch.setattr('spl.personal.semantic_context.time',SimpleNamespace(monotonic=lambda:clock[0]))
+    def notify(state):
+        if state['state']=='queued':clock[0]+=1
+    result=run_summary(s,native,raw,fallback,deadline=100.5,on_state=notify)
+    assert result['reason']=='summary_deadline' and result['status']=='fallback'
+    assert not native.calls and not native.cancelled and not result['receipts'] and not result['spent_tokens']
+
+
+@pytest.mark.parametrize('text,lang',[
+    ('data please. por favor','es'),('Please calculate. montrez les resultats','fr'),
+    ('die les datos','de'),('selecting datasets',None),('data',None),
+    ('data data','en'),('data2 4 DATA_ID',None),('Please use this. Bitte antworten','de'),
+    ('What do you want? Привет, мир','ru')])
+def test_archive_language_priority_and_boundaries(text,lang):
+    from spl.personal.dialogue import signal,from_history
+    assert signal(text)==lang
+    history=[{'role':'user','content':text},{'role':'assistant','content':'Ответь на русском.'}]
+    assert from_history(history)['response_language']==(lang or 'en')

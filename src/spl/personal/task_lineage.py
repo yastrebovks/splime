@@ -134,6 +134,7 @@ def allows(op,name,source,previous=None):
     if 'step' in source:
         edge=source['step']
         producer=(previous or {}).get(edge['id'],{})
+        if producer is None:return False  # not an executable binding
         if table_output(producer):
             return (edge.get('output','result')=='result' and name in file_ports(op)
                     and op.get('port_purposes',{}).get('$files',{}).get('formats',{}).get(name)!='text')
@@ -172,7 +173,7 @@ def reviewing_replacement(plan,row,previous):
                         for b in step['bindings'].values()))
 
 
-def issues(op,row,fields,options=None,previous=None):
+def issues(op,row,fields,options=None,previous=None,*,draft=False):
     deps=set(row.get('depends',()))
     found=set()
     complete=op.get('port_purposes',{}).get('$files',{}).get('complete')
@@ -189,6 +190,13 @@ def issues(op,row,fields,options=None,previous=None):
         if isinstance(fields,dict) and 'field' in b and not accepts_format(op,name,fields[b['field']]):
             yield dict(kind='sourceRole',port=name)
             continue
+        # Only a declared earlier gap is provisional. A concrete selection
+        # still goes through the real port, shape and file checks.
+        if draft and 'step' in b and previous is not None:
+            ref=b['step']['id']
+            if ref in previous and previous[ref] is None:
+                found.add(ref)
+                continue
         if not tentative and not allows(op,name,b,previous):
             yield dict(kind='sourceRole',port=name)
             continue

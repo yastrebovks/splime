@@ -10,6 +10,7 @@ export function usageNumber(value, locale=globalThis.document?.documentElement?.
 export function usageDate(value, locale=globalThis.document?.documentElement?.lang||'en') { if(!value)return usageText('state.unknown','Unknown');const d=new Date(typeof value==='number'&&value<1e12?value*1000:value);if(!Number.isFinite(d.getTime()))return usageText('state.unknown','Unknown');try{return new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'}).format(d);}catch{return new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short'}).format(d);} }
 
 registerUsageLocale('ru',{
+ "usage.sharingOn":"Отправка технической статистики включена",
  "usage.notice.title":"Техническая статистика",
  "usage.notice":"Отправка технической статистики включена. Она помогает улучшать поддержку локальных моделей и рекомендации Hub. Запросы, файлы, код, ответы моделей и секреты не передаются. Отключить отправку можно в настройках.",
  "usage.settings":"Конфиденциальность",

@@ -47,8 +47,13 @@ def studio_draft(service,task):
     rows=task['plan']['steps']
     if [r['id'] for r in rows]!=[s['id'] for s in draft['steps']]:
         studio_edit_required()
+    from .task_projection import dependencies
     for step,row in zip(draft['steps'],rows):
-        if 'output' in row:studio_edit_required()
+        if 'depends' in row and set(row['depends'])!=set(dependencies(row['bindings'])):
+            studio_edit_required()
+        if 'output' in row and not (step['kind']=='text' and row['output']=='text'
+                                    and step.get('output_format')!='json'):
+            studio_edit_required()
         step.setdefault('bindings',{})
         displayed=chat_bindings(step,fields)
         if not same_data(displayed,row['bindings']):
@@ -78,14 +83,32 @@ def studio_draft(service,task):
 def studio_graph(service,task):
     from .task_requirements import attach
     draft=studio_draft(service,task)
-    for step in draft['steps']:
+    from .task_controls import check_text,mismatch
+    # Check connections on the exact reviewed draft, after the revision guard.
+    # A concurrent Studio edit must keep its distinct conflict and reload path.
+    if mismatch(draft,task['choices']):studio_edit_required()
+    from .task_projection import same_operation
+    for row,step in zip(task['plan']['steps'],draft['steps'],strict=True):
         choice=task['choices'][step['id']]
         step.setdefault('version',choice.get('version'))
-        if step['id'] not in task.get('studio_overrides',[]) and all(
-                step.get(k)==choice.get(k) for k in ('kind','entity','profile','version')):continue
-        for k in ('kind','entity','profile','task','version','prompt','output_schema','output_format'):
+        if same_operation(step,choice):
+            # Returning to a saved executor retains its exact template and
+            # every source slot, including after a temporary replacement.
+            if step['kind']=='text' and ('output' in row or step['id'] in task.get('studio_overrides',[])):
+                check_text(step)
+            continue
+        preserve=step['kind']==choice['kind']=='text'
+        if preserve and step.get('output_format')=='json':studio_edit_required()
+        for k in ('kind','entity','profile','task','version'):
             step.pop(k,None)
             if k in choice:step[k]=choice[k]
+        if not preserve:
+            for k in ('prompt','system_prompt','settings','output_schema','output_format'):
+                step.pop(k,None)
+            if choice['kind']=='text':
+                from .task_handoff import helper_template
+                helper_template(task,row,step)
+        check_text(step)
         step['reuse']='never'
     attach(task,draft)
     from .task_conditions import attach as attach_parameters
@@ -123,12 +146,22 @@ def studio_layout(graph):
 def commit(service,saved,key,graph,name,*,accepted=False):
     task=saved['task']
     processes=service.processes
-    ops=task.setdefault('operations',{}).setdefault(key,{action:new_id() for action in ('create','save','run')})
+    # A lost reply precedes the chat receipt. A second click has a fresh
+    # transport key but can finish the same exact, still-pending revision.
+    intent=digest([task['id'],task['revision'],task['edition'],task.get('process_id'),
+                   task.get('studio_revision'),task.get('draft_revision'),name,graph,accepted])
+    pending=task.get('pending_commit')
+    if not pending or pending['intent']!=intent:
+        pending=dict(intent=intent,key=key)
+        task['pending_commit']=pending
+    ops=task.setdefault('operations',{}).setdefault(pending['key'],{action:new_id() for action in ('create','save','run')})
+    if 'process_id' in task and 'remove' not in pending:
+        previous=processes.get(task['process_id'])
+        pending['remove']=[step['id'] for step in previous['graph']['steps']]
     service.chats._save(saved)
     if 'process_id' in task:
         entity=task['process_id']
-        previous=processes.get(entity)
-        changes=[dict(op='remove_step',id=s['id']) for s in previous['graph']['steps']]
+        changes=[dict(op='remove_step',id=sid) for sid in pending['remove']]
         changes.extend(dict(op='set_'+k,**{k:graph[k]}) for k in ('fields','outputs','budgets'))
         if 'task_context' in graph:changes.append(dict(op='set_task_context',task_context=graph['task_context']))
         changes.extend(dict(op='add_step',step=step) for step in graph['steps'])
@@ -138,6 +171,7 @@ def commit(service,saved,key,graph,name,*,accepted=False):
     else:
         item=processes.create(dict(operation_id=ops['create'],name=name,graph=graph))
     version=processes.save(item['id'],dict(operation_id=ops['save'],expected_revision=item['draft_revision']),exploratory=not accepted)
+    task.pop('pending_commit',None)
     task.update(process_id=item['id'],version=version['saved_version'],draft_revision=version['draft_revision'])
     if 'studio_revision' in task:
         # The applied choices now live in this immutable version. Never rebase
@@ -163,7 +197,7 @@ def queue(service,saved,inputs,operation,decision,*,review):
         launch['reuse_run']=task['run_id']
     task.pop('launch_error',None)
     task['receipts'][decision['operation_id']]=digest(decision)
-    task.update(inputs=inputs,return_phase=task['phase'],phase='starting',launch=launch,launch_protocol=2)
+    task.update(run_decision=decision['operation_id'],inputs=inputs,return_phase=task['phase'],phase='starting',launch=launch,launch_protocol=3 if review else 2)
     service.chats._save(saved)
     from .task_chat import accepted, reconcile
     try:
@@ -298,7 +332,14 @@ def save(service,saved,key,body):
 def repeat(service,saved,key,body):
     task=saved['task']
     published=task['published']
+    fields=[f['id'] for f in published['fields'] if f['type']=='file']
     files=body.get('files',[])
+    if 'file_inputs' in body:
+        mapping=body['file_inputs']
+        if ('files' in body or body.get('process_version')!=published['version']
+                or not isinstance(mapping,dict) or set(mapping)!=set(fields)):
+            error('Review the file assignments for this version.','task_repeat_files')
+        files=[mapping[field] for field in fields]
     if not isinstance(files,list) or len(files)!=len(published['columns']) or not all(isinstance(ref,str) for ref in files):
         error('Attach one replacement per file input.','task_repeat_files')
     params=body.get('parameters',{})
@@ -306,7 +347,7 @@ def repeat(service,saved,key,body):
         error('Review the saved input parameters.')
     inputs=deepcopy(params)
     attached=[]
-    for field,ref in zip((f['id'] for f in published['fields'] if f['type']=='file'),files):
+    for field,ref in zip(fields,files,strict=True):
         # Legacy chats retained headers only in their own published card.
         spec=next(f for f in published['fields'] if f['id']==field)
         if 'file_contract' not in spec and published['columns'][field]:
@@ -350,7 +391,8 @@ def import_draft(service,task):
     layout=studio_layout(graph)
     # When only limits changed, retain approved edits (including edited bindings)
     # for review. A structurally different draft is imported on its own terms.
-    carry=(task.get('studio_layout')==layout and task['phase'] in ('ready','review')
+    carry=(task.get('studio_layout')==layout
+           and (task['phase'] in ('ready','review') or task['phase']=='choose' and task.get('replacing'))
            and not task.get('validation_error') and len(prior['choices'])==len(rows))
     if carry:
         rows=deepcopy(prior['plan']['steps'])
@@ -378,6 +420,8 @@ def import_draft(service,task):
         task['plan']['requirements']=deepcopy(context['requirements'])
         for row in rows:
             if row['id'] in context['stages']:row['role']=context['stages'][row['id']]
+    from .task_projection import describe
+    describe(task['plan'],choices,prior,(task.get('dialogue') or {}).get('response_language'))
     task.pop('summary',None)
     task.pop('published',None)
     task.pop('launch_error',None)

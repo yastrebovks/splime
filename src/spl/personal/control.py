@@ -431,7 +431,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
 
     @app.post(prefix+'/chats/<entity>/send')
     async def chat_send(entity):
-        return jsonify(envelope(await asyncio.to_thread(service.chats.send,entity,await body(None))))
+        value=await body(None)
+        if isinstance(value,dict) and (value.get('edit_last') or value.get('regenerate')) and 'expected_turn' not in value:
+            from .chat import fail
+            fail('turn_changed','Refresh the conversation and select the message again.',409)
+        return jsonify(envelope(await asyncio.to_thread(service.chats.send,entity,value)))
     @app.post(prefix+'/chats/<entity>/stop')
     async def chat_stop(entity):
         return jsonify(envelope(await asyncio.to_thread(service.chats.stop,entity,await body(None))))

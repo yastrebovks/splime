@@ -71,11 +71,36 @@ def endpoint(value):
     path=u.path.rstrip('/')
     return u, path or '/v1'
 
+def _studio_chat_ids(connection):
+    """Older builds only recorded the chat on the step and its retry history.
+
+    Read those links once on startup, without rewriting transcripts or looking
+    inside arbitrary user inputs and results. Studio history in the UI is paged.
+    """
+    rows = connection.execute("""
+        SELECT json_extract(step.value, '$.chat_id'),
+               json_extract(step.value, '$.attempts'),
+               json_extract(step.value, '$.previous_attempts')
+          FROM experience AS run, json_each(run.body, '$.steps') AS step
+         WHERE run.id GLOB 'studio-run/*' AND instr(run.body, '"chat_id"') > 0
+           AND step.type = 'object'
+    """)
+    for current, attempts, previous in rows:
+        if current:
+            yield current
+        for history in (attempts, previous):
+            if history:
+                for attempt in decode(history):
+                    if attempt.get('chat_id'):
+                        yield attempt['chat_id']
+
+
 class Conversations:
     def __init__(self,service):
         self.service,self.store=service,service.store
         self.lock=RLock();self.remote={};self.context_jobs={};self.closing=False;self.facts={};self.agent_models={};self.profile_cache={}
         with self.store.transaction() as c:
+            self._studio_history = frozenset(_studio_chat_ids(c))
             for row in c.execute('SELECT id,body FROM chats').fetchall():
                 saved=decode(row['body'])
                 if saved.get('active') and saved['backend']=='remote' and not uses_agent(saved):
@@ -85,7 +110,7 @@ class Conversations:
 
     def _save(self,saved,connection=None):
         saved['updated_at']=time.time()
-        raw=encode({k:v for k,v in saved.items() if k not in {'task_review','recovery','attachment_cards','dictation_cards','read_aloud_cards','model_name','model_available'}})
+        raw=encode({k:v for k,v in saved.items() if k not in {'activity','task_review','task_guidance','recovery','attachment_cards','dictation_cards','read_aloud_cards','model_name','model_available'}})
         if connection is not None:connection.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
         else:
             with self.store.transaction() as c:c.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
@@ -242,7 +267,7 @@ class Conversations:
         settings=checked_settings({'context_tokens':context,'max_tokens':min(256,context//3),**(value or {})},profile,'local')
         return {'settings':settings,'defaults':defaults(profile,'local'),'plan':runtime_plan(self.service,model,settings)}
 
-    def create(self,value):
+    def create(self,value,*,studio_step=False):
         self.service.local_python._mutation()
         if not isinstance(value,dict) or set(value)-{'backend','model','provider_id','system_prompt','context_window','agent_id','task_mode','locale'}:fail('invalid_chat','Choose a backend and model.')
         if type(value.get('task_mode',False)) is not bool or value.get('task_mode') and (value.get('agent_id') or value.get('system_prompt')):
@@ -292,16 +317,32 @@ class Conversations:
         saved['model_metadata']=self._model_metadata(saved)
         from .chat_speech import defaults as speech_defaults
         saved['speech_settings']=speech_defaults(self.service)
+        # Only the dispatcher sets this keyword. A list read can race the
+        # subsequent write of the run, so the first insert must be private.
+        if studio_step:
+            saved['studio_step'] = True
         with self.lock:return self._save(saved)
 
+    def listed_rows(self, connection, *, with_body=False):
+        """User-facing listings only. Execution and direct detail reads keep all IDs."""
+        query = "SELECT id,body FROM chats" if with_body else "SELECT id FROM chats"
+        query += " WHERE json_extract(body, '$.studio_step') IS NOT 1"
+        if not with_body:
+            query += " ORDER BY json_extract(body, '$.updated_at') DESC"
+        for row in connection.execute(query):
+            if row['id'] not in self._studio_history:
+                yield row
+
     def list(self):
-        with self.store.transaction() as c:rows=c.execute('SELECT id FROM chats ORDER BY json_extract(body,\'$.updated_at\') DESC').fetchall()
+        with self.store.transaction() as c:
+            rows = list(self.listed_rows(c))
         return [{k:v for k,v in self.get(r[0],include_cards=False).items() if k not in {'task','messages','system_prompt','dictation_deliveries','attachment_cards','dictation_cards','read_aloud_cards','context_memory','context_semantic_memory','context_semantic_attempt','agent_context_semantic_memory','agent_context_semantic_model','agent_context_semantic_attempt'}} for r in rows]
 
     def get(self,entity,*,include_cards=True):
         with self.lock:
             saved=self._read(entity)
-            if saved.get('active') and uses_agent(saved):self._agent_status(saved)
+            activity=None
+            if saved.get('active') and uses_agent(saved):activity=self._agent_status(saved)
             elif saved.get('active') and saved.get('active_kind')=='context_memory':
                 from .semantic_chat import recover
                 recover(self,saved)
@@ -375,6 +416,9 @@ class Conversations:
                 from .task_recovery import language,project as recovery
                 saved['dialogue']=language(saved)
                 saved['recovery']=recovery(self,saved)
+                if not saved.get('active'):
+                    from .task_controls import guidance
+                    saved['task_guidance']=guidance(self.service,saved)
                 if saved['task']['phase']=='draft':
                     from .task_creation import review
                     saved['task_review']=review(self.service,saved['task'])
@@ -384,6 +428,22 @@ class Conversations:
                         run=self.service.agents.status(message['agent_run_id'])
                         message['owner_results']=run.get('owner_results',[])
                         message['trace']=run['trace']
+                        if saved.get('task_mode') and run.get('task_event'):
+                            outcome=dict(run['task_event'])
+                            task=saved['task']
+                            owner=message.get('plan_task_id')
+                            if owner and task['id']!=owner:
+                                task=next((v for v in task.get('archives',[]) if v['id']==owner),{})
+                            elif not owner and task.get('archives'):
+                                task={}
+                            outcome['task_id']=task.get('id')
+                            sid=outcome.pop('step_id',None)
+                            if sid and not outcome.get('position'):
+                                entry=next((v for v in [task,*task.get('history',[])]
+                                            if v.get('edition')==outcome['edition']),{})
+                                rows=(entry.get('plan') or {}).get('steps',[])
+                                outcome['position']=next((i for i,r in enumerate(rows,1) if r['id']==sid),None)
+                            message['task_event']=outcome
                         message['model_responses']=deepcopy(run.get('model_responses',[]))
                         message['agent_phase']=run.get('agent_phase')
                         message['model_configuration']=run.get('model_configuration')
@@ -411,6 +471,8 @@ class Conversations:
                 for msg in saved['messages']:
                     msg.pop('summary_data',None)
                     if msg.get('accepted_request'):msg['accepted_request'].pop('messages',None)
+            if activity and saved.get('active')==activity['request_id']:
+                saved['activity']=activity
             return saved
 
     def message_details(self,entity,message_id):
@@ -678,7 +740,7 @@ class Conversations:
 
     def send(self,entity,value,*,token_limit=None,authoring=None,decision=None):
         self.service.local_python._mutation()
-        if not isinstance(value,dict) or set(value)-{'text','regenerate','edit_last','continue','retry','attachments','operation_id','request_id','retry_mode','settings','summary_of','task_revision','task_id'}:fail('invalid_chat','Provide a message or retry the last response.')
+        if not isinstance(value,dict) or set(value)-{'text','regenerate','edit_last','continue','retry','attachments','operation_id','request_id','retry_mode','settings','summary_of','task_revision','task_id','expected_turn','edit_step'}:fail('invalid_chat','Provide a message or retry the last response.')
         operation=value.get('operation_id')
         if operation is not None:validate('personal_id',operation)
         if 'request_id' in value:validate('personal_id',value['request_id'])
@@ -709,6 +771,21 @@ class Conversations:
             # A new request must not persist those hints over canonical history.
             saved['messages']=deepcopy(self._read(entity)['messages'])
             original=deepcopy(saved)
+            # Resolve the pair under the same lock as acceptance. A regenerated
+            # answer changes the tail even if the question ID did not change.
+            prior_user=next((m for m in reversed(saved['messages']) if m['role']=='user'),None)
+            if 'edit_step' in value:
+                step=value['edit_step']
+                task=saved.get('task') or {}
+                if (not isinstance(step,dict) or step.get('edition')!=task.get('edition')
+                        or task.get('phase')!='review' or not isinstance(step.get('id'),str)
+                        or not any(row['id']==step['id'] for row in (task.get('plan') or {}).get('steps',[]))):
+                    fail('task_revision_changed','Choose the step again in the current plan.',409)
+            if 'expected_turn' in value:
+                if not any(value.get(k) for k in ('edit_last','regenerate','continue')):
+                    fail('invalid_chat','Choose a message action.')
+                if not prior_user or value['expected_turn']!={'user':prior_user['id'],'tail':saved['messages'][-1]['id']}:
+                    fail('turn_changed','The conversation changed. Review the latest reply before editing or resending.',409)
             summary=None
             if 'summary_of' in value:
                 if saved['messages'] or uses_agent(saved) or set(value)-{'summary_of','operation_id'}:fail('invalid_chat','Start a separate summary conversation.')
@@ -729,22 +806,32 @@ class Conversations:
                     fail('remote_tools_not_allowed','Tools are off for this remote conversation. Explicitly allow sending local Function results to this provider before using the Agent.',403)
                 # Authorize every selected file before granting any reference.
                 # Model catalogue capabilities do not authorize or reject files.
-                details=[]
-                for ref in attachments:
-                    self.service.media.resolve(ref,('owner',self.store.owner_id))
-                    details.append(self.service.media.metadata(ref,('owner',self.store.owner_id)))
-                attachments=self.service.media.bind(attachments,('owner',self.store.owner_id),('chat',entity),preserve_filename=bool(saved.get('task_mode')))
+                # Existing references are valid only for this exact edited turn.
+                kept=set(prior_user.get('attachments',[])) if prior_user and value.get('edit_last') else set()
+                owner=('owner',self.store.owner_id)
+                target=('chat',entity)
+                if any(not isinstance(ref,str) or not ref.startswith('media:') for ref in attachments):
+                    fail('media_scope_denied','Choose an attached file.',403)
+                details=[self.service.media.metadata(ref,target if ref in kept else owner) for ref in attachments]
+                for ref,info in zip(attachments,details):
+                    if ref in kept:
+                        name=prior_user.get('attachment_metadata',{}).get(ref,{}).get('filename')
+                        if name:info['filename']=name
+                fresh=[ref for ref in attachments if ref not in kept]
+                bound=iter(self.service.media.bind(fresh,owner,target,preserve_filename=bool(saved.get('task_mode'))))
+                attachments=[ref if ref in kept else next(bound) for ref in attachments]
                 attachment_metadata={ref:{**info,'media_ref':ref} for ref,info in zip(attachments,details)}
             if value.get('regenerate') or value.get('edit_last'):
                 if not saved['messages']:fail('invalid_chat','There is no user message to resend.')
                 while saved['messages'] and saved['messages'][-1]['role']!='user':saved['messages'].pop()
                 if not saved['messages']:fail('invalid_chat','There is no user message to resend.')
                 if value.get('edit_last'):
-                    saved['messages'][-1]['content']=bounded(value.get('text',''),workload_limits(self.service)['request_bytes']//2,'Message',empty=bool(attachments or saved['messages'][-1].get('attachments')))
-                    if attachments:saved['messages'][-1].update(attachments=attachments,attachment_metadata=attachment_metadata)
+                    saved['messages'][-1]['content']=bounded(value.get('text',''),workload_limits(self.service)['request_bytes']//2,'Message',empty=bool(attachments if 'attachments' in value else saved['messages'][-1].get('attachments')))
+                    if 'attachments' in value:saved['messages'][-1].update(attachments=attachments,attachment_metadata=attachment_metadata)
             elif not value.get('retry') and not value.get('regenerate') and not value.get('edit_last'):
                 text=bounded('Continue immediately after the final word of your last response. Do not repeat its last sentence or any earlier text.' if value.get('continue') else value.get('text',''),workload_limits(self.service)['request_bytes']//2,'Message',empty=bool(attachments))
                 saved['messages'].append({'id':new_id(),'role':'user','content':text,**({'action':'continue'} if value.get('continue') else {})})
+                if 'edit_step' in value:saved['messages'][-1]['edit_step']=value['edit_step']['id']
                 if summary is not None:saved['messages'][-1]['summary_data']=summary
                 if attachments:saved['messages'][-1].update(attachments=attachments,attachment_metadata=attachment_metadata)
                 if saved['title']=='New chat':
@@ -754,7 +841,8 @@ class Conversations:
             if saved.get('task_mode') and value.get('text') and not (previous or value.get('edit_last')) and not authoring and not decision:
                 from .task_drafts import local_turn
                 from .task_inputs import route
-                if route(self.service,saved,text) or ('input_remainder' not in saved['task'] and local_turn(self.service,saved,text)):
+                from .task_controls import local_control
+                if local_control(saved,text) or route(self.service,saved,text) or ('input_remainder' not in saved['task'] and local_turn(self.service,saved,text)):
                     if operation:saved['messages'][-1].update(operation_id=operation,operation_digest=digest)
                     self._save(saved)
                     return self.get(entity)
@@ -982,6 +1070,7 @@ class Conversations:
         def accepted(run,connection):
             if saved.get('task_mode'):
                 saved['task']['attempt']=run['id']
+                saved['messages'][-1]['plan_task_id']=saved['task']['id']
                 if len(encode(saved).encode())>workload_limits(self.service)['conversation_bytes']:
                     fail('chat_full','Conversation size limit reached.')
             saved['active']=run['id'];saved['messages'][-1].update(request_id=run['id'],agent_run_id=run['id'],budgets=run['budgets'],agent_version=run['agent_version'])
@@ -1020,6 +1109,11 @@ class Conversations:
         fields['agent_queue_review']={k:deepcopy(pending_run[k]) for k in ('id','queue_review_digest','queue_actions','memory_assessment','queue_reason','starts_automatically','queue_deadline_at') if k in pending_run} if pending_run.get('queue_review_digest') else None
         if pending_run['state']=='waiting_for_answer' and pending_run.get('pending'):fields['approval_run']={k:pending_run[k] for k in ('id','revision','pending')}
         active=run.get('active') or {}
+        # Ephemeral projection only. No tool arguments, text, model handle or
+        # reasoning leave the private planner via this channel.
+        kind=active.get('kind')
+        if not kind and saved.get('task_mode') and run.get('agent_phase')=='tools':kind='plan'
+        activity={'request_id':run['id'],'kind':kind}
         # Status reads cannot resurrect an already retired remote adapter.
         ai=self.agent_models.get(run['id']) if active.get('kind')=='remote_model' else self.service.local_ai
         if active.get('kind') in {'model','remote_model'} and ai is not None:
@@ -1027,6 +1121,9 @@ class Conversations:
             from .agent_responses import project
             fields['model_responses']=project(self.service.agents,run,current=g)
             fields['model_response_current_id']=g['id']
+            progress=len(g.get('text') or '')+len(g.get('reasoning') or '')
+            activity.update(state=g.get('state'),produced=bool(progress or g.get('output_tokens')),
+                            progress=progress or g.get('output_tokens') or 0)
             if active['kind']=='model' and run['state'] not in TERMINAL:fields['queue_actions']=queue_actions(g)
         elif run['trace']:
             model=next((t for t in reversed(run['trace']) if t['type']=='model'),{})
@@ -1065,6 +1162,7 @@ class Conversations:
                     finish_turn(self.service,saved,wire)
         if any(msg.get(k)!=v for k,v in fields.items()) or not saved['active']:
             msg.update(fields);self._save(saved)
+        return activity
 
     def remote_agent_runtime(self,run):
         if run['id'] not in self.agent_models:
@@ -1166,9 +1264,13 @@ class Conversations:
                 saved=self._read(entity)
                 if saved['active']==request:
                     cancelled=record['cancel'].is_set()
+                    # A non-streaming refusal ends the Studio attempt as a failure.
+                    # A broken stream, network error or gateway failure proves no END.
+                    refused = (bool(record.get('process')) and response is not None
+                               and response.status in {400, 401, 403, 404, 429})
                     preparation_ended=not preparation_task or self.service.task_models.status(preparation_task).get('end_confirmed',False)
                     saved['messages'][-1].update(content=text,reasoning=reasoning,state='cancelled' if cancelled else ('length_limit' if finish_reason=='length' else 'succeeded') if ended else 'failed',
-                        end_confirmed=preparation_ended and (ended or cancelled or not dispatched),error=None if cancelled else error if error else None if ended else 'The provider did not confirm the end of its response.',
+                        end_confirmed=preparation_ended and (ended or cancelled or not dispatched or refused),error=None if cancelled else error if error else None if ended else 'The provider did not confirm the end of its response.',
                         ended_at=time.time(),error_code=None if cancelled or ended else error_code or 'remote_end_unproven',
                         error_details=None if cancelled or ended else error_details,**record.get('usage',{}))
                     if preparation_ended:saved['active']=None

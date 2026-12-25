@@ -1,6 +1,11 @@
 /** Only authored interface strings belong here. Never pass conversation text,
  * saved titles, user-defined parameters, file names or generated values. */
 const ru={
+ 'This number is too small to represent.':'Это число округлится до нуля. Увеличьте его абсолютное значение.',
+ 'This whole number exceeds the exact input range.':'Введите целое число от −9 007 199 254 740 991 до 9 007 199 254 740 991.',
+ 'Enter a whole number.':'Введите целое число.',
+ 'Enter a finite number.':'Введите конечное число, например 1,25.',
+ 'Choose a value':'Выберите значение','True':'Да','False':'Нет',
  'Interface language':'Язык интерфейса',
  'Applies to this Personal home. Chat replies follow the conversation language.':'Настройка меняет меню и кнопки этой установки Personal. Ответы остаются на языке беседы.',
  'Add a language':'Добавить язык',

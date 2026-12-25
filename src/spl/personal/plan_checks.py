@@ -160,7 +160,7 @@ def verify(plan,files,options,previous,service,dialogue):
         if operation:
             from .task_lineage import issues as lineage,reviewing_replacement
             review=reviewing_replacement(plan,row,previous)
-            for item in lineage(operation,dict(row,_reselect=review,_sole=len(plan['steps'])==1,_prior=bool(earlier)),fields,previous=earlier):
+            for item in lineage(operation,dict(row,_reselect=review,_sole=len(plan['steps'])==1,_prior=bool(earlier)),fields,previous=earlier,draft=True):
                 errors.add('unverified_source',path+'.bindings.'+token(item['port']),
                     'Use a verified file reader or bind the required previous output. A string, a dataset selector or a literal cannot stand in for data. Leave an implementation gap.',
                     [*operation.get('file_ports',()),*earlier],{'recommendation':''})

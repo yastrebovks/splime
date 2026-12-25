@@ -224,6 +224,8 @@ def connect(service,task,entity):
     if not op['available']:
         error('Approve this exact version separately before using it.')
     item=project(service,op)
+    from .task_controls import check_ports
+    check_ports(service,task,step,item['outputs'])
     interface=task.get('authoring',{}).get('interface')
     if interface and draft['kind']=='function':
         step['bindings']=deepcopy(interface)

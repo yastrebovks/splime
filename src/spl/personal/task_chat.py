@@ -108,7 +108,10 @@ def prepare(service, saved, context, prompt, authoring=None, *, retry=False):
     if remaining:prompt=remaining
     if task['phase'] in ('running','paused','cancelling','unknown','starting','outcome_unknown'):
         error('Stop or finish the current run first. Your draft is kept.')
-    if task.get('plan') and not authoring and not retry:remember(task)
+    if task.get('plan') and not authoring:
+        from .task_projection import recover
+        recover(task)
+        if not retry:remember(task)
     task.pop('edit_notice',None)
     if task.get('plan') and not retry and not authoring:task['edit_request']=prompt
     task['dialogue']=deepcopy(context.get('dialogue'))
@@ -127,7 +130,7 @@ def prepare(service, saved, context, prompt, authoring=None, *, retry=False):
     if not authoring and (not retry or prompt):
         if not task.get('requests') and task.get('goal'):
             task['requests']=[dict(text=task['goal'],edition=0,step=None)]
-        task.setdefault('requests',[]).append(dict(text=prompt,message=message.get('id'),edition=task['edition'],step=(stage(task) or {}).get('id') if task.get('plan') else None))
+        task.setdefault('requests',[]).append(dict(text=prompt,message=message.get('id'),edition=task['edition'],step=message.get('edit_step') or ((stage(task) or {}).get('id') if task.get('plan') else None)))
     if task.get('plan') and not authoring and not retry:
         task.setdefault('edit_source',dict(message=message.get('id'),remainder=prompt))
     if not task.get('goal'):
@@ -139,6 +142,10 @@ def prepare(service, saved, context, prompt, authoring=None, *, retry=False):
     context['has_task_answers'] = bool(task.get('answers'))
     if task.get('plan') and not authoring:
         context['previous_plan']=deepcopy(task['plan'])
+        from .task_projection import helper_sources
+        context['helper_sources']=helper_sources(task)
+        if 'studio_revision' in task:
+            context['studio_draft']=True
     context['task_files'] = [f['field'] for f in inputs]
     data = {'goal':task['goal'],'inputs':[{k:f[k] for k in ('field','name')} for f in inputs],
             'previous_plan':task.get('plan'),'results':task.get('summary'),
@@ -146,6 +153,7 @@ def prepare(service, saved, context, prompt, authoring=None, *, retry=False):
                               for sid,v in owner_choices(task).items()],
             'answers':[{k:v[k] for k in ('question','text')} for v in task.get('answers',[])],
             'corrections':[v['text'] for v in task.get('requests',[])[1:None if retry else -1]]}
+    if message.get('edit_step'):data['requested_step_id']=message['edit_step']
     if retry:
         data['validation']=task.get('rejected',{})
         prompt='Plan again using all saved requirements, including the latest corrections. Repair the rejected draft if available. Do not repeat resolved questions.'
@@ -353,6 +361,8 @@ def handle_tool(agents, run, call):
                 verify(args,policy)
                 agents._update(entity,task_policy=policy)
                 for sid,kind in repairs:agents._event(entity,'plan_grounded',stage=sid,reason=kind)
+            from .task_projection import update_helpers
+            update_helpers(run['chat_context'],args)
             records=task_conditions.propose(args,run['chat_context'],run.get('dialogue'))
             options=dict(run.get('task_options',{}))
             for row in args['steps']:
@@ -520,6 +530,10 @@ def retained_choices(task,prior):
         scoped=bool(after.get('selection') and before.get('method') and
                     all(before.get(k)==after.get(k) for k in ('method','fields','inputs','file','destination')) and
                     old.get('bindings')==row.get('bindings'))
+        from .task_controls import retain_helper
+        if retain_helper(prior,task,old,row,choice):
+            retained[sid]=choice
+            continue
         if any(old.get(k)!=row.get(k) for k in (('purpose','period','units','output') if scoped else
                 ('goal','expected','purpose','period','units','output'))):continue
         retained[sid]=choice
@@ -536,6 +550,9 @@ def valid_choice(service,task,row,item):
         current=project(service,operation)
         from .task_ports import supports_output
         if not supports_output(operation,task.get('policy',{}).get('outputs',{}).get(row['id'])):return False
+        if operation['kind']=='text' and current['key']!=item['key']:
+            # A Studio text operation is keyed with its actual input ports.
+            current=project(service,service.processes._describe({**item,'bindings':row['bindings']}))
         if not current['available'] or current['key']!=item['key'] or current.get('version')!=item.get('version'):
             return False
         if operation['kind']=='agent':check_delegate(operation['definition_identity'])
@@ -753,13 +770,26 @@ def command(chats,entity,body):
             if task['receipts'][key]!=digest(body):
                 error('This command has already been used for a different decision.')
             return chats.get(entity)
-        if saved['active'] or body.get('revision')!=task['revision']:
+        # A stop can race the acknowledgement. Before acceptance it closes
+        # the ready revision. Afterwards it may stop only that exact run.
+        stopping=False
+        if 'cancel_for' in body:
+            target=body['cancel_for']
+            validate('personal_id',target)
+            stopping=(task.get('run_decision')==target and target in task['receipts']
+                      and task['phase'] in ('running','paused'))
+            before=task['phase']=='ready' and target not in task['receipts']
+            if body.get('action')!='cancel' or body.get('task_id')!=task['id'] or not (before or stopping):
+                error('This launch can no longer be stopped.','task_revision_changed')
+        if saved['active'] or (not stopping and body.get('revision')!=task['revision']):
             error('The task changed. Refresh to review the latest decision.','task_revision_changed')
         service = chats.service
         task_drafts.recover(service,task)
         if (body.get('task_id',task['id'])!=task['id'] or body.get('edition',task['edition'])!=task['edition']
                 or body.get('base',task.get('accepted'))!=task.get('accepted')):error('Review the latest plan.','task_revision_changed')
+        from .task_controls import check_ports
         action = body.get('action')
+        prior_choices={k:v.get('key') for k,v in task.get('choices',{}).items()}
         if task.get('unresolved') and action in ('approve','run','save','pin','repeat','parameter','subset'):
             error('Resolve the pending change before approval.','task_edit_unresolved')
         phase = task['phase']
@@ -768,7 +798,7 @@ def command(chats,entity,body):
             for k in ('output_language','output_scope'):saved.get('dialogue',{}).pop(k,None)
             fresh=initial(service)
             task=fresh['task']
-            task.update(revision=previous['revision'],archives=[*previous.get('archives',[]),
+            task.update(draft_scope=task['id'],revision=previous['revision'],archives=[*previous.get('archives',[]),
                         {k:v for k,v in previous.items() if k not in ('archives','receipts','searches','operations')}],
                         receipts=previous['receipts'])
             saved.update(fresh)
@@ -799,7 +829,8 @@ def command(chats,entity,body):
         elif action=='replace_input' and phase=='clarify':
             from .task_recovery import replace_input
             replace_input(chats,saved,body)
-        elif action=='studio' and 'process_id' in task and phase in ('saved','succeeded','failed','cancelled','review','ready'):
+        elif action=='studio' and 'process_id' in task and (phase in ('saved','succeeded','failed','cancelled','review','ready')
+                or phase=='choose' and 'studio_revision' in task):
             from .task_process import import_draft
             import_draft(service,task)
         elif action=='subset' and phase=='choose' and task.get('accepted')==task['edition'] and not task['choices']:
@@ -889,6 +920,9 @@ def command(chats,entity,body):
                 task['pending_choices']=retained_choices(task,prior)
             task['choices']={}
             choose(service,task)
+        elif action=='restore_helpers' and phase in ('choose','ready'):
+            from .task_controls import restore
+            restored=restore(service,saved,body)
         elif action=='reselect' and phase in ('choose','ready'):
             sid=body.get('key')
             if task.get('replacing') or not isinstance(sid,str) or sid not in task['choices']:
@@ -920,6 +954,7 @@ def command(chats,entity,body):
                 elif shown is None or choice is None:
                     error('Choose an available operation with compatible inputs and outputs.','task_operation_incompatible')
                 else:
+                    check_ports(service,task,step,choice['outputs'])
                     if 'depends' in step or choice.get('sources'):
                         from .task_outline import connect
                         connect(task,step,choice,body.get('sources',{}))
@@ -943,19 +978,26 @@ def command(chats,entity,body):
                      'Помощнику нужен текст. Сначала выберите функцию чтения файла.')
             if 'field' in {key for binding in bindings.values() for key in binding} or 'task' in bindings and 'step' in bindings['task']:
                 error('Select a text instruction and text outputs. Read files in a separate step first.')
-            prompt=body.get('feedback') or bindings.get('task',{}).get('value') or row['goal']
+            from .task_projection import helper_instruction
+            # An explicit reset always derives from the selected stage. Legacy
+            # clients that omit the choice keep their existing binding.
+            mode=body.get('instruction_mode')
+            feedback=body.get('feedback')
+            if mode=='stage' and not feedback:
+                prompt=helper_instruction(row,task['plan'])
+            elif mode=='replace' and isinstance(feedback,str) and feedback.strip():
+                prompt=feedback
+            elif mode is None:
+                prompt=feedback or bindings.get('task',{}).get('value') or helper_instruction(row,task['plan'])
+            else:
+                error('Choose the stage instruction or enter a replacement.')
             if not isinstance(prompt,str) or len(prompt)>2000:
                 error('Provide an instruction up to 2,000 characters.')
             params={k:v for k,v in bindings.items() if 'step' in v}
-            if not body.get('feedback') and not bindings.get('task') and row.get('expected'):
-                prompt+='\n'+row['expected']
-                if row.get('role')=='report':
-                    parts=[r['expected'] for r in task['plan']['steps'] if r['id'] in row.get('depends',[]) and r.get('role')!='prepare']
-                    for part in parts:
-                        if len(prompt)+len(part)+1<=2000:prompt+='\n'+part
             params['task']={'value':prompt}
             if any(k!='task' and 'value' in v for k,v in bindings.items()):
                 error('Move fixed parameters into the instruction before choosing a temporary helper.')
+            check_ports(service,task,row,item['outputs'])
             candidate=dict(row,bindings=params,output='text',recommendation=item['key'])
             if not valid_choice(service,task,candidate,item):
                 fail(task,'Check the helper input and the preceding output type.',
@@ -965,6 +1007,8 @@ def command(chats,entity,body):
             choose(service,task)
         elif action=='create' and phase=='choose':
             from .task_creation import request
+            if body.get('kind')=='function':
+                check_ports(service,task,stage(task),{'result','json_text'})
             grant=request(service,saved,body)
             from .task_recovery import attempt
             if grant.get('export_adapter') or (grant.get('table_adapter') and not grant.get('feedback','').strip()):
@@ -990,6 +1034,10 @@ def command(chats,entity,body):
                 task['replacing']=dict(id=sid,prior=task['choices'].pop(sid),affected=downstream(task,sid))
             choose(service,task)
         elif action=='run' and phase=='ready':
+            if task.get('accepted')!=task['edition'] or task.get('replacing') or task.get('pending_review'):
+                error('Review the plan before starting.','task_revision_changed')
+            if task.get('validation_code') in ('task_studio_edit','process_conflict'):
+                error(task['validation_error'],task['validation_code'])
             from .task_process import start
             start(service,saved,key,body)
         elif action=='continue' and phase=='paused':
@@ -997,6 +1045,7 @@ def command(chats,entity,body):
             task['phase']='running'
         elif action=='retry' and phase in ('failed','recovery_required','cancelled') and task.get('run_id'):
             service.processes.retry(task['run_id'],dict(operation_id=key))
+            task['run_decision']=key
             task['phase']='running'
         elif action=='save' and phase=='succeeded' and not task.get('published'):
             from .task_process import save
@@ -1013,8 +1062,26 @@ def command(chats,entity,body):
             else:
                 from .task_process import repeat
                 repeat(service,saved,key,body)
-        elif action=='resume' and phase=='starting':
+        elif (action=='resume' and phase=='ready' and
+              task.get('launch_error',{}).get('code')=='process_launch_closed'):
+            service.processes.verify_closed_launch(task['process_id'],task['closed_launches'][-1])
+        elif action=='resume' and phase=='starting' and task.get('launch_protocol')!=3:
+            # Published repeats can have transient inputs. Preserve them until
+            # the owner explicitly discards this attempt. Legacy checks stay read-only.
             reconcile(service,task)
+        elif (phase=='starting' and ((action=='close_launch' and task.get('launch_protocol')==2)
+                                    or (action=='resume' and task.get('launch_protocol')==3))):
+            # For a reviewed plan, resolve the request under the start lock.
+            # An accepted run wins. Otherwise fence the old key before returning
+            # to the approved plan. Only a new explicit Run may dispatch it.
+            run=service.processes.close_unaccepted_launch(task['process_id'],task['launch'])
+            if run:
+                accepted(task,run)
+            else:
+                task.setdefault('closed_launches',[]).append(task.pop('launch')['operation_id'])
+                task.pop('launch_protocol')
+                task['phase']=task.pop('return_phase','ready')
+                task['launch_error']=dict(code='process_launch_closed')
         elif (action=='cancel' and phase in ('running','paused')) or (action=='edit' and phase=='paused'):
             service.processes.cancel(task['run_id'])
             task['phase']='cancelling'
@@ -1023,7 +1090,13 @@ def command(chats,entity,body):
         else:
             error('This action is no longer available. Review the current stage.')
         task['revision']+=1
-        task['decisions'].append({'action':action,'edition':task['edition'],'key':body.get('key')})
+        decision={'action':action,'edition':task['edition'],'key':body.get('key')}
+        if action=='restore_helpers':decision['positions']=restored
+        if action in ('use','helper','connect','approve_agent') and saved.get('task') is task:
+            selected=next((k for k,v in task.get('choices',{}).items()
+                           if k not in prior_choices or prior_choices[k]!=v['key']),None)
+            if selected:decision['step']=selected
+        task['decisions'].append(decision)
         task['receipts'][key]=digest(body)
         chats._save(saved)
         return chats.get(entity)

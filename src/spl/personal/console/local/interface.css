@@ -278,3 +278,342 @@ html[data-theme=dark] .personal-density .button.primary:not(:disabled):hover {ba
  .language-choice {grid-template-columns:minmax(0,1fr);gap:10px}
  .language-settings .local-actions>* {max-width:100%;min-width:0;white-space:normal}
 }
+
+/* One compact status line shared by ordinary Chat, Agents and Task Chat. */
+.chat-activity {
+ display:flex; align-items:center; flex:none; flex-wrap:wrap; gap:3px 8px;
+ min-width:0; padding:7px 10px; color:var(--muted); font-size:13px;
+ line-height:1.4; border-bottom:1px solid var(--line);
+}
+.chat-activity strong {color:inherit;font:inherit;font-weight:550;overflow-wrap:anywhere}
+.chat-activity small {color:var(--muted);font-size:12px}
+.chat-activity>span {display:block;flex:none;width:16px;height:16px;background:var(--activity-icon) center/contain no-repeat}
+.chat-activity[data-signal=idle]>span {height:9px;width:9px;border-radius:50%;border:1.5px solid currentColor;margin:0 3px}
+.chat-activity[data-signal=alert] {color:var(--rose);background:color-mix(in srgb,var(--rose) 6%,transparent)}
+.chat-activity[data-signal=pause] {color:var(--amber)}
+.chat-activity[data-signal=model],.chat-activity[data-signal=done] {color:var(--mint)}
+@media(prefers-reduced-motion:no-preference) {
+ .chat-activity:is([data-signal=wait],[data-signal=model],[data-signal=run])>span {animation:chat-pulse 1.6s ease-in-out infinite}
+}
+@keyframes chat-pulse {50%{opacity:.55}}
+.chat-activity[data-signal=wait] {--activity-icon:url("./activity-wait.svg")}
+.chat-activity[data-signal=pause] {--activity-icon:url("./activity-pause.svg")}
+.chat-activity[data-signal=model] {--activity-icon:url("./activity-model.svg")}
+.chat-activity[data-signal=run] {--activity-icon:url("./activity-run.svg")}
+.chat-activity[data-signal=alert] {--activity-icon:url("./activity-alert.svg")}
+.chat-activity[data-signal=done] {--activity-icon:url("./activity-done.svg")}
+/* Task Chat and saved runs share step layout, states and readable input values. */
+.personal-density .solve-panel.flow-panel{max-width:800px;min-width:0}
+.flow-timeline{container:flow / inline-size;min-width:0;--working:#215fae}
+html[data-theme=dark] .flow-timeline{--working:#96c7ff}
+.flow-progress,.flow-pair,.flow-version,.flow-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0}
+.flow-progress,.flow-pair,.flow-version{justify-content:space-between;font-variant-numeric:tabular-nums}
+.flow-progress{margin-block:6px 12px;font-size:13px;color:var(--muted)}
+.flow-progress strong{white-space:nowrap;color:var(--text)}
+.flow-progress progress{flex:1;min-width:32px;width:0;height:10px;accent-color:var(--mint)}
+.personal-density .flow-timeline ol.flow-list{display:grid;gap:8px;list-style:none;margin:0;padding:0;line-height:1.45}
+.flow-list>li{--tone:var(--muted);min-width:0;margin:0;padding:0;border:1px solid var(--line);border-radius:12px}
+.flow-list [data-tone=complete]{--tone:var(--mint)}
+.flow-list [data-tone=active]{--tone:var(--working)}
+.flow-list [data-tone=waiting]{--tone:var(--amber)}
+.flow-list [data-tone=error]{--tone:var(--rose)}
+.flow-list>li:is([data-tone=complete],[data-tone=active],[data-tone=waiting],[data-tone=error]){
+ background:color-mix(in srgb,var(--tone) 5%,var(--panel));
+ border-color:color-mix(in srgb,var(--tone) 25%,var(--line));border-inline-start:3px solid var(--tone)
+}
+.flow-list>li[data-tone=active]{background:color-mix(in srgb,var(--tone) 10%,var(--panel));border-color:var(--tone)}
+.personal-density .flow-timeline .flow-list .flow-head{
+ display:grid;align-items:center;grid-template-columns:28px minmax(0,1fr) max-content 16px;gap:10px;
+ box-sizing:border-box;min-height:52px;padding:11px 13px;margin:0;list-style:none;line-height:1.4;color:var(--text);font-weight:400
+}
+.personal-density .flow-list summary.flow-head:before,.flow-head::-webkit-details-marker{display:none}
+.flow-list summary{cursor:pointer}
+.flow-list summary.flow-head:hover{background:color-mix(in srgb,var(--tone) 6%,transparent);border-radius:10px}
+.flow-list summary:focus-visible{outline:2px solid var(--tone);outline-offset:1px}
+.flow-step-no{display:grid;place-items:center;box-sizing:border-box;width:28px;height:28px;border-radius:50%;border:1px solid var(--line-strong);font-weight:600;font-size:13px;color:var(--tone)}
+.flow-step-text{min-width:0;overflow-wrap:anywhere}
+.personal-density .flow-list .flow-head strong{display:block;font-size:15px;font-weight:600;letter-spacing:normal}
+.flow-meta{display:block;margin-top:3px;color:var(--muted);font-size:13px}
+.flow-status{justify-self:start;white-space:nowrap;color:var(--tone);font-weight:600;font-size:13px;line-height:1.45}
+.flow-list [data-tone]:not([data-tone=future],[data-tone=skipped]) .flow-status{padding:3px 9px;border-radius:16px;background:color-mix(in srgb,var(--tone) 9%,var(--panel))}
+.flow-list [data-tone]:not([data-tone=future],[data-tone=skipped]) .flow-step-no{border-color:transparent;background:var(--tone);color:var(--panel)}
+.flow-list [data-tone=future] strong{color:var(--muted)}
+.flow-list .flow-head>svg{width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2;transform:rotate(-90deg)}
+.flow-step[open]>.flow-head>svg{transform:none}
+.flow-body,.flow-list>li>:is(p,a){display:block;padding:0 14px 12px;overflow-wrap:anywhere}
+.personal-density .flow-body pre,.flow-value{box-sizing:border-box;margin:0;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:18rem}
+.flow-body .flow-inputs{margin-top:6px}
+.flow-values,.flow-values dd{margin:0}
+.flow-values>div{padding:8px 0}
+.flow-values dt{font-weight:600;font-size:13px;color:var(--muted)}
+.flow-values dd{white-space:pre-wrap;line-height:1.55;margin-top:4px;font-size:14px}
+@container flow (max-width:490px){
+ .personal-density .flow-timeline .flow-list .flow-head{grid-template-columns:26px minmax(0,1fr) 16px;align-items:start;gap:6px 9px;padding:11px 10px}
+ .flow-list .flow-head>svg{grid-row:1;grid-column:3;margin-top:3px}
+ .flow-step-no{width:26px;height:26px}
+ .flow-status{grid-column:2/-1;grid-row:2}
+ .flow-body{padding-inline:9px}
+}
+.personal-density .solve-panel .flow-form:is([open],section){border:1px solid var(--line);border-radius:14px;padding:16px;margin:10px 0;background:var(--panel);overflow-wrap:anywhere}
+.personal-density .flow-form[open]>summary{font-size:17px}
+.flow-fields{display:grid;gap:16px;min-width:0;margin-top:12px}
+.flow-fields>*,.flow-fields label,.flow-check>span,.flow-version h4{min-width:0}
+.flow-fields h4,.flow-version h4{margin:0;font-size:16px}
+.flow-version>span,.flow-pair>span{font-size:13px;font-weight:600;color:var(--mint)}
+.personal-density .flow-fields fieldset{margin:0;padding:0}
+.personal-density .flow-fields legend{padding:0;font-size:15px}
+.personal-density .flow-fields p{margin:0}
+.personal-density .flow-fields .flow-hint,.flow-models{font-size:14px;color:var(--muted);line-height:1.45;margin:5px 0}
+.personal-density .flow-fields :is(.solve-repeat-files,.flow-outputs,.flow-parameters,.flow-files,.flow-notes){padding-top:12px;border-top:1px solid var(--line)}
+.flow-fields .solve-repeat-files fieldset,.flow-fields .flow-tools,.flow-fields fieldset label:not(.flow-check){margin-top:8px}
+.flow-fields .flow-tools{margin-bottom:8px}
+.personal-density .local-stack .solve-panel .flow-fields label.flow-check{display:flex;align-items:flex-start;gap:11px;min-height:44px;padding:11px 4px;cursor:pointer;box-sizing:border-box;font-size:14px;font-weight:500;line-height:1.4;color:var(--text)}
+.personal-density .local-stack .flow-fields .flow-check input[type=checkbox]{width:18px;max-width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--cyan)}
+.flow-check:hover{background:var(--panel-soft)}
+.personal-density .flow-fields .flow-check small{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-weight:400}
+.flow-output+.flow-output,.flow-param+.flow-param{border-top:1px solid var(--line)}
+.flow-param{padding-bottom:6px}
+.flow-param>:is(details,.flow-label){margin-inline-start:32px;font-size:14px}
+.flow-param:not(:has([name=solve-param]:checked))>.flow-label{display:none}
+.flow-fields .flow-slot{display:grid;gap:3px;font-size:14px;padding:10px 12px;margin-block:8px;border-radius:8px;background:var(--panel-soft)}
+.flow-slot span{color:var(--muted)}
+.flow-fields .flow-files .button{margin-top:8px}
+.personal-density .flow-fields .flow-param summary{font-size:13px;color:var(--muted);padding-block:4px}
+.personal-density .flow-fields [data-flow-required]:not([hidden]){color:var(--rose);margin-top:8px}
+@media(max-width:600px){
+ .personal-density .solve-panel .flow-form:is([open],section){padding:12px}
+ .flow-fields .flow-tools .button{flex:1 1 auto}
+}
+
+.personal-density .local-stack .flow-fields .flow-label{margin-block:4px}
+.flow-fields .flow-pair .flow-missing{color:var(--muted)}
+.personal-density .flow-body pre{width:100%;max-width:100%}
+.personal-density .chat-activity .flow-jump{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;margin-inline-start:auto;padding:4px 10px;font:inherit;font-weight:600;color:var(--cyan);background:var(--ui-tint);border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.personal-density .chat-activity .flow-jump:hover{border-color:currentColor}
+.personal-density :is(.flow-jump,.flow-list .flow-head):focus-visible{outline:2px solid currentColor;outline-offset:1px}
+/* Task history and the active decision use the same status palette as the runner. */
+.personal-density .plan-event,.personal-density .plan-control-note{
+ --tone:var(--muted);width:100%;max-width:72ch;min-width:0;box-sizing:border-box;margin:0;
+ font-size:15px;line-height:1.42;color:var(--text);overflow-wrap:anywhere
+}
+.plan-event.is-ok{--tone:var(--mint)}
+.plan-event.is-wait,.plan-control-note{--tone:#205ca4}
+html[data-theme=dark] :is(.plan-event.is-wait,.plan-control-note){--tone:#9acaff}
+.plan-event.is-failed{--tone:var(--rose)}
+.personal-density .task-events.plan-event summary,.personal-density .plan-control-note{
+ cursor:pointer;display:grid;align-items:center;grid-template-columns:30px minmax(0,1fr) max-content 16px;
+ gap:12px;box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;
+ list-style:none;background:var(--panel);color:var(--text)
+}
+.personal-density .plan-control-note{cursor:auto;grid-template-columns:30px minmax(0,1fr)}
+.personal-density .task-events.plan-event summary:hover,.plan-event[open] summary{background:var(--ui-hover);border-color:var(--line-strong)}
+.plan-event summary::-webkit-details-marker,.plan-decisions summary::-webkit-details-marker{display:none}
+.plan-event summary::before,.plan-decisions summary::before{display:none}
+:is(.plan-event,.plan-control-note,.plan-decisions,.plan-fix) svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.plan-symbol{color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent);width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+.plan-caption,.plan-control-note>div{display:grid;gap:2px;min-width:0}
+.personal-density :is(.plan-caption,.plan-control-note) strong{font-size:15px;font-weight:600;line-height:1.4}
+.plan-caption>span,.plan-control-note>div>span,.plan-time,.plan-event summary>svg{font-size:13px;color:var(--muted);line-height:1.4}
+.plan-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(.plan-event,.plan-decisions)[open]>summary>svg:last-child{transform:rotate(180deg)}
+.plan-event-body,.plan-decisions ol{border-inline-start:2px solid var(--line);padding:4px 12px;margin:8px 0 4px 26px;font-size:14px}
+.plan-event-body ul,.plan-decisions ol{list-style:none}
+.plan-event-body ul{margin:2px 0;padding:0}
+.plan-event-body ul li{display:flex;justify-content:space-between;gap:8px;color:var(--muted)}
+.personal-density .plan-event-body .plan-past-steps{margin-bottom:12px}
+.personal-density .solve-panel .plan-fix{
+ padding:14px 16px;box-sizing:border-box;border-radius:12px;line-height:1.45;
+ background:color-mix(in srgb,var(--amber) 7%,var(--panel));
+ border:1px solid color-mix(in srgb,var(--amber) 44%,var(--line))
+}
+.plan-fix>strong,.plan-decisions>summary{display:flex;align-items:center;gap:8px}
+.plan-fix>strong>svg{color:var(--amber)}
+.personal-density .solve-panel .plan-fix p{font-size:14px;margin:4px 0;color:var(--text);line-height:1.5}
+.plan-solution{margin-top:12px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--amber) 25%,var(--line))}
+.plan-solution b{font-size:14px;font-weight:600}
+.plan-solution .button{margin-top:9px}
+.personal-density .plan-panel .plan-receipt{color:var(--mint);font-weight:600;margin:0}
+.plan-step-label,.plan-version{color:var(--muted);font-size:13px;font-weight:600}
+.plan-version{margin-top:10px}
+.plan-decisions>summary,.plan-files>summary{min-height:40px;font-size:14px;color:var(--muted);cursor:pointer;list-style:none}
+.plan-files>summary{display:flex;align-items:center;gap:9px}
+.plan-files>summary::before{content:'›';font-size:20px}
+.plan-files[open]>summary::before{transform:rotate(90deg)}
+.plan-panel :is(.plan-files,.plan-decisions,.plan-alternatives,.plan-tools)>summary:focus-visible{outline:2px solid var(--ui-ring);outline-offset:2px}
+.plan-panel :is(.plan-files,.plan-decisions){margin-top:6px}
+@media(max-width:600px){
+ .personal-density .task-events.plan-event summary{grid-template-columns:25px minmax(0,1fr) 16px;gap:4px 9px;padding:10px;align-items:start}
+ .plan-symbol{width:25px;height:25px}
+ .plan-time{grid-row:2;grid-column:2}
+ .plan-event summary>svg{grid-column:3;grid-row:1;margin-top:3px}
+ .personal-density .solve-panel .plan-fix{padding:12px}
+ .plan-panel :is(.plan-solution .button,[data-chat="solve-run"]){width:100%;min-height:44px;justify-content:center}
+}
+
+@media(max-width:600px){
+ .personal-density .solve-panel .plan-fix p{font-size:13px}
+ .personal-density .solve-panel .plan-fix{padding:10px 12px}
+ .plan-solution{margin-top:8px;padding-top:8px}
+ .plan-solution .button{margin-top:6px}
+}
+
+/* Task Chat. Keep progress, the current decision and secondary controls separate. */
+.personal-density .task-journey {
+  container: journey / inline-size;
+  max-width:800px; min-width:0; gap:12px; padding-block:14px 8px;
+  --journey-soft:color-mix(in srgb,var(--cyan) 6%,var(--panel));
+  --journey-edge:color-mix(in srgb,var(--cyan) 25%,var(--line));
+}
+.task-journey :is(h3,h4,p,details,fieldset,select,textarea,input,.button) {min-width:0;max-width:100%;box-sizing:border-box}
+.personal-density .task-journey>h3 {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0;
+  font-size:19px; font-weight:650; line-height:1.35; letter-spacing:-.02em
+}
+.task-journey>h3 small {flex:none;color:var(--muted);font-size:13px;font-weight:500;letter-spacing:0}
+.personal-density .task-journey .plan-hint,.personal-density .task-journey .choice-intro p,
+.personal-density .task-journey .choice-empty {margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.personal-density .task-journey>h3+.plan-hint {margin-top:-6px}
+.task-journey .solve-actions {align-items:center;gap:10px}
+.task-journey .solve-actions>.plan-command-row {flex:0 1 auto}
+.task-journey .plan-command-row,.task-journey .pause-review,.task-journey .option-title,
+.plan-edit-tip,.task-journey .result-tools a,.task-journey .run-toggle {
+  display:flex;align-items:center;gap:8px;min-width:0
+}
+.task-journey .plan-command-row,.task-journey .pause-review {flex-wrap:wrap}
+.task-journey :is(.option-title,.stage-edit,.solve-replay,.solve-save,.plan-footer,.result-tools) svg,
+.plan-edit-tip svg {width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.personal-density .task-journey :is(.button,.stage-edit,summary),.plan-edit-tip button {font-size:14px;line-height:1.35}
+.personal-density .task-journey :is(.button,summary,select,textarea,input,a):focus-visible,.plan-edit-tip button:focus-visible {outline:2px solid var(--ui-ring);outline-offset:2px}
+.personal-density .task-journey :is(.all-plan,.plan-tools,.solve-create,.plan-alternatives,.choice-search)>summary {color:var(--text);font-weight:600}
+.personal-density .task-journey .decision-block {gap:10px}
+.personal-density .task-journey :is(.decision-block>h4,.solve-actions>h4,.solve-stage) {font-size:17px;font-weight:620;color:var(--text);line-height:1.4;margin:0}
+.personal-density .task-journey :is(.all-plan,.choice-intro,.plan-tools,.solve-option,.choice-model,.pause-review) {
+  border:1px solid var(--line);border-radius:13px;background:var(--panel);padding:14px 16px
+}
+.personal-density .task-journey :is(.all-plan,.plan-tools) {padding-block:0}
+.task-journey .all-plan[open]>summary,.task-journey .plan-tools[open]>summary {border-bottom:1px solid var(--line)}
+.personal-density .task-journey ol.plan-outline {display:grid;gap:0;margin:0;list-style:none;padding:0}
+.personal-density .task-journey .plan-outline>li,.personal-density .task-journey .solve-choice {
+  display:flex;align-items:flex-start;gap:12px;border:0;padding:13px 0;line-height:1.5;min-width:0
+}
+.personal-density .task-journey :is(.plan-outline>li+li,.solve-choice+.solve-choice){border-top:1px solid var(--line)}
+.task-journey .stage-index {
+  flex:none;display:grid;place-items:center;width:26px;height:26px;box-sizing:border-box;
+  background:var(--panel-soft);border-radius:50%;color:var(--muted);font-size:13px;font-weight:600
+}
+.task-journey .stage-copy,.task-journey .solve-choice>span:nth-child(2){flex:1;min-width:0}
+.task-journey .stage-copy>strong,.task-journey .solve-choice strong {display:block;font-size:15px;line-height:1.45}
+.task-journey .stage-copy>div,.task-journey .solve-choice small,.task-journey .stage-copy small{
+  display:block;margin-top:3px;color:var(--muted);font-size:14px;line-height:1.45
+}
+.personal-density .task-journey button.stage-edit,.plan-edit-tip button {
+  flex:none;display:grid;place-items:center;min-width:40px;min-height:40px;margin:0;
+  border:1px solid transparent;border-radius:9px;background:transparent;color:var(--cyan);cursor:pointer
+}
+.task-journey button.stage-edit:hover,.plan-edit-tip button:hover {background:var(--panel-soft);border-color:var(--line)}
+.personal-density .task-journey .choice-intro {display:grid;gap:4px;background:var(--panel-soft);border-color:transparent}
+.task-journey .plan-step-label {font-size:13px;font-weight:600;color:var(--cyan)}
+.task-journey :is(.choice-model,.option-body) {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.personal-density .task-journey .solve-option {gap:10px}
+.task-journey .solve-option+.solve-option{margin-top:8px}
+.task-journey .option-title>svg {color:var(--cyan)}
+.task-journey .option-title strong{min-width:0}
+.task-journey .option-title small{color:var(--muted);margin-inline-start:auto}
+.personal-density .task-journey :is(.solve-option,.choice-model,.option-body,.pause-review) p{
+  color:var(--text);font-size:14px;line-height:1.5;margin:0
+}
+.personal-density .task-journey .solve-option details summary,
+.personal-density .task-journey .choice-model details summary {
+  color:var(--muted);font-weight:500;padding-block:8px
+}
+.task-journey .choice-model :is(textarea,select){width:100%;min-width:0}
+.personal-density .task-journey :is(.choice-extra,.choice-search) .button {margin:8px 8px 0 0}
+.personal-density .task-journey .solve-create[open]>.choice-model {margin:0}
+.personal-density .task-journey .pause-review {background:var(--journey-soft);border-color:var(--journey-edge)}
+.task-journey .pause-review p{width:100%}
+.plan-edit-tip {background:var(--panel-soft);color:var(--text);font-size:14px;padding:5px 8px 5px 12px;border-radius:8px}
+.plan-edit-tip>svg {color:var(--cyan)}
+.plan-edit-tip span {flex:1}
+.personal-density .task-journey .result-tools {gap:8px 18px}
+.task-journey .result-tools a {font-size:14px;min-height:42px;color:var(--cyan);font-weight:550}
+.personal-density .task-journey .result-tools .button {color:var(--cyan)}
+.personal-density .task-journey :is(.solve-replay,.solve-save) {
+  margin:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:14px;
+  background:var(--panel);padding:0;min-width:0
+}
+.personal-density .task-journey :is(.solve-replay,.solve-save)>summary {
+  display:flex;align-items:center;gap:12px;min-height:52px;list-style:none;
+  padding:13px 16px;color:var(--text);background:transparent;font-size:15px;font-weight:600;
+  border-radius:13px;cursor:pointer
+}
+.personal-density .task-journey :is(.solve-replay,.solve-save,.plan-footer>details)>summary::before,
+.personal-density .task-journey :is(.solve-replay,.solve-save,.plan-footer>details)>summary::-webkit-details-marker {display:none}
+.task-journey .run-name {display:grid;min-width:0;gap:2px}
+.task-journey .run-name>span {font-size:13px;color:var(--mint);font-weight:550}
+.task-journey .run-name strong {font-size:16px;font-weight:610;line-height:1.4}
+.task-journey .solve-replay .plan-symbol {display:grid;place-items:center;flex:none;width:36px;height:36px;background:var(--journey-soft);color:var(--cyan);border-radius:11px}
+.task-journey .solve-replay .plan-symbol svg{width:21px;height:21px}
+.task-journey .run-toggle {margin-inline-start:auto;flex:none;color:var(--cyan);font-size:14px}
+.task-journey .solve-replay:not([open]) .run-toggle span+span,.task-journey .solve-replay[open] .run-toggle span:first-child {display:none}
+.task-journey .solve-replay[open] .run-toggle svg,.task-journey .solve-save[open]>summary svg:last-child,.task-journey .plan-footer>details[open]:not(.solve-more)>summary>svg:last-child{transform:rotate(180deg)}
+.personal-density .task-journey .solve-save>summary {color:var(--cyan);justify-content:flex-start}
+.task-journey .solve-save>summary>svg:last-child{margin-inline-start:auto}
+.personal-density .task-journey :is(.solve-replay,.solve-save)>summary:hover{background:var(--journey-soft)}
+.task-journey .flow-fields {margin:0 16px;padding:14px 0 16px;gap:12px;border-top:1px solid var(--line)}
+.personal-density .task-journey .flow-files {padding:0;border:0}
+.task-journey .flow-fields .flow-slot {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;padding:8px 12px;margin-bottom:0}
+.task-journey .flow-slot>*:not(button){grid-column:1}
+.personal-density .task-journey .flow-fields .flow-slot .plan-remove {grid-column:2;grid-row:1/span 2;margin:0;padding:6px;min-width:44px}
+.task-journey .flow-fields .run-config {font-size:14px;line-height:1.45}
+.task-journey .run-config ul {list-style:none;padding:0;margin:0}
+.task-journey .run-config :is(h4,li){margin-top:6px}
+.task-journey .run-note{font-size:14px;line-height:1.5}
+.task-journey .flow-fields [data-chat=solve-repeat] {display:inline-flex;align-items:center;gap:8px}
+.task-journey .plan-footer {display:flex;gap:0 14px;align-items:start;flex-wrap:wrap;min-width:0;border-top:1px solid var(--line);padding-top:4px}
+.personal-density .task-journey .plan-footer>details {margin:0;max-width:100%}
+.task-journey .plan-footer>details[open]{flex:1 0 100%}
+.personal-density .task-journey .plan-footer>details>summary {
+  display:inline-flex;min-height:42px;gap:6px;align-items:center;cursor:pointer;
+  list-style:none;color:var(--muted);font-size:13px;font-weight:550;
+  background:transparent;border:0;padding:6px 2px
+}
+.personal-density .task-journey .plan-footer>details:is([open],:hover)>summary {color:var(--cyan)}
+.personal-density .task-journey .plan-footer>.solve-more>summary::after {display:none}
+.task-journey .option-body,.task-journey .plan-footer>.plan-files[open] {min-width:0}
+.task-journey .option-body {padding:12px 14px;border-radius:10px;background:var(--panel-soft)}
+.task-journey .option-body>div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-width:0}
+.personal-density .task-journey .plan-decisions .option-body summary {display:list-item;list-style:revert;cursor:pointer;font-weight:550;padding:7px 0}
+.personal-density .task-journey .option-body .button{background:var(--panel)}
+.task-journey .option-body>details>strong {display:block;margin-top:12px}
+@container journey (max-width:540px) {
+  .task-journey .plan-command-row,.task-journey .decision-buttons {width:100%}
+  .task-journey :is(.plan-command-row,.decision-buttons,.pause-review) .button {flex:1 1 auto}
+  .personal-density .task-journey :is(.all-plan,.plan-tools,.choice-intro,.solve-option,.choice-model,.pause-review){padding-inline:11px}
+  .task-journey .option-body>div {grid-template-columns:minmax(0,1fr);gap:6px}
+  .task-journey .flow-fields {margin-inline:12px}
+  .personal-density .task-journey .solve-replay>summary {display:grid;grid-template-columns:32px minmax(0,1fr);gap:9px;padding:12px}
+  .task-journey .run-toggle {grid-column:2;margin-inline:0}
+  .task-journey .solve-replay .plan-symbol {width:32px;height:32px}
+  .personal-density .task-journey>h3 {font-size:17px}
+  .personal-density .task-journey .solve-choice,.personal-density .task-journey .plan-outline>li {gap:8px}
+  .personal-density .task-journey .plan-footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+  .task-journey .plan-footer>details[open]{grid-column:1/-1}
+  .personal-density .task-journey .plan-footer>details>summary {min-height:44px;justify-content:start;gap:4px;font-size:13px;text-align:left}
+}
+.task-journey .result-tools .button[data-chat="solve-edit"] {margin-inline-start:auto}
+@container journey (max-width:470px) {
+ .personal-density .task-journey .result-tools {gap:4px 8px}
+ .personal-density .task-journey .result-tools :is(.button,a) {font-size:13px;padding-inline:7px}
+ .task-journey .result-tools a svg {display:none}
+}
+.task-journey .step-prompt {font-size:14px;margin:4px 0 0}
+.task-journey .step-prompt p {white-space:pre-wrap;margin:4px 0 0;overflow-wrap:anywhere}
+.task-journey .solve-choice>span:nth-child(2) {overflow-wrap:anywhere}
+.personal-density .task-journey .flow-form:is(.solve-replay,.solve-save)[open]{padding:0;margin:0}
+.personal-density .task-journey .flow-form.solve-replay[open]>summary {font-size:15px}
+@container journey (max-width:540px) {
+ .personal-density .task-journey .solve-replay .flow-fields {padding-block:10px 12px;gap:8px}
+ .personal-density .task-journey .solve-replay[open]>summary {padding-block:9px;row-gap:4px}
+ .task-journey .solve-replay .flow-files .flow-slot {margin-top:4px}
+ .task-journey .solve-replay .run-config>summary {padding-block:6px}
+}

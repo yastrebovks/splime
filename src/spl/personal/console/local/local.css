@@ -120,6 +120,15 @@ body{font-size:15px;line-height:1.5}button,input,select,textarea,small,.field-he
 .usage-check { display:flex!important; align-items:center; gap:8px; min-height:44px; }
 .usage-check input { flex:0 0 auto; }
 .usage-notice { border-inline-start:3px solid var(--accent,#8eaaff); }
+.usage-notice .usage-compact{display:none}
+@media(max-height:860px) and (max-width:600px){
+ .route-chat .usage-notice.local-card{padding:4px 10px;display:grid;gap:2px}
+ .route-chat .usage-notice>p{display:none}
+ .route-chat .usage-notice .usage-compact{display:block;margin:0}
+ .route-chat .usage-compact summary{min-height:44px;line-height:1.4;font-size:14px;padding:4px 0;cursor:pointer}
+ .route-chat .usage-compact p{margin:0 0 6px;max-block-size:18dvh;overflow:auto;font-size:14px}
+ .route-chat .usage-notice .local-actions{margin:0;gap:8px}
+}
 .hub-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:16px; }
 .hub-card { display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere; }
 .hub-card h2,.hub-card p { margin:0; }

@@ -7,6 +7,7 @@ from .task_requirements import ROLE
 from .validation import new_id
 
 INSTRUCTIONS="""Revise the latest draft using only the current request. Return the smallest set of edits.
+The newest explicit correction supersedes older instructions for the same property, even when phrased as an addition. Keep all unrelated decisions. Replace incompatible wording in both the goal and expected output, including earlier filters. Trace required items through each input to the final consumer. If an item must appear later, retain it on a real input path. Distinguish removing a label from discarding the item. Never repeat the earlier rule alongside its replacement.
 Cover each independent clause. Respect negation. Identify the result, property and scope before interpreting numbers. Distinguish presentation, selection, computation and visibility. If no target fits, propose a new property separately or ask one focused question. Never substitute a nearby parameter. The current draft overrides historical requests.
 Use supplied IDs. Keep unaffected stages, confirmed parameters and outputs. Add requires a new stage and an insertion point. In a later edit use @added as a source for the most recently inserted stage.
 An update changes only nonempty fields. Use [] for unchanged sources. Never grant authority. Supply a concrete changed outcome. Reconcile the complete dependency chain and final presentation with each correction. Do not append competing requirements. Never add a second copy of a transformation. Use concise complete phrases well under the length limits.
@@ -19,6 +20,9 @@ def output_extension(rows,text):
     """Only a single, identified report with an additive request has a closed edit target."""
     reports=[r['id'] for r in rows if r.get('role')=='report']
     if addition(text):return
+    # A change of selection or ordering can require edits upstream of the report.
+    from .task_flow_rules import selection_targets
+    if selection_targets([text]):return
     if len(reports)!=1 or not re.search(r'отч[её]т|report',text,re.I):return
     if re.search(r'\?|удал|замен|убер|отмен|вместо|удали|remove|replace|instead|drop',text,re.I):return
     if re.search(r'добав|покажи|отрази|включи|show|include|append|add ',text,re.I):return reports[0]
@@ -152,6 +156,8 @@ def constrain(schema,info,text):
 def verify_delta(previous,plan,info):
     """Recheck the realized edit even after a later stage rewrite or review."""
     if not previous or not info.get('corrections'):return {}
+    from .task_flow_rules import verify_flow
+    verify_flow(plan,info)
     text=info['corrections'][-1]
     old={s['id']:s for s in previous['steps']}
     now={s['id']:s for s in plan['steps']}

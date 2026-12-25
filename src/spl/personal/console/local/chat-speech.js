@@ -7,6 +7,7 @@ import {speechFields} from './speech-fields.js';
 import {modelStatus,modelLibraryURL,returnedModel,clearReturnedModel,saveModelDraft,readModelDraft,clearModelDraft} from './model-selector.js';
 const url=ref=>'/personal/v1/media/'+encodeURIComponent(ref);
 const icon=name=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">${name==='mic'?'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>':name==='stop'?'<rect x="6" y="6" width="12" height="12" rx="1"/>':'<path d="m6 6 12 12M18 6 6 18"/>'}</svg>`;
+import {composerDraft} from './chat-drafts.js';
 export class ChatSpeech {
  constructor(screen){this.screen=screen;this.profiles=[];this.pending=new Map();this.delivering=new Set();this.inserted=new Set();this.mic=new Microphone(()=>screen.h.render(),file=>this.transcribe(file));}
  configure(catalog){this.profiles=catalog.profiles||[];const id=this.screen.current?.id;if(this.chat!==id){this.retire();this.chat=id;this.draft={...this.screen.current?.speech_settings};this.inserted=new Set(readModelDraft(this.screen.client,'chat','dictation:'+id)?.inserted||[]);}}
@@ -60,12 +61,12 @@ export class ChatSpeech {
    s.current=response.chat;const d=response.delivery;
    if(d.sent)s.settingsNotice='Dictated text sent once. Your other draft is kept.';
    else if(d.status==='send_unconfirmed')s.settingsNotice='Automatic send is unconfirmed and will not be repeated. Check the conversation; the saved dictation remains available.';
-   else{s.message+=(s.message?'\n\n':'')+d.text;s.drafts?.queue('text',s.message);s.settingsNotice='Dictation inserted as editable text. Choose Send when ready.';}
+   else{s.message+=(s.message?'\n\n':'')+d.text;s.drafts?.snapshot();s.settingsNotice='Dictation inserted as editable text. Choose Send when ready.';}
    this.inserted.add(id);const receipt={...readModelDraft(s.client,'chat','dictation:'+chat),inserted:[...this.inserted]};if(!d.sent&&d.status!=='send_unconfirmed'){const record=s.drafts?.records?.get(s.drafts.scope('text',chat));receipt.draft={text:s.message,revision:record?.revision??null};}saveModelDraft(s.client,'chat','dictation:'+chat,receipt);
    s.h.render();s.schedule();
   }catch(error){if(s.h.owns(owner)&&s.current?.id===chat&&!s.client.isSessionLoss(error)){s.error=error.publicMessage||'Dictation delivery is unconfirmed. Check the saved task; it will not be sent again automatically.';s.h.render();}}finally{this.delivering.delete(id);if(s.h.owns(owner)&&s.current?.id===chat)s.h.render();}
  }
- restoreDeliveryDraft(){const s=this.screen,c=s.current,receipt=readModelDraft(s.client,'chat','dictation:'+c.id),draft=receipt?.draft,record=s.drafts?.records?.get(s.drafts.scope('text',c.id));if(draft&&typeof draft.text==='string'&&record?.loaded&&!record.dirty&&record.revision===draft.revision&&s.message!==draft.text){s.message=draft.text;s.drafts.queue('text',s.message);}}
+ restoreDeliveryDraft(){const s=this.screen,c=s.current,receipt=readModelDraft(s.client,'chat','dictation:'+c.id),draft=receipt?.draft,record=s.drafts?.records?.get(s.drafts.scope('text',c.id));if(draft&&typeof draft.text==='string'&&record?.loaded&&!record.dirty&&record.revision===draft.revision&&s.message!==draft.text){s.message=draft.text;s.drafts.queue('text',composerDraft(s),c.id);}}
  busy(){return ['permission','recording','stopping'].includes(this.mic.state);}
  controls(){
   const state=this.mic.state,running=this.uploading||this.screen.current?.dictation_cards?.some(r=>!r.end_confirmed),button=(action,label,glyph,disabled=false)=>`<button type="button" class="button secondary chat-tool-button chat-compact-control" data-chat="${action}" title="${e(label)}" aria-label="${e(label)}" ${disabled?'disabled':''}>${icon(glyph)}</button>`;

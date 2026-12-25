@@ -5,7 +5,7 @@ import {chatService} from './chat-controls.js';
 
 const bytes=n=>Number.isFinite(n)?(n/2**30).toFixed(1)+' GiB':'Unknown';
 /** A memory estimate needing a decision is distinct from occupied resources. */
-export function agentQueueReview(row,{chat=false,busy=false,ru=false}={}){
+export function agentQueueReview(row,{chat=false,busy=false,ru=false,stop}={}){
  if(!row?.queue_review_digest)return '';
  const memory=row.memory_assessment,actions=row.queue_actions||[],review=!!memory?.risk_required;
  const button=(action,label)=>`<button type="button" class="button ${action==='try'?'primary':'secondary'}" ${chat?'data-chat="agent-queue-'+action+'"':'data-agent-action="queue-'+action+'"'} data-id="${e(row.id)}" ${busy?'disabled':''}>${e(label)}</button>`;
@@ -17,7 +17,7 @@ export function agentQueueReview(row,{chat=false,busy=false,ru=false}={}){
  }
  const heading=memory?.blocked?memory.title:'Waiting for the selected runtime';
  const text=memory?.blocked?memory.summary:row.queue_reason;
- const content=`<h4>${e(heading||'Review model memory')}</h4><p>${e(text||'Resources are checked before work starts.')}</p>${review?'<p><strong>This needs your decision; more free memory will not resolve an incomplete estimate.</strong></p>':''}<details><summary>Memory details</summary><dl class="chat-memory"><dt>Planned model reservation</dt><dd>${e(bytes(memory?.memory_bytes))}</dd><dt>Available now</dt><dd>${e(bytes(memory?.available_bytes))}</dd><dt>Personal limit</dt><dd>${e(bytes(memory?.limits?.['Personal memory limit']))}</dd></dl><p>${e(memory?.message||'')}</p></details><div class="local-actions">${actions.includes('try')?button('try','Review and try this configuration'):''}${actions.includes('extend')?button('extend','Extend wait by 30 minutes'):''}${chat?'<button type="button" class="button secondary" data-chat="stop">Cancel queued request</button>':''}<a class="button secondary" href="#settings/resources">Resources</a></div>`;
+ const content=`<h4>${e(heading||'Review model memory')}</h4><p>${e(text||'Resources are checked before work starts.')}</p>${review?'<p><strong>This needs your decision; more free memory will not resolve an incomplete estimate.</strong></p>':''}<details><summary>Memory details</summary><dl class="chat-memory"><dt>Planned model reservation</dt><dd>${e(bytes(memory?.memory_bytes))}</dd><dt>Available now</dt><dd>${e(bytes(memory?.available_bytes))}</dd><dt>Personal limit</dt><dd>${e(bytes(memory?.limits?.['Personal memory limit']))}</dd></dl><p>${e(memory?.message||'')}</p></details><div class="local-actions">${actions.includes('try')?button('try','Review and try this configuration'):''}${actions.includes('extend')?button('extend','Extend wait by 30 minutes'):''}${chat?(stop??`<button type="button" class="button secondary" data-chat="stop" data-request-id="${e(row.id)}">Cancel queued request</button>`):''}<a class="button secondary" href="#settings/resources">Resources</a></div>`;
  return chatService(content,{level:memory?.hard_exceeded?.length?'error':review?'warning':'info',role:'status',key:'agent-queue-'+row.id});
 }
 

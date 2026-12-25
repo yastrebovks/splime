@@ -618,6 +618,10 @@ class Agents:
         if run.get('pinned',{}).get('task_mode'):
             from .dialogue import public_task_message
             for key in ('prompt','chat_context','task_options','context_memory','error_details'):out.pop(key,None)
+            if not summary:
+                from .task_controls import event
+                outcome=event(run)
+                if outcome:out['task_event']=outcome
             public_task_message(out)
             out.pop('content',None)
             if summary:out.pop('trace',None)
@@ -826,6 +830,15 @@ class Agents:
                             else 'Reading the saved outcome from delegate '+r['name']+'.' if state=='queued' else None)
                     if parent['state']!=state or parent.get('queue_reason')!=reason:self._update(parent['id'],state=state,queue_reason=reason)
             return r
+
+    def _request_approval(self,entity,proposal):
+        # The event increments the revision. Publish it and the matching
+        # pending proposal in one commit so the first decision is usable.
+        with self.lock:
+            self._check(entity)
+            with self.transaction():
+                self._event(entity,'approval_requested',proposal=proposal)
+                self._update(entity,state='waiting_for_answer',pending=proposal,decision=None)
 
     def _event(self,entity,kind,**data):
         with self.lock:
@@ -1433,8 +1446,7 @@ class Agents:
                               'engine':t['engine'],'caller':r['caller'],'root_run_id':r['root_run_id'],'call_index':r['tool_index']}
                     if t.get('review'):proposal['review']=deepcopy(t['review'])
                     proposal['digest']=digest(proposal)
-                    self._event(entity,'approval_requested',proposal=proposal)
-                    self._update(entity,state='waiting_for_answer',pending=proposal);return
+                    self._request_approval(entity,proposal);return
                 result=self._execute(entity,t,call)
             else:
                 d=next((d for d in r['pinned']['definition']['delegates'] if d['name']==call['name']),None)
@@ -1521,6 +1533,42 @@ class Agents:
         with self.lock:
             if entity in self.running or self._read(entity)['state'] in TERMINAL:return
             self.running.add(entity)
+        returned=False
+        try:
+            self._run_steps(entity)
+            returned=True
+        finally:
+            try:
+                # Keep the traceback for the worker log. Even a programming
+                # error must not leave an ownerless running/queued record.
+                if not returned:self._worker_failed(entity)
+            finally:
+                with self.lock:
+                    self.running.discard(entity)
+                    if not self.closing and self._read(entity)['state'] in TERMINAL:self._wake_ancestors(self._read(entity))
+
+    def _worker_failed(self,entity):
+        with self.lock:
+            r=self._read(entity)
+            if r['state'] in TERMINAL:return
+        ended=False
+        try:
+            ended=self._end_active(entity)
+        finally:
+            # On cleanup failure, preserve ownership and do not claim END.
+            with self.lock:
+                r=self._read(entity)
+                if r['state'] not in TERMINAL:
+                    message='Agent stopped due to an internal error.'
+                    state='failed' if ended else 'unknown'
+                    self._update(entity,state=state,error=message,answer='',pending=None,
+                                 failure_code='agent_worker_failed',end_confirmed=bool(ended),
+                                 **({'active':None} if ended else {}))
+                    from .agent_responses import close_stopped_wire
+                    close_stopped_wire(self,entity,message,end_confirmed=bool(ended))
+                    self._event(entity,'stop',state=state,message=message,end_confirmed=bool(ended))
+
+    def _run_steps(self,entity):
         try:
             if self._read(entity)['state']!='cancelling':
                 self._check(entity)  # Expired waiting never acquires a dispatch right.
@@ -1549,11 +1597,6 @@ class Agents:
             close_stopped_wire(self,entity,message,end_confirmed=end)
             self._event(entity,'stop',state=state,message=message,end_confirmed=end)
             self._update(entity,failure_code=str(getattr(exc,'code','')) or None,state=state if end else 'unknown',answer=message,error=message,end_confirmed=end,**({'active':None} if end else {}))
-
-        finally:
-            with self.lock:
-                self.running.discard(entity)
-                if not self.closing and self._read(entity)['state'] in TERMINAL:self._wake_ancestors(self._read(entity))
 
     @staticmethod
     def continuation_ready(run):

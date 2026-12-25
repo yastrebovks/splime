@@ -667,7 +667,9 @@ class StudioPresets:
                 system=render_template(step.get('system_prompt',''),values,template_fields)
                 if step.get('output_format')=='json':system+='\nRequired output protocol: return one valid JSON value, with no code fence or surrounding commentary.'
                 elif step.get('output_format')=='text':system+='\nOutput format: plain text.'
-                chat=self.service.chats.create({**target,'system_prompt':system,'context_window':settings['context_tokens']})
+                chat=self.service.chats.create(
+                    {**target,'system_prompt':system,'context_window':settings['context_tokens']},
+                    studio_step=True)
                 saved['chat_id']=chat['id'];self.write('studio-run/'+run['id'],run)
                 # Store exactly the accepted settings; normal Chat runtime planning
                 # still enforces admission and consent on dispatch.

@@ -11,6 +11,7 @@ import json
 import re
 
 from . import context_memory as exact
+from .dialogue import from_history
 
 VERSION = 2
 SOURCE_POLICY = 'original_text_fair_views_v2'
@@ -351,7 +352,6 @@ def prepare(raw, fallback, *, count, input_limit, model_identity, prior=None, sc
         return _result(fallback, status='not_needed', reason='There is no archived context to summarize.')
     if not _fallback_valid(raw, fallback, scope):
         return _result(fallback, reason='The exact archive checkpoint is invalid.')
-    from .dialogue import from_history
     language=from_history(raw)
     limit = max(1, input_limit-output_limit) if summary_input_limit is None else summary_input_limit
     if type(limit) is not int or limit < 1:
