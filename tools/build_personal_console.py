@@ -120,4 +120,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not args.node:
         parser.error('An existing Node parser is required')
+    from build_interface_catalog import build as build_catalog
+    build_catalog(ROOT)
     print(json.dumps(build(ROOT, args.node)))

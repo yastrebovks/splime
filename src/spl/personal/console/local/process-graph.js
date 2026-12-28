@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 /** Safe Personal projection of the canonical process plan.
  * Layout constants, dependency layers and orthogonal port paths reuse the
  * dependency-free Notebook renderer in spl/pipeline_widget.py. The main Console
@@ -50,7 +51,7 @@ export function processGraphModel({graph,validation,run,definitions=()=>({}),sav
  const rows=new Map();let width=WIDTH+2*PADDING,height=200;
  for(const node of nodes){const layer=layers.get(node.id)||0;node.x=PADDING+layer*(WIDTH+GAP);node.y=rows.get(layer)||PADDING;rows.set(layer,node.y+node.height+ROW_GAP);width=Math.max(width,node.x+WIDTH+PADDING);height=Math.max(height,node.y+node.height+PADDING);}
  for(const link of links){const a=byId.get(link.source),b=byId.get(link.target);if(!a||!b){link.missing=true;continue;}const x=a.x+WIDTH,y=a.y+PORT_Y+Math.max(0,a.outputs.indexOf(link.sourcePort))*ROW,xx=b.x,yy=b.y+PORT_Y+Math.max(0,b.inputs.indexOf(link.targetPort))*ROW,mid=Math.max(x+32,Math.round((x+xx)/2));link.path=`M ${x} ${y} L ${mid} ${y} L ${mid} ${yy} L ${xx} ${yy}`;}
- return {nodes,links,width,height,source,provenance,validated:!!(accepted||validated),snapshot:!!accepted,executionMode:'sequential dependency order'};
+ return {nodes,links,width,height,source,provenance,validated:!!(accepted||validated),snapshot:!!accepted,executionMode:accepted&&run?.snapshot?.execution_mode||'sequential dependency order'};
 }
 const msg=key=>t('work.'+key);
 const words=key=>e(msg(key));
@@ -129,5 +130,5 @@ export function syncGraphGeometry(root,model,scale=1){
 }
 export function diffView(diff){
  const names=(items,empty)=>items.length?items.map(n=>`<li>${e(n)}</li>`).join(''):`<li>${empty}</li>`;
- return `<section class="local-message process-diff" aria-label="Proposed changes"><h3>Review changes before accepting</h3><p>The draft proposal does not change a saved version or an accepted run.</p><div class="process-diff-groups"><section><h4>Added</h4><ul>${names(diff.added,'No added steps')}</ul></section><section><h4>Changed</h4><ul>${names(diff.changed,'No changed steps')}</ul></section><section><h4>Removed</h4><ul>${names(diff.removed,'No removed steps')}</ul></section></div><p>Results affected: ${e(diff.affected.join(', ')||'none')}. ${diff.inputsChanged?'Public inputs change. ':''}${diff.outputsChanged?'Public outputs change. ':''}${diff.budgetsChanged?'Budgets change. ':''}Historical results remain available.</p></section>`;
+ return `<section class="local-message process-diff" aria-label="${interfaceText("Proposed changes")}"><h3>${interfaceText("Review changes before accepting")}</h3><p>${interfaceText("The draft proposal does not change a saved version or an accepted run.")}</p><div class="process-diff-groups"><section><h4>${interfaceText("Added")}</h4><ul>${names(diff.added,'No added steps')}</ul></section><section><h4>${interfaceText("Changed")}</h4><ul>${names(diff.changed,'No changed steps')}</ul></section><section><h4>${interfaceText("Removed")}</h4><ul>${names(diff.removed,'No removed steps')}</ul></section></div><p>Results affected: ${e(diff.affected.join(', ')||'none')}. ${diff.inputsChanged?'Public inputs change. ':''}${diff.outputsChanged?'Public outputs change. ':''}${diff.budgetsChanged?'Budgets change. ':''}Historical results remain available.</p></section>`;
 }

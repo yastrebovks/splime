@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {controlLocale} from './ui-copy.js';
 import {escapeText as e,operationKey} from './client.js';
 import {ownerDialog} from './dialog.js';
@@ -17,7 +18,7 @@ export function agentQueueReview(row,{chat=false,busy=false,ru=false,stop}={}){
  }
  const heading=memory?.blocked?memory.title:'Waiting for the selected runtime';
  const text=memory?.blocked?memory.summary:row.queue_reason;
- const content=`<h4>${e(heading||'Review model memory')}</h4><p>${e(text||'Resources are checked before work starts.')}</p>${review?'<p><strong>This needs your decision; more free memory will not resolve an incomplete estimate.</strong></p>':''}<details><summary>Memory details</summary><dl class="chat-memory"><dt>Planned model reservation</dt><dd>${e(bytes(memory?.memory_bytes))}</dd><dt>Available now</dt><dd>${e(bytes(memory?.available_bytes))}</dd><dt>Personal limit</dt><dd>${e(bytes(memory?.limits?.['Personal memory limit']))}</dd></dl><p>${e(memory?.message||'')}</p></details><div class="local-actions">${actions.includes('try')?button('try','Review and try this configuration'):''}${actions.includes('extend')?button('extend','Extend wait by 30 minutes'):''}${chat?(stop??`<button type="button" class="button secondary" data-chat="stop" data-request-id="${e(row.id)}">Cancel queued request</button>`):''}<a class="button secondary" href="#settings/resources">Resources</a></div>`;
+ const content=`<h4>${e(heading||'Review model memory')}</h4><p>${e(text||'Resources are checked before work starts.')}</p>${review?'<p><strong>This needs your decision; more free memory will not resolve an incomplete estimate.</strong></p>':''}<details><summary>${interfaceText("Memory details")}</summary><dl class="chat-memory"><dt>${interfaceText("Planned model reservation")}</dt><dd>${e(bytes(memory?.memory_bytes))}</dd><dt>${interfaceText("Available now")}</dt><dd>${e(bytes(memory?.available_bytes))}</dd><dt>${interfaceText("Personal limit")}</dt><dd>${e(bytes(memory?.limits?.['Personal memory limit']))}</dd></dl><p>${e(memory?.message||'')}</p></details><div class="local-actions">${actions.includes('try')?button('try','Review and try this configuration'):''}${actions.includes('extend')?button('extend','Extend wait by 30 minutes'):''}${chat?(stop??`<button type="button" class="button secondary" data-chat="stop" data-request-id="${e(row.id)}">${interfaceText("Cancel queued request")}</button>`):''}<a class="button secondary" href="#settings/resources">${interfaceText("Resources")}</a></div>`;
  return chatService(content,{level:memory?.hard_exceeded?.length?'error':review?'warning':'info',role:'status',key:'agent-queue-'+row.id});
 }
 

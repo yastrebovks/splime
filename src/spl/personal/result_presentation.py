@@ -304,6 +304,14 @@ def workspace(processes,run_id):
     value['steps']=[]
     for step in run['steps']:
         item={key:step[key] for key in ('id','kind','name','state','child_id','chat_id','end_confirmed','started_at','finished_at','queue_reason','dispatch_intent','reused_from') if key in step}
+        if step.get('mcp_review') and step['state']=='awaiting_approval':
+            # Approval must show the complete bounded payload, never a preview.
+            item['mcp_review']=step['mcp_review']
+        if step.get('instruction_receipt'):
+            info=step['instruction_receipt']
+            item['instruction_receipt']={k:info[k] for k in ('accepted_length','additions','bindings','language_added') if k in info}
+            for k in ('template','accepted_system'):
+                if k in info and len(info[k])<=4096:item['instruction_receipt'][k]=info[k]
         for key in ('actual_input','result','error','provenance'):
             if key in step:
                 preview=Preview(2048);item[key]=preview.value(step[key]);item[key+'_truncated']=preview.truncated
@@ -329,7 +337,7 @@ def workspace(processes,run_id):
         for name,output in graph.get('outputs',{}).items():
             preview=Preview(2048);outputs[name]={'binding':output['binding'],'schema':preview.value(output.get('schema',{})),'schema_truncated':preview.truncated}
         return {'schema_version':graph.get('schema_version',1),'steps':steps,'fields':fields,'outputs':outputs,'budgets':graph.get('budgets',{}),'preview_only':True}
-    accepted={key:snapshot[key] for key in ('process_graph_version','process_id','process_version','execution_mode','replay_policy','view_manifest_version') if key in snapshot}
+    accepted={key:snapshot[key] for key in ('process_graph_version','process_id','process_version','execution_mode','parallelism','replay_policy','view_manifest_version') if key in snapshot}
     accepted['graph']=graph_view(snapshot.get('graph'));accepted['expanded_graph']=graph_view(snapshot.get('expanded_graph'))
     accepted['config']={'kind':'workflow','steps':accepted['expanded_graph']['steps'],'fields':accepted['expanded_graph']['fields'],'budgets':snapshot['config']['budgets']}
     accepted['models']=[{k:pin[k] for k in ('profile','revision','task','placement','title','license') if k in pin} for pin in snapshot.get('models',[])]

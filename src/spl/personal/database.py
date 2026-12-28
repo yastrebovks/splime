@@ -416,6 +416,54 @@ class Database:
                                 self._hit('telemetry_migration_statement')
                             self._hit('telemetry_migration_before_version')
                             self._conn.execute('PRAGMA user_version=30')
+                            version=30
+                        if version == 30:
+                            from .migrations import UPGRADE_30_TO_31
+                            for statement in UPGRADE_30_TO_31:
+                                self._hit('function_info_before_statement')
+                                self._conn.execute(statement)
+                                self._hit('function_info_after_statement')
+                            self._check_tables(self._conn, UPGRADE_30_TO_31, fresh=True)
+                            self._conn.execute('PRAGMA user_version=31')
+                            self._hit('function_info_after_version')
+                            version=31
+                        if version == 31:
+                            from .migrations import UPGRADE_31_TO_32
+                            for statement in UPGRADE_31_TO_32:
+                                self._hit('inference_before_statement')
+                                self._conn.execute(statement)
+                                self._hit('inference_after_statement')
+                            self._check_tables(self._conn, UPGRADE_31_TO_32, fresh=True)
+                            self._conn.execute('PRAGMA user_version=32')
+                            self._hit('inference_after_version')
+                            version=32
+                        if version == 32:
+                            from .migrations import UPGRADE_32_TO_33
+                            for statement in UPGRADE_32_TO_33:
+                                self._hit('skill_before_statement')
+                                self._conn.execute(statement)
+                                self._hit('skill_after_statement')
+                            self._check_tables(self._conn, UPGRADE_32_TO_33, fresh=True)
+                            self._conn.execute('PRAGMA user_version=33')
+                            self._hit('skill_after_version')
+                            version=33
+                        if version == 33:
+                            from .migrations import FLEET_DELETE_GUARD
+                            self._conn.execute(FLEET_DELETE_GUARD.replace("CREATE TRIGGER ","CREATE TRIGGER IF NOT EXISTS "))
+                            self._check_fleet_guard(self._conn)
+                            self._conn.execute('PRAGMA user_version=34')
+                            self._hit('delivery_after_version')
+                            version=34
+                        if version == 34:
+                            from .migrations import UPGRADE_34_TO_35, SKILL_KEY_GUARD
+                            self._hit('intent_before_statement')
+                            for statement in UPGRADE_34_TO_35:
+                                self._conn.execute(statement)
+                            self._hit('intent_after_statement')
+                            self._conn.execute(SKILL_KEY_GUARD.replace("CREATE TRIGGER ","CREATE TRIGGER IF NOT EXISTS "))
+                            self._check_intents(self._conn, fresh=True)
+                            self._conn.execute('PRAGMA user_version=35')
+                            self._hit('intent_after_version')
                     self._assert_database(before)
                 finally:
                     if fd >= 0:
@@ -677,6 +725,39 @@ class Database:
             raise PersonalError(ErrorCode.STORAGE_BUSY)
         return hashed.digest()
 
+    @staticmethod
+    def _check_function_info(conn):
+        from .migrations import UPGRADE_30_TO_31
+        Database._check_tables(conn, UPGRADE_30_TO_31)
+
+    @staticmethod
+    def _check_tables(conn, statements, *, fresh=False):
+        for statement in statements:
+            ddl = statement.replace(" IF NOT EXISTS", "")
+            name = ddl.split("(", 1)[0].split()[-1]
+            row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+            if not row or row[0] != ddl:
+                raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            # IF NOT EXISTS may find a table from a later schema. Never adopt
+            # commands, approvals or intents when installing a new version.
+            if fresh and conn.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():
+                raise PersonalError(ErrorCode.INVALID_SCHEMA)
+
+    @staticmethod
+    def _check_fleet_guard(conn):
+        from .migrations import FLEET_DELETE_GUARD
+        guard=conn.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='protect_fleet_delivery'").fetchone()
+        if not guard or guard[0]!=FLEET_DELETE_GUARD:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+
+    @staticmethod
+    def _check_intents(conn, *, fresh=False):
+        from .migrations import UPGRADE_34_TO_35, SKILL_KEY_GUARD
+        Database._check_tables(conn, UPGRADE_34_TO_35, fresh=fresh)
+        guard=conn.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='reserve_skill_key'").fetchone()
+        if not guard or guard[0]!=SKILL_KEY_GUARD:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+
     def _compatible(self, conn: sqlite3.Connection) -> int:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
@@ -720,6 +801,15 @@ class Database:
             if version >= 7 and 'model_transfer_attempt_grants' not in tables:
                 raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 11 and not {'scheduler10_owner','schedule10_templates','schedule10_outbox','commands10','inbox10','input10','settings10'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
+            if version >= 35:self._check_intents(conn)
+            if version >= 34:self._check_fleet_guard(conn)
+            if version >= 33:
+                from .migrations import UPGRADE_32_TO_33
+                self._check_tables(conn, UPGRADE_32_TO_33)
+            if version >= 32:
+                from .migrations import UPGRADE_31_TO_32
+                self._check_tables(conn, UPGRADE_31_TO_32)
+            if version >= 31:self._check_function_info(conn)
             if version >= 30 and not {'telemetry_state','telemetry_outbox','telemetry_capture','telemetry_gaps'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 17 and 'task_archive_events' not in tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)
             if version >= 25 and not {'agent_versions','agent_runs','agent_operations'} <= tables:raise PersonalError(ErrorCode.INVALID_SCHEMA)

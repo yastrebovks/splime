@@ -88,6 +88,7 @@ def read_definition(record):
 
 class Functions:
     def __init__(self, python):
+        self._search_projection = {}
         self.python, self.service, self.store = python, python.service, python.store
         self.core = self.service.registry.store
         self._migration_unavailable = False
@@ -226,8 +227,12 @@ class Functions:
                     'state':'migration_pending','migration_notice':'Original source is readable. Migration needs review; execution and version changes are disabled.'}
         if latest:
             row = c.execute('SELECT * FROM function_versions WHERE function_id=? ORDER BY rowid DESC LIMIT 1', (row['function_id'],)).fetchone()
-        binding = decode(row['body'])
         record = self.core.get_object_version(row['version_id'], include_yaml=True)
+        return self._materialize(row, record, c)
+
+    def _materialize(self, row, record, c, *, for_index=False):
+        entity = row['id']
+        binding = decode(row['body'])
         value = read_definition(record)
         if hashlib.sha256(record['yaml'].encode()).hexdigest() != record['yaml_sha256']:
             from .local_python.service import PythonFailure
@@ -236,7 +241,7 @@ class Functions:
             from .local_python.service import PythonFailure
             raise PythonFailure('function_changed', 409, 'The saved Function version changed. Review it before execution.')
         value.update({k: binding[k] for k in ('state', 'approved_at') if k in binding})
-        if value.get('provenance')=='generated' and not value.get('generated_by'):
+        if not for_index and value.get('provenance')=='generated' and not value.get('generated_by'):
             origin=c.execute("""SELECT json_extract(r.body,'$.name'),json_extract(r.body,'$.pinned.id'),json_extract(r.body,'$.pinned.version'),r.id,json_extract(r.body,'$.root_run_id')
                 FROM agent_runs r,json_each(r.body,'$.trace') step WHERE json_extract(step.value,'$.proposal.solution_id')=? LIMIT 1""",(entity,)).fetchone()
             if origin:value['generated_by']=dict(zip(('agent_name','agent_id','agent_version','run_id','root_run_id'),origin))
@@ -248,6 +253,44 @@ class Functions:
         return {**value, 'output_schema':output, 'side_effects': value.get('side_effects', True), 'id': row['id'], 'function_id': row['function_id'], 'kind': 'Function',
                 'version': record['version'], 'execution_digest': binding['execution_digest'], 'function_ref': {
                     'object_id': record['id'], 'version_id': row['version_id'], 'content_hash': record['content_hash']}}
+
+    def search_versions(self, c, *, heads):
+        """Search projects verified definitions in batches. Library paging is independent."""
+        query = """SELECT * FROM (
+            SELECT *,rowid AS position,ROW_NUMBER() OVER (
+                PARTITION BY function_id ORDER BY (json_extract(body,'$.state')='approved') DESC,rowid DESC
+            ) AS choice FROM function_versions WHERE json_extract(body,'$.state')!='deleted'
+        ) WHERE choice=1 ORDER BY position DESC""" if heads else """
+            SELECT f.* FROM function_versions f JOIN function_info_heads h ON h.entity=f.id
+            WHERE h.active IS NOT NULL AND json_extract(f.body,'$.state')='approved'"""
+        cursor = c.execute(query)
+        while rows := cursor.fetchmany(128):
+            records = self.core.objects.object_version_batch([row['version_id'] for row in rows])
+            for row in rows:
+                record = records.get(row['version_id'])
+                if record is None:
+                    from .local_python.service import PythonFailure
+                    raise PythonFailure('function_changed', 409, 'Missing Function version.')
+                # Selection, approval and object reads always run. Reuse only the
+                # expensive parsed projection when all of its inputs are identical.
+                from copy import deepcopy
+                key = (row['id'], row['function_id'], row['version_id'], row['body'],
+                       record['id'], record['entrypoint'], record['version'], record['content_hash'],
+                       record['yaml_sha256'], hashlib.sha256(record['yaml'].encode()).hexdigest())
+                cache = self._search_projection
+                view = cache.get(key)
+                if view is None:
+                    f = self._materialize(row, record, c, for_index=True)
+                    view = {k:f[k] for k in ('id','name','entrypoint','description','state',
+                            'function_ref','input_order','input_schema','output_schema') if k in f}
+                    if len(row['body']) + len(record['yaml']) <= 32768:
+                        if len(cache)>=512:
+                            cache.pop(next(iter(cache)))
+                        cache[key] = view
+                yield deepcopy(view)
+        if heads and 'python_solutions' in self.legacy_tables(c):
+            for row in c.execute('SELECT id FROM python_solutions WHERE id NOT IN (SELECT id FROM function_versions)'):
+                yield self.get(row[0],c)
 
     def list(self, c=None, *, all_versions=False):
         if c is None:

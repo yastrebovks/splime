@@ -66,6 +66,7 @@ def restored(run):
 
 
 def needs_semantic(owner,run):
+    if run.get('skill_use'):return False
     if not run.get('context_memory'):return False
     if (run.get('chat_context') or {}).get('backend')=='remote':return False
     from .generation_identity import resolved
@@ -77,7 +78,7 @@ def needs_semantic(owner,run):
 def semantic(owner,entity,settings,configuration,tools,*,schema=None,vision_inputs=()):
     """Primary local model summary, outside the main request's native fence."""
     run=owner._check(entity)
-    if not run.get('context_memory'):return run
+    if run.get('skill_use') or not run.get('context_memory'):return run
     if (run.get('chat_context') or {}).get('backend')=='remote':
         if not run.get('context_semantic_state'):
             return owner._update(entity,context_semantic_state={'state':'fallback','reason':'remote_summary_not_sent','native_model_requests':0})

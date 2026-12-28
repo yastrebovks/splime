@@ -70,10 +70,12 @@ def test_runner_records_authorization_and_keeps_complete_sdk_and_locale_commands
             'tests/personal/test_final_results_ui.py','tests/personal/test_process_workspace_ui.py'} <= set(calls[-1][0])
 
 
-def test_all_84_entrypoints_are_in_the_explicit_reviewed_inventory(monkeypatch):
+def test_all_85_entrypoints_are_in_the_explicit_reviewed_inventory(monkeypatch):
     monkeypatch.syspath_prepend(str(GOLDEN));import native_scope
     assert set(native_scope.KNOWN_GOLDENS)=={p.name for p in GOLDEN.glob('gp[0-9]*_*.py')}
-    assert len(native_scope.KNOWN_GOLDENS)==84
+    assert 'gp85_function_info.py' in native_scope.KNOWN_GOLDENS
+    assert len(set(native_scope.KNOWN_GOLDENS)-{'gp85_function_info.py'})==84
+    assert len(native_scope.KNOWN_GOLDENS)==85
 
 
 def test_unknown_future_entrypoint_fails_closed_before_its_body(tmp_path):
@@ -200,6 +202,6 @@ def test_gp60_uses_authentic_historical27_and_preserves_exact_approved_rows(tmp_
             assert c.execute('SELECT * FROM function_versions').fetchall()[0][:]==row
             assert c.execute('SELECT count(*) FROM task_model_runs').fetchone()[0]==0
             assert c.execute("SELECT name FROM sqlite_master WHERE name='telemetry_state'").fetchone()
-    with sqlite3.connect(database) as c:c.execute('PRAGMA user_version=31')
+    with sqlite3.connect(database) as c:c.execute('PRAGMA user_version=34')
     with pytest.raises(AssertionError):legacy27_fixture(database)
-    with sqlite3.connect(database) as c:assert c.execute('PRAGMA user_version').fetchone()[0]==31
+    with sqlite3.connect(database) as c:assert c.execute('PRAGMA user_version').fetchone()[0]==34

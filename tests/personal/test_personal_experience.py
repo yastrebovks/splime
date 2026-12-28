@@ -62,7 +62,7 @@ def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point)
     from spl.personal import PersonalStore,PersonalError
     from spl.personal.migrations import SCHEMA_VERSION
     from .fixtures.database import legacy_database
-    from .test_mcp14_migration import saved,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
+    from .test_mcp14_migration import saved,LOCAL_076_TABLES,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
     home=tmp_path/'migration';legacy_database(home,ids,26);db=home/'personal.sqlite3';before=saved(db)
     def fault(name):
         if name==point:raise OSError('controlled Chat migration fault')
@@ -72,7 +72,7 @@ def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point)
     version,after=saved(db)
     assert version==SCHEMA_VERSION
     assert {k:after[k] for k in before[1]}==before[1]
-    expected_tables={'chats','chat_providers','experience'}|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
+    expected_tables={'chats','chat_providers','experience'}|LOCAL_076_TABLES|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
     assert expected_tables <= set(after)
     new_tables=expected_tables-set(before[1])
     assert set(after)-set(before[1])==new_tables
@@ -82,7 +82,7 @@ def test_chat_migration_rolls_back_without_touching_old_rows(tmp_path,ids,point)
 def test_chat_migration_is_atomic_and_leaves_old_rows_unchanged(tmp_path,ids,point):
     from spl.personal import PersonalStore,PersonalError
     from .fixtures.database import legacy_database
-    from .test_mcp14_migration import saved,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
+    from .test_mcp14_migration import saved,LOCAL_076_TABLES,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
     from spl.personal.migrations import SCHEMA_VERSION
     home=tmp_path/'migration';legacy_database(home,ids,26);db=home/'personal.sqlite3'
     before=saved(db);hits=[]
@@ -94,7 +94,7 @@ def test_chat_migration_is_atomic_and_leaves_old_rows_unchanged(tmp_path,ids,poi
     version,after=saved(db)
     assert version==SCHEMA_VERSION
     assert {key:after[key] for key in before[1]}==before[1]
-    expected_tables={'experience','chats','chat_providers'}|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
+    expected_tables={'experience','chats','chat_providers'}|LOCAL_076_TABLES|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
     assert expected_tables <= set(after)
     new_tables=expected_tables-set(before[1])
     assert set(after)-set(before[1])==new_tables

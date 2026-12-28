@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-28
+
+- Connect an external MCP server from Personal settings. Review the destination and arguments before each tool call. If a service stops responding after a request, check it before trying again.
+- Route remote model and external MCP requests through a local SOCKS5 proxy without authentication. Local connections stay on this computer.
+- Run up to four independent Python functions concurrently in Studio. Steps wait for their inputs. Functions that use models or declare side effects stay sequential. The default is one branch.
+- Switch between English and Russian or import an additional JSON language pack.
+- Keep instructions specific to each Studio step. Review a saved process before editing it. Existing revisions retain their original instructions.
+- Optional controls add versioned Function descriptions, richer Task search and manual text skills. These controls are off by default.
+
 ## [0.7.5] - 2026-12-25
 
 - Review a plan in Chat, see which steps are complete and follow the current step. Check model choices and revise individual instructions before starting.
@@ -802,7 +811,7 @@ here. No breaking API changes.
 - Initial release: turn trusted Python functions into versioned, portable nodes
   reusable across projects and executed locally or remotely.
 
-[Unreleased]: https://github.com/yastrebovks/splime/compare/v0.4.13...HEAD
+[Unreleased]: https://github.com/yastrebovks/splime/compare/v0.7.6...HEAD
 [0.4.13]: https://github.com/yastrebovks/splime/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/yastrebovks/splime/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/yastrebovks/splime/compare/v0.4.10...v0.4.11

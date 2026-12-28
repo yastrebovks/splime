@@ -91,6 +91,7 @@ gp81_runtime_recovery.py
 gp82_fresh_placement.py
 gp83_semantic_search.py
 gp84_shortlist.py
+gp85_function_info.py
 gp8_crash.py
 gp9_dataframe.py
 gp9_sdk.py'''.split())

@@ -165,3 +165,16 @@ def test_semantic_only_query_counts_keep_exact_metadata_score_and_isolation():
     result['results'][0]['profile']['components'][0]['parts'].append('response edit')
     assert idx.search(query,scope='models',semantic_scores=scores,query_counts=True)==expected
     assert scores=={'m-b':.9} and idx.documents=={d['id']:d for d in docs}
+
+
+def test_function_scope_does_not_inherit_model_constraints():
+    ix=SearchIndex([dict(kind='function',id=n,title=n) for n in ('salary','weather')])
+    for q in ('CPU','MIT','English','ready','-cpu'):
+        for scope in ('functions','all'):
+            rows=ix.search('salary '+q,scope=scope)['results']
+            assert [(r['title'],r['matched']) for r in rows]==[('salary',['title'])]
+    for key in ('-cpu','-nc','-metal'):
+        assert ix.parse(key)==ix.parse(key.upper())
+    assert ix.parse('-CPU')=={'exclude_accelerator':['cpu']}
+    assert ix.parse('non-commercial')['license']==['non-commercial']
+    assert ix.parse('-NC')['license']==['commercial']

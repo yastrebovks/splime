@@ -4,7 +4,7 @@ import pytest
 from spl.personal import PersonalStore,PersonalError
 from spl.personal.migrations import SCHEMA_VERSION
 from .fixtures.database import legacy_database
-from .test_mcp14_migration import saved,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
+from .test_mcp14_migration import saved,LOCAL_076_TABLES,TASK_TABLES,TELEMETRY_TABLES,TELEMETRY_INPUT_TABLES,TELEMETRY_AUXILIARY_TABLES
 
 @pytest.mark.parametrize('point',['model_api_migration_statement','model_api_migration_before_version'])
 def test_upgrade25_rolls_back_each_model_api_boundary(tmp_path,ids,point):
@@ -19,7 +19,7 @@ def test_upgrade25_rolls_back_each_model_api_boundary(tmp_path,ids,point):
         with PersonalStore(home,*ids,reserve_bytes=0):pass
         version,after=saved(db);assert version==SCHEMA_VERSION
         assert {k:after[k] for k in before[1]}==before[1]
-        expected_tables={'model_api_connections','model_api_commands','chats','chat_providers','experience'}|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
+        expected_tables={'model_api_connections','model_api_commands','chats','chat_providers','experience'}|LOCAL_076_TABLES|TASK_TABLES|TELEMETRY_TABLES|TELEMETRY_INPUT_TABLES|TELEMETRY_AUXILIARY_TABLES
         assert expected_tables <= set(after)
         new_tables=expected_tables-set(before[1])
         assert set(after)-set(before[1])==new_tables

@@ -2,6 +2,7 @@
 from copy import deepcopy
 from importlib.resources import files
 import json
+from threading import Lock
 from .search import SearchIndex, synonyms
 from .task_contracts import contracts
 
@@ -111,39 +112,106 @@ def action_documents():
 class PersonalSearch:
     """Rebuild on mutations. Reading an idle UI starts no timer or monitor."""
     def __init__(self,service):
-        self.service=service;self.index=None;self.signature=None;self.dirty=True
+        self._publish=Lock();self._epoch=0
+        self.service=service;self.info_index=None;self.index=None;self.signature=None;self.dirty=True
         from .search.semantic import SemanticSearch
         self.semantic=SemanticSearch(service)
-    def close(self):self.semantic.close()
-    def invalidate(self):self.dirty=True
-    def _index(self):
+    def close(self):
+        self.semantic.close()
+        self.task_info=self.info_index=self.index=self.signature=None
+    def invalidate(self):
+        with self._publish:
+            self._epoch+=1
+            self.dirty=True
+            self.task_info=None
+
+    def _signature(self):
+        from .function_info import enabled
+        with self.service.store.transaction() as conn:
+            # Only input10 is known to be independent of every catalogue source.
+            # Subtract its own mutation and the TEMP counter update, never other
+            # changes in the same transaction. SQLite rolls back the counter but
+            # not total_changes, so rollback can only cause a conservative miss.
+            if not conn.execute("SELECT 1 FROM sqlite_temp_master WHERE name='search_draft_writes'").fetchone():
+                conn.execute("CREATE TEMP TABLE search_draft_writes (n INTEGER NOT NULL)")
+                conn.execute("INSERT INTO search_draft_writes VALUES(0)")
+                for event in ('INSERT','UPDATE','DELETE'):
+                    conn.execute(f"""CREATE TEMP TRIGGER search_ignore_{event} AFTER {event}
+                        ON main.input10 BEGIN UPDATE search_draft_writes SET n=n+1; END""")
+            changes=conn.total_changes-2*conn.execute('SELECT n FROM search_draft_writes').fetchone()[0]
+            signature=(changes,conn.execute('PRAGMA data_version').fetchone()[0],enabled())
+        return signature,self.service.host.policy()['revision'],self.service.local_ai.digest
+
+    def _snapshot(self):
         if getattr(self.service,'studio',None):self.service.studio.ensure_builtins()
-        with self.service.store.transaction() as conn:signature=conn.total_changes
-        signature=(signature,self.service.host.policy()['revision'],self.service.local_ai.digest)
-        if self.index is None or self.dirty or signature!=self.signature:
-            documents=([d for d in action_documents() if d['kind']!='task'] if getattr(self.service,'studio',None) else action_documents())+[model_document(p) for p in self.service.local_ai.catalog()['profiles']]
-            if getattr(self.service,'studio',None):
+        for _ in range(3):
+            with self._publish:
+                epoch=self._epoch
+            signature=self._signature()
+            with self._publish:
+                if epoch!=self._epoch:continue
+                if not self.dirty and signature==self.signature:
+                    return self.index,self.info_index
+            pair=self._build()
+            if self._signature()!=signature:continue
+            with self._publish:
+                if epoch!=self._epoch:continue
+                self._epoch+=1
+                self.index,self.info_index=pair
+                self.signature=signature
+                self.dirty=False
+                return pair
+        from .local_python.service import PythonFailure
+        raise PythonFailure('catalog_changed',409,'The catalog changed during search. Search again.')
+
+    def _index(self):
+        return self._snapshot()[0]
+
+    def _build(self):
+        from .function_info import enabled, active_cards, project_function_info
+        documents=([d for d in action_documents() if d['kind']!='task'] if getattr(self.service,'studio',None) else action_documents())+[model_document(p) for p in self.service.local_ai.catalog()['profiles']]
+        if getattr(self.service,'studio',None):
+            with self.service.store.transaction() as c:
+                for row in c.execute("SELECT json_extract(body,'$.id'),json_extract(body,'$.name'),json_extract(body,'$.description'),json_extract(body,'$.builtin') FROM experience WHERE id LIKE 'studio-preset/%' AND coalesce(json_extract(body,'$.archived'),0)=0"):
+                    documents.append({'id':'preset:'+row[0],'kind':'studio_action','title':row[1],'description':row[2],'aliases':synonyms().get(row[3],[]),'url':'#studio/preset/'+row[0],'facets':{'task':[row[3]]} if row[3] else {}})
+        extra=[]
+        for kind,path in (('function','functions'),('agent','agents')):
+            if kind=='function':
                 with self.service.store.transaction() as c:
-                    for row in c.execute("SELECT json_extract(body,'$.id'),json_extract(body,'$.name'),json_extract(body,'$.description'),json_extract(body,'$.builtin') FROM experience WHERE id LIKE 'studio-preset/%' AND coalesce(json_extract(body,'$.archived'),0)=0"):
-                        documents.append({'id':'preset:'+row[0],'kind':'studio_action','title':row[1],'description':row[2],'aliases':synonyms().get(row[3],[]),'url':'#studio/preset/'+row[0],'facets':{'task':[row[3]]} if row[3] else {}})
-            for kind,path in (('function','functions'),('agent','agents')):
-                rows=self.service.local_python.list('solutions') if kind=='function' else self.service.agents.list()
-                for row in rows:
-                    documents.append({'id':kind+':'+row['id'],'kind':kind,'title':row.get('name',row.get('entrypoint','Function')),'description':row.get('description',''),'url':'#'+('function/' if kind=='function' else 'agent/')+row['id'],'facets':{}})
-            for recipe in self.service.recipes.list():
-                documents.append({'id':'recipe:'+recipe['id'],'kind':'recipe','title':recipe['name'],'description':recipe['description'],'url':'#library/recipes','facets':{'task':recipe['tasks']}})
-            for run in self.service.task_models.list()[:20]:
-                documents.append({'id':'recent:'+run['id'],'kind':'recent_task','title':run['name'],'description':run['profile_id']+' '+run['state'],'url':'#studio/'+run['task']+'?run='+run['id'],'facets':{'task':[run['task']]}})
-            for page,title in (('general','General'),('resources','Resources'),('runtimes','Model runtimes'),('integrations','Integrations')):
-                documents.append({'id':'settings:'+page,'kind':'settings_page','title':title,'url':('#settings/advanced/runtimes' if page=='runtimes' else '#settings/'+page),'facets':{}})
-            for page,title,aliases in [('tasks','Tasks',['history','история','задачи']),('tasks/scheduled','Scheduled / Schedules',['schedule','schedules','scheduled','расписание','расписания','запланированные']),('settings/advanced','Advanced VM',['advanced','виртуальная машина']),('settings/context','Context',['контекст']),('settings/diagnostics','Diagnostics',['диагностика'])]:
-                documents.append({'id':'page:'+page,'kind':'settings_page','title':title,'aliases':aliases,'url':'#'+page,'facets':{}})
-            self.index=SearchIndex(documents);self.signature=signature;self.dirty=False
-        return self.index
+                    rows=[];permitted={}
+                    for f in self.service.local_python.functions.search_versions(c,heads=True):
+                        rows.append({k:f[k] for k in ('id','name','entrypoint','description') if k in f})
+                        if enabled() and f['state']=='approved':
+                            permitted[f['id']]={k:v for k,v in f.items() if k in
+                                ('id','name','state','function_ref','input_order','input_schema','output_schema')}
+                    for f,card,_ in active_cards(self.service,permitted,connection=c).values():
+                        doc=project_function_info(f,card,'lexical')
+                        if doc:extra.append(doc)
+            else:
+                rows=self.service.agents.list()
+            for row in rows:
+                documents.append({'id':kind+':'+row['id'],'kind':kind,'title':row.get('name',row.get('entrypoint','Function')),'description':row.get('description',''),'url':'#'+('function/' if kind=='function' else 'agent/')+row['id'],'facets':{}})
+        # Search consumes only static recipe metadata, never draft/approval links.
+        from .recipes import CATALOG
+        for recipe in CATALOG:
+            documents.append({'id':'recipe:'+recipe['id'],'kind':'recipe','title':recipe['name'],'description':recipe['description'],'url':'#library/recipes','facets':{'task':recipe['tasks']}})
+        for run in self.service.task_models.list()[:20]:
+            documents.append({'id':'recent:'+run['id'],'kind':'recent_task','title':run['name'],'description':run['profile_id']+' '+run['state'],'url':'#studio/'+run['task']+'?run='+run['id'],'facets':{'task':[run['task']]}})
+        for page,title in (('general','General'),('resources','Resources'),('runtimes','Model runtimes'),('integrations','Integrations')):
+            documents.append({'id':'settings:'+page,'kind':'settings_page','title':title,'url':('#settings/advanced/runtimes' if page=='runtimes' else '#settings/'+page),'facets':{}})
+        for page,title,aliases in [('tasks','Tasks',['history','история','задачи']),('tasks/scheduled','Scheduled / Schedules',['schedule','schedules','scheduled','расписание','расписания','запланированные']),('settings/advanced','Advanced VM',['advanced','виртуальная машина']),('settings/context','Context',['контекст']),('settings/diagnostics','Diagnostics',['диагностика'])]:
+            documents.append({'id':'page:'+page,'kind':'settings_page','title':title,'aliases':aliases,'url':'#'+page,'facets':{}})
+        return SearchIndex(documents),SearchIndex(extra) if extra else None
+
     def search(self,q='',**options):
-        index=self._index()
-        scores=self.semantic.scores(index,q,self.service.experience.preferences()) if options.get('sort','best_match')=='best_match' else None
-        return index.search(q,semantic_scores=scores,**options)
+        index,info_index=self._snapshot()
+        scores=self.semantic.scores(index,q,self.service.experience.preferences(),scope=options.get('scope','all')) if options.get('sort','best_match')=='best_match' else None
+        matches=[]
+        if info_index and q.strip() and options.get('scope','all') in ('all','functions'):
+            ranked=info_index.search(q,scope='functions',ignore_parsed=('task',),_ranked=True)
+            matches=[(key,'summary' if 'description' in fields else 'ports') for key,fields in ranked
+                     if 'description' in fields or 'aliases' in fields]
+        return index.search(q,semantic_scores=scores,function_matches=matches,**options)
     def catalog(self,query):
         allowed={'q','task','fit','placement','license','language','size','status','verified','sort','model','run_on','context_tokens','ignore','scope','limit','offset'}
         if set(query)-allowed:raise ValueError('Unknown catalog facet.')
@@ -184,7 +252,7 @@ class PersonalSearch:
         for profile in base['profiles']:
             document=model_document(profile);document.pop('profile');documents.append(document)
         index=SearchIndex(documents)
-        scores=self.semantic.scores(index,query.get('q',''),self.service.experience.preferences()) if sort=='best_match' else None
+        scores=self.semantic.scores(index,query.get('q',''),self.service.experience.preferences(),scope='models') if sort=='best_match' else None
         result=index.search(query.get('q',''),scope='models',facets=facets,limit=limit,offset=offset,sort=sort,semantic_scores=scores,ignore_parsed=ignored,query_counts=True)
         return {**base,'digest':self.service.local_ai.digest,'profiles':[{**profiles[d['id']],'search_matched':d['matched']} for d in result['results']],
                 'semantic_profiles':[{'id':p['id'],'title':p['title']} for p in all_profiles if p['kind']=='embedding' and p['state']=='ready'],

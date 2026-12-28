@@ -96,6 +96,10 @@ def _studio_chat_ids(connection):
 
 
 class Conversations:
+    # A stateless transport can be constructed before an installation is
+    # attached. An initialized conversation always has its own policy store.
+    store = None
+
     def __init__(self,service):
         self.service,self.store=service,service.store
         self.lock=RLock();self.remote={};self.context_jobs={};self.closing=False;self.facts={};self.agent_models={};self.profile_cache={}
@@ -110,7 +114,7 @@ class Conversations:
 
     def _save(self,saved,connection=None):
         saved['updated_at']=time.time()
-        raw=encode({k:v for k,v in saved.items() if k not in {'activity','task_review','task_guidance','recovery','attachment_cards','dictation_cards','read_aloud_cards','model_name','model_available'}})
+        raw=encode({k:v for k,v in saved.items() if k not in {'fleet_actions','activity','task_review','task_guidance','recovery','attachment_cards','dictation_cards','read_aloud_cards','model_name','model_available'}})
         if connection is not None:connection.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
         else:
             with self.store.transaction() as c:c.execute('INSERT INTO chats VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(saved['id'],raw))
@@ -171,10 +175,8 @@ class Conversations:
         u,path=endpoint(p['base_url'])
         # Keep legacy gateway URLs bound to the route approved before explicit paths.
         if 'protocol' not in p and not path.endswith('/v1'):path+='/v1'
-        if u.scheme=='https':
-            from spl._http import verified_https_context
-            return http.client.HTTPSConnection(u.hostname,u.port,timeout=seconds,context=verified_https_context()),path
-        return http.client.HTTPConnection(u.hostname,u.port,timeout=seconds),path
+        from .outbound import connection
+        return connection(self.store,u,seconds),path
 
     def test_provider(self,entity):
         p=self._provider(entity);conn,path=self._connection(p)
@@ -267,7 +269,7 @@ class Conversations:
         settings=checked_settings({'context_tokens':context,'max_tokens':min(256,context//3),**(value or {})},profile,'local')
         return {'settings':settings,'defaults':defaults(profile,'local'),'plan':runtime_plan(self.service,model,settings)}
 
-    def create(self,value,*,studio_step=False):
+    def create(self,value,*,studio_step=False,studio_config=None):
         self.service.local_python._mutation()
         if not isinstance(value,dict) or set(value)-{'backend','model','provider_id','system_prompt','context_window','agent_id','task_mode','locale'}:fail('invalid_chat','Choose a backend and model.')
         if type(value.get('task_mode',False)) is not bool or value.get('task_mode') and (value.get('agent_id') or value.get('system_prompt')):
@@ -321,6 +323,11 @@ class Conversations:
         # subsequent write of the run, so the first insert must be private.
         if studio_step:
             saved['studio_step'] = True
+            if studio_config:
+                settings,lang,instruction=studio_config
+                saved['settings']=deepcopy(settings)
+                if lang:saved['internal_dialogue']=deepcopy(lang)
+                saved['studio_instruction']=deepcopy(instruction)
         with self.lock:return self._save(saved)
 
     def listed_rows(self, connection, *, with_body=False):
@@ -341,6 +348,10 @@ class Conversations:
     def get(self,entity,*,include_cards=True):
         with self.lock:
             saved=self._read(entity)
+            if saved['backend']=='fleet':
+                from .fleet_chat import actions,review_delivery
+                review_delivery(saved)
+                return dict(saved,model_name=saved['model'],fleet_actions=actions(saved['fleet']))
             activity=None
             if saved.get('active') and uses_agent(saved):activity=self._agent_status(saved)
             elif saved.get('active') and saved.get('active_kind')=='context_memory':
@@ -467,6 +478,10 @@ class Conversations:
                         for event in message['trace']:
                             if event.get('type')=='question_requested':
                                 event['question']=question_text(event.get('question',''),saved.get('dialogue'))
+            if saved.get('studio_step'):
+                from .process_prompts import accepted
+                last=next((m for m in reversed(saved['messages']) if m.get('role')=='assistant'),None)
+                if last:saved['instruction_receipt']=accepted(saved,last)
             if saved.get('internal_dialogue') or any('summary_data' in msg for msg in saved['messages']):
                 for msg in saved['messages']:
                     msg.pop('summary_data',None)
@@ -557,6 +572,7 @@ class Conversations:
         if not isinstance(value,dict) or set(value)-{'title','system_prompt','settings','confirm_reload','save_default','allow_remote_tools','confirm_remote_tools','agent_id','turn_budget'}:fail('invalid_chat','Edit the title or system prompt.')
         with self.lock:
             saved=self.get(entity)
+            if saved['backend']=='fleet':fail('fleet_single_turn','Fleet model selection is fixed for this turn.',409)
             if saved['active']:fail('chat_busy','Stop the current response before editing this chat.',409)
             saved['messages']=self._read(entity)['messages']
             if saved.get('task_mode') and value.get('system_prompt'):
@@ -602,6 +618,7 @@ class Conversations:
             fail('invalid_chat','Choose Transcribe, Read text or Describe image for one attachment.')
         with self.lock:
             saved=self._read(entity)
+            if saved['backend']=='fleet':fail('fleet_single_turn','Fleet turns do not accept attachments.',409)
             cards=[self.service.task_models.status(i) for i in saved.get('attachment_tasks',[])]
             prior=next((r for r in cards if r['operation_id']==value['operation_id']),None)
             if prior:return self.get(entity)
@@ -616,8 +633,23 @@ class Conversations:
         if value!={'confirm':True}:fail('confirmation_required','Confirm deletion of this conversation.')
         with self.lock:
             current=self.get(entity)
+            if current['backend']=='fleet' and not current['fleet_actions']['delete']:
+                fail('delivery_pending' if current['fleet'].get('terminal') else 'chat_busy',
+                     'Check the original Fleet request and complete delivery before deleting.',409)
             if current['active'] or any(not r['end_confirmed'] for r in current.get('attachment_cards',[])+current.get('dictation_cards',[])+current.get('read_aloud_cards',[])):fail('chat_busy','Stop the response and attachment/speech tasks, then wait for confirmed END before deleting.',409)
             with self.store.transaction() as c:
+                from .chat_inputs import remove
+                row = c.execute('SELECT body FROM chats WHERE id=?', (entity,)).fetchone()
+                if not row:
+                    fail('missing_entity','Conversation not found.',404)
+                live = decode(row[0])
+                if live.get('backend')=='fleet':
+                    from .fleet_chat import actions
+                    if not actions(live['fleet'])['delete']:
+                        fail('delivery_pending','Check delivery before deleting.',409)
+                if live.get('active') or live['updated_at'] != current['updated_at'] or live.get('fleet') != current.get('fleet'):
+                    fail('chat_busy','Review the latest conversation before deleting.',409)
+                remove(c, entity)
                 c.execute('DELETE FROM chats WHERE id=?',(entity,))
                 c.execute("DELETE FROM media_refs WHERE scope_kind='chat' AND scope_id=?",(entity,))
         return {'deleted':True}
@@ -636,7 +668,7 @@ class Conversations:
 
     def _messages(self,saved):
         system=saved['system_prompt']
-        if saved.get('internal_dialogue'):
+        if saved.get('internal_dialogue') and not (saved.get('studio_step') and saved.get('studio_instruction')):
             from .dialogue import instructions
             system=instructions(system,saved['internal_dialogue'])
         if saved['messages'] and saved['messages'][-1].get('summary_data') is not None:
@@ -751,6 +783,7 @@ class Conversations:
         with self.lock:
             if self.closing:fail('chat_closing','Personal is stopping.',409)
             saved=self.get(entity)
+            if saved['backend']=='fleet':fail('fleet_single_turn','Use a new Fleet turn and review the recipient.',409)
             if operation:
                 receipt=next((m for m in saved['messages'] if m.get('operation_id')==operation),None)
                 if receipt:

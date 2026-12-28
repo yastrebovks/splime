@@ -54,11 +54,15 @@ def qualify(app,entity,task):
 
 
 def legacy27_fixture(db):
-    """Reconstruct only a disposable known-v30 golden home as exact historical27."""
+    """Reconstruct only a disposable known-v35 golden home as exact historical27."""
     from spl.personal import migrations
-    assert migrations.SCHEMA_VERSION == 30, 'Review this historical fixture for a new current schema.'
+    assert migrations.SCHEMA_VERSION == 35, 'Review this historical fixture for a new current schema.'
     with sqlite3.connect(db) as current, sqlite3.connect(':memory:') as template, sqlite3.connect(':memory:') as legacy:
-        assert current.execute('PRAGMA user_version').fetchone()[0] == 30
+        assert current.execute('PRAGMA user_version').fetchone()[0] == 35
+        assert current.execute("SELECT sql FROM sqlite_master WHERE name='reserve_skill_key'").fetchone()==(migrations.SKILL_KEY_GUARD,)
+        assert current.execute("SELECT sql FROM sqlite_master WHERE name='protect_fleet_delivery'").fetchone()==(migrations.FLEET_DELETE_GUARD,)
+        for table in ('function_info_versions','function_info_heads','inference_steps','skill_bindings','skill_versions','skill_commands','skill_intents'):
+            assert current.execute('SELECT count(*) FROM '+table).fetchone()==(0,)
         for statement in migrations.STATEMENTS:template.execute(statement)
         for version in range(1,27):
             for statement in getattr(migrations,'UPGRADE_'+str(version)+'_TO_'+str(version+1)):template.execute(statement)

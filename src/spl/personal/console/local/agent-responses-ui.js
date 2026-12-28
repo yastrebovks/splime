@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {answerView} from './answer-view.js';
 import {chatService,serviceDisclosure} from './chat-controls.js';
 import {managementLinks,isManagementTool} from './agent-management.js';
@@ -55,12 +56,12 @@ function responseState(record,row,isLast){
 function responseCard(record,row,index,lastId,options){
  const key=options.key+':response:'+record.id,status=responseState(record,row,record.id===lastId);
  const calls=Array.isArray(record.tool_calls)?record.tool_calls:[];
- const body=record.structured?`<pre class="local-text" tabindex="0" aria-label="Structured model response">${e(record.text||(record.result===undefined?'':JSON.stringify(record.result,null,2)))}</pre>`:answerView(record.text,{key:key+':text',feedback:options.feedback});
+ const body=record.structured?`<pre class="local-text" tabindex="0" aria-label="${interfaceText("Structured model response")}">${e(record.text||(record.result===undefined?'':JSON.stringify(record.result,null,2)))}</pre>`:answerView(record.text,{key:key+':text',feedback:options.feedback});
  const empty=!record.text&&!record.structured?`<p class="local-muted">${responseActive(record)?'Waiting for model text.':calls.length?'Requested '+calls.map(callName).map(e).join(', ')+'.':'No model text was returned.'}</p>`:'';
  const failed=['failed','cancelled','unknown','interrupted'].includes(record.state),uncertain=record.request_end_confirmed!==true&&terminal.has(record.state);
- const notice=(failed||uncertain)?chatService(`<p>${e(status)}</p>${record.error?`<p>${e(text(record.error))}</p>`:''}${uncertain?'<p>The runtime has not confirmed the end of this request.</p>':''}`,{level:record.state==='failed'?'error':'warning',key:key+':status'}):'';
- const legacy=record.legacy_output_may_be_truncated===true?chatService('<p><strong>Saved preview may be incomplete</strong></p><p>The original full response is unavailable for this older run.</p>',{level:'warning',key:key+':legacy-preview'}):'';
- const card=`<section class="agent-model-response local-card" aria-label="Model response ${e(index+1)}" data-render-key="${e(key)}"><div class="agent-step-heading"><h4>Model response ${e(record.model_step??index+1)}</h4><span class="local-muted">${e(status)}</span></div>${body}${empty}${record.reasoning?`<details data-render-key="${e(key+':reasoning')}"><summary>Model reasoning</summary>${answerView(record.reasoning,{key:key+':reasoning',feedback:options.feedback})}</details>`:''}${legacy}${notice}</section>`;
+ const notice=(failed||uncertain)?chatService(`<p>${e(status)}</p>${record.error?`<p>${e(text(record.error))}</p>`:''}${uncertain?`<p>${interfaceText("The runtime has not confirmed the end of this request.")}</p>`:''}`,{level:record.state==='failed'?'error':'warning',key:key+':status'}):'';
+ const legacy=record.legacy_output_may_be_truncated===true?chatService(`<p><strong>${interfaceText("Saved preview may be incomplete")}</strong></p><p>${interfaceText("The original full response is unavailable for this older run.")}</p>`,{level:'warning',key:key+':legacy-preview'}):'';
+ const card=`<section class="agent-model-response local-card" aria-label="Model response ${e(index+1)}" data-render-key="${e(key)}"><div class="agent-step-heading"><h4>Model response ${e(record.model_step??index+1)}</h4><span class="local-muted">${e(status)}</span></div>${body}${empty}${record.reasoning?`<details data-render-key="${e(key+':reasoning')}"><summary>${interfaceText("Model reasoning")}</summary>${answerView(record.reasoning,{key:key+':reasoning',feedback:options.feedback})}</details>`:''}${legacy}${notice}</section>`;
  return empty&&!record.reasoning&&!responseActive(record)&&!uncertain?serviceDisclosure(card,{summary:status,key:key+':empty'}):card;
 }
 
@@ -76,7 +77,7 @@ function marker(event,key){
  else if(event.type==='context_compacted'){label='Context kept compact';detail=text(event.notice)||'Earlier completed work is represented by selected excerpts. Exact history and original files remain saved; no extra model request was made.';}
  else if(event.type==='function_draft'){
   label='Function draft created · not executed';detail=text(event.name);
-  if(typeof event.solution_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(event.solution_id))link=`<div class="local-actions"><a class="button secondary" href="#function/${e(event.solution_id)}">Open Function</a></div>`;
+  if(typeof event.solution_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(event.solution_id))link=`<div class="local-actions"><a class="button secondary" href="#function/${e(event.solution_id)}">${interfaceText("Open Function")}</a></div>`;
  }
  if(event.type==='question_requested'||event.type==='question_answered'){
   const question=event.type==='question_requested';
@@ -126,5 +127,5 @@ export function agentResponseProgress(row,{runId=row.agent_run_id,key,feedback}=
   if(running||interactive){flush();fragments.push(html);}else group.push({html,seq:event.seq});
  }
  flush();const html=fragments.join('');
- return {html:html?`<div class="agent-response-progress" aria-label="Agent responses and progress" data-render-key="${e(key+':responses')}">${html}</div>`:'',responseCount:records.length,hasText:records.some(record=>record.text||record.reasoning),coversContent:!!text(row.content)&&last?.text===row.content,coversReasoning:!!text(row.reasoning)&&records.some(record=>record.reasoning===row.reasoning)};
+ return {html:html?`<div class="agent-response-progress" aria-label="${interfaceText("Agent responses and progress")}" data-render-key="${e(key+':responses')}">${html}</div>`:'',responseCount:records.length,hasText:records.some(record=>record.text||record.reasoning),coversContent:!!text(row.content)&&last?.text===row.content,coversReasoning:!!text(row.reasoning)&&records.some(record=>record.reasoning===row.reasoning)};
 }

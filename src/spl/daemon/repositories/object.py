@@ -1440,6 +1440,19 @@ class ObjectRepository(RepositoryBase):
             raise KeyError(f"object version is not found: {version_id}")
         return self._object_row_to_record(row, include_yaml=include_yaml)
 
+    def object_version_batch(self, version_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Load a bounded set of immutable pinned definitions in one read."""
+        if not version_ids or len(version_ids) > 128:
+            raise ValueError("Expected 1 to 128 version IDs")
+        keys = [validate_name(key) for key in version_ids]
+        params = ",".join("?" for _ in keys)
+        with self._lock:
+            rows = self._conn.execute(
+                f"{self._object_select_sql(current_only=False)} WHERE ov.id IN ({params})",
+                keys,
+            ).fetchall()
+        return {r["version_id"]: self._object_row_to_record(r, include_yaml=True) for r in rows}
+
     def get_object_by_remote_version(
         self,
         remote_version_id: str,

@@ -306,3 +306,17 @@ const screen=new ChatScreen({session,call(){assert.fail('Pinned Agent selection 
 screen.current={id:'agent-chat',title:'Pinned Agent',backend:'local',model:'ready',agent_id:'approved-agent',agent_name:'Approved Agent',agent_version:2,context:{},messages:[]};
 assert.doesNotMatch(conversation(screen.current,screen),/Choose model for a new chat/);await screen.action('choose-model');assert.equal(calls.length,0);assert.equal(screen.current.model,'ready');screen.retire();
 ''')
+
+
+def test_unavailable_is_a_state_and_not_a_user_title():
+    js(COMMON + """
+    document.documentElement={lang:'ru'};
+    const view=profiles=>selector.modelSelector({profiles,task:'chat',value:'x',consumer:'chat',returnTo:'chat/chat'});
+    const missing=view([]);
+    assert(!missing.includes('Unavailable model')&&!missing.includes('This exact model'));
+    assert(missing.includes('Модель недоступна'));
+    const actual=view([{kind:'chat',state:'ready',display_name:'Unavailable model',id:'x'}]);
+    assert(actual.includes('Unavailable model'));
+    document.documentElement.lang='en';
+    assert(view([]).includes('Unavailable model'));
+    """)

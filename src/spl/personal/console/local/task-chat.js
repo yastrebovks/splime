@@ -69,6 +69,16 @@ function stages(plan,prior,record={}){
     </div>${record.phase==='review'?`<button class="stage-edit" type="button" data-chat="solve-edit" data-step-id="${e(s.id)}" data-key="${e(plan.steps.filter(row=>row.goal===s.goal).length>1?(i+1)+'. '+s.goal+' · '+s.expected:s.goal)}" aria-label="${text('editStep')} ${i+1}" title="${text('editStep')} ${i+1}">${icon('edit')}</button>`:''}</li>`;
  }).join('')}</ol>${removed.map(row=>`<p>${text('stepRemoved')} · ${e(row.goal)}</p>`).join('')}`;
 }
+function warning(item,c){
+ const tr=translate(c);
+ switch(item.condition_issue){
+  case 'sign':return tr('Знак числа не совпадает.','The sign of the number differs.');
+  case 'boundary':return tr('Условия на границе различаются. Проверьте направление и включение границы.','Check the comparison and whether it includes the boundary value.');
+  case 'unit':return tr('Единицы измерения различаются.','The units differ.');
+  case 'quantity':return tr('Не все величины и их привязки подтверждены.','Some quantities or their subjects could not be confirmed.');
+  default:return tr('Не удалось подтвердить совпадение условий.','Could not confirm matching conditions.');
+ }
+}
 function option(item,first,task,c){
  const unsupported=c.task_guidance?.ports?.some(k=>!Object.hasOwn(item.outputs,k));
  if(unsupported)return `<div class="solve-option"><strong>${e(item.name)}</strong><p>${translate(c)('Нет нужного результата для следующего шага или всего процесса.','Missing an output required by the next step or the process.')}</p></div>`;
@@ -81,12 +91,15 @@ function option(item,first,task,c){
   ${['calls','tokens'].filter(k=>limits[k]!=null).map(k=>`<div>${text('limit'+k)} · ${e(limits[k])}</div>`).join('')}
   <p>${text('costUnknown')}</p>`;
  return `<div class="solve-option" data-render-key="option-${e(item.key)}"><div class="option-title">${icon('adapter')}<strong>${e(item.name)}</strong>${Number.isSafeInteger(item.version)?`<small>v${item.version}</small>`:''}</div>
- ${problems.length?problems.map(i=>`<p>${text(i.kind==='parameterConflict'?'fixedInput':i.kind)} · ${e(i.port)}${i.expected?' ('+e(i.expected)+')':''}</p>`).join(''):item.available?
- `<p>${text(item.match==='partial'?'fitsPartial':'fits')}${specifics.length?' '+text('measure')+' '+specifics.map(text).join(', ')+'.':''}</p>`:text('permission')}
+ ${item.scope_conflict?`<p class="warning">${item.scope_conflict==='goal'?translate(c)('Есть противоречие с целью шага. Условия включения или исключения различаются. Можно уточнить запрос или создать новый инструмент.','This option conflicts with the step goal. Inclusion or exclusion differs. Refine the search or create a new tool.'):translate(c)('Есть противоречие с фильтром.','This option conflicts with the filter.')}</p>`:''}
+ ${item.scope_uncertain?`<p class="warning">${warning(item,c)} ${translate(c)('Уточните запрос или создайте свой инструмент. Этот вариант необязателен.','Refine your search or create a tool. This option is optional.')}</p>`:''}
+ ${item.match_reason?`<p>${item.match_reason==='summary'?translate(c)('По описанию','Matched by description'):translate(c)('По входам и выходам','Matched by inputs and outputs')}</p>`:''}
+ ${problems.length?problems.map(i=>`<p>${text(i.kind==='parameterConflict'?'fixedInput':i.kind)} · ${e(i.port)}${i.expected?' ('+e(i.expected)+')':''}</p>`).join(''):item.available?(item.scope_conflict||item.scope_uncertain?'':
+ `<p>${text(item.match==='partial'?'fitsPartial':'fits')}${specifics.length?' '+text('measure')+' '+specifics.map(text).join(', ')+'.':''}</p>`):text('permission')}
 
  ${item.effects?`<p>${text('effects')}</p>`:''}${item.loads_models?`<p>${text('modelCost')}</p>`:''}
  ${item.steps||item.match==='broader'?details:`<details><summary>${text('optionDetails')}</summary>${details}</details>`}
- ${item.available?sources(item,task):''}${item.available?btn('use',item.file_free?'useWithoutFiles':label,first&&!item.file_free,item.key):''}</div>`;
+ ${item.available?sources(item,task):''}${item.available?btn('use',item.file_free?'useWithoutFiles':label,first&&!item.file_free&&!item.scope_conflict&&!item.scope_uncertain,item.key):''}</div>`;
 }
 function handoff(row,task){
  const ids=(row.depends||[]).map(id=>task.plan.steps.findIndex(x=>x.id===id)+1).filter(Boolean);
@@ -126,6 +139,64 @@ function draft(c,screen){
  <p>${e(item.dependencies.join(', ')||t('solve.stdlib'))}</p>${screen.taskCode.panel(item)}</details>
  <a href="#function/${e(item.id)}">${text('library')}</a>${btn('back','back')}`;
 }
+// A search refresh changes task.revision, not the approved edition.
+function notes(screen){
+ const s=screen.client?.session;
+ const scope=JSON.stringify([s?.installation_id,s?.generation,s?.owner_id]);
+ if(screen.noteScope!==scope){screen.noteScope=scope;screen.stepNotes=new Map();}
+ return screen.stepNotes;
+}
+function noteKey(c,step,field='feedback'){
+ return JSON.stringify([c.id,c.task.id,c.task.edition,step,field]);
+}
+export function rememberNote(screen,field){
+ const c=screen.current;
+ if(!c?.task||!field?.dataset?.stepNote)return;
+ const entries=notes(screen),key=noteKey(c,field.dataset.stepNote);
+ let item=entries.get(key);
+ if(!item||item.text!==field.value){
+   item={text:field.value};
+   entries.set(key,item);
+ }
+ item.range=[field.selectionStart,field.selectionEnd,field.selectionDirection];
+ return item;
+}
+export function restoreNote(screen,field){
+ if(!field?.dataset?.stepNote||!screen.current?.task||field===document.activeElement)return;
+ const item=notes(screen).get(noteKey(screen.current,field.dataset.stepNote));
+ if(!item)return;
+ if(field.value!==item.text)field.value=item.text;
+ if(item.range)field.setSelectionRange?.(...item.range);
+}
+function searchTools(screen,c,step,page){
+ const tr=translate(c),entry=notes(screen).get(noteKey(c,step.id,'query'));
+ const value=entry?.text??page.query??'',dirty=value!==(page.query??'');
+ const nav=(direction,title)=>`<button type="button" class="button secondary" data-chat="solve-page" data-key="${direction}" data-proof="${e(page.proof)}">${title}</button>`;
+ const controls=page.proof&&!page.stale?[
+  page.offset?nav('previous',text('backPage')):'',
+  page.has_more?nav('next',text('more')):'',
+  page.query!=null?nav('auto',tr('К вариантам шага','Step suggestions')):''
+ ].join(''):'';
+ const mode=page.query==null?tr('Варианты шага','Step suggestions'):page.query||tr('Вся библиотека','All tools');
+ const positions=page.count&&page.items.length?` · ${page.offset+1}–${page.offset+page.items.length} / ${page.count}`:'';
+ return `<div data-search-tools data-render-key="search-${e(step.id)}">
+  ${controls?`<p class="field-help">${e(mode)}${positions}</p><div data-navigation ${dirty?'hidden':''}>${controls}</div>`:''}
+  <details data-render-key="solve-browse" class="choice-search" ${dirty||page.query!=null?'open':''}><summary>${text('browse')}</summary>
+  <label>${text('search')}<input id="solve-query" data-step-query="${e(step.id)}" type="search" maxlength="160" value="${e(value)}"></label>
+  <button type="button" class="button secondary" data-chat="solve-browse" data-key="">${dirty?tr('Найти с начала','Search from start'):text('search')}</button>
+  <button type="button" class="button secondary" data-chat="solve-reset-query" ${dirty?'':'hidden'}>${tr('Сбросить правку','Discard edit')}</button>
+  ${!page.stale&&page.proof?btn('refresh','refreshOptions'):''}</details></div>`;
+}
+function editQuery(screen,field){
+ const c=screen.current,id=field.dataset.stepQuery,page=c.task.searches[id];
+ const key=noteKey(c,id,'query'),entries=notes(screen),dirty=field.value!==(page.query??'');
+ if(dirty||screen.taskBusy)entries.set(key,{text:field.value});
+ else entries.delete(key);
+ const root=field.closest('[data-search-tools]'),nav=root.querySelector('[data-navigation]');
+ if(nav)nav.hidden=dirty;
+ root.querySelector('[data-chat=solve-reset-query]').hidden=!dirty;
+ root.querySelector('[data-chat=solve-browse]').textContent=dirty?translate(c)('Найти с начала','Search from start'):t('solve.search');
+}
 function selection(task,c,screen){
  const step=task.plan.steps.find(s=>task.replacing?s.id===task.replacing.id:!task.choices[s.id]),page=task.searches[step.id];
  const [first,...rest]=page.items,known=page.usable_count??page.count,replacing=task.replacing;
@@ -134,32 +205,36 @@ function selection(task,c,screen){
  const wantText=ports.includes('text');
  const selectionTitle=`<div class="choice-intro">
   <span class="plan-step-label">${tr('Шаг ','Step ')}${index}${tr(' из ',' of ')}${task.plan.steps.length}</span>
-  <h3 tabindex="-1" class="solve-stage">${e(step.goal)}</h3>
+  <h3 tabindex="-1" class="solve-stage" dir="auto">${e(step.goal)}</h3>
   ${step.expected&&step.expected!==step.goal?`<p>${text('resultOf')} · ${expectedLabel(step.expected)}</p>`:''}
  </div>`;
  const cloud=c.backend==='remote'&&(!screen.stepModel||screen.stepModel===c.model);
  const allowHelper=!ports.includes('result')&&c.backend==='local'&&(!task.files.length||step.depends?.length||Object.keys(step.bindings).length||step.role==='other')&&!Object.entries(step.bindings).some(([k,b])=>b.field||k!=='task'&&'value' in b);
  const select=!page.proof?'':c.backend==='remote'?`<label>${text('executor')}<select id="solve-model"><option value="${e(c.model)}">${e(c.provider_name||'API')} · ${e(c.model)}</option>${(screen.profiles||[]).filter(v=>v.kind==='chat'&&v.id!==c.model&&v.state==='ready').map(v=>`<option value="${e(v.id)}" ${v.id===screen.stepModel?'selected':''}>${e(v.display_name||v.title||v.id)}</option>`).join('')}</select></label>${cloud?`<p>${text('externalDraft')}</p>`:''}`:models(c,screen);
- const creation=`${wantText?'':`<p>${text('newReview')}</p>${btn('create','createFn',!allowHelper&&!known,'function')}`}
+ const creation=`${known?`<p class="warning">${tr('При создании вы отклоните доступные варианты этого шага.','Creating a new tool declines the available options for this step.')}</p>`:''}${wantText?'':`<p>${text('newReview')}</p>${btn('create','createFn',!allowHelper&&!known,'function')}`}
   ${cloud?'':btn('create','createAgent',false,'agent')}`;
- const alternatives=page.proof&&(c.backend==='local'||c.allow_remote_tools)?`<details class="solve-create" data-render-key="make-${e(step.id)}" ${!known?'open':''}>
+ const alternatives=page.proof&&(c.backend==='local'||c.allow_remote_tools)?`<details class="solve-create" data-proof="${e(page.proof)}" data-choice="${known?'decline':'new'}" data-render-key="make-${e(step.id)}" ${!known?'open':''}>
   <summary>${text(allowHelper?'createMethod':'buildInstead')}</summary>
   <div class="choice-model">${select}
-   <label>${text(allowHelper?'instructionEdit':'feedback')}<textarea id="solve-feedback" data-step-note="${e(step.id)}"  rows="2" maxlength="2000">${e(screen.stepNotes?.[step.id]||'')}</textarea></label>
+   <label>${text(allowHelper?'instructionEdit':'feedback')}<textarea id="solve-feedback" data-step-note="${e(step.id)}"  rows="2" maxlength="2000">
+${e(notes(screen).get(noteKey(c,step.id))?.text||'')}</textarea></label>
    ${allowHelper?`<p>${text('instructionHint')}</p>${step.bindings?.task?.value?`<details class="choice-extra"><summary>${tr('Текущая инструкция','Current instruction')}</summary><p class="flow-value">${e(step.bindings.task.value)}</p><button type="button" class="button secondary" data-chat="solve-keep-instruction" data-key="${e(step.id)}">${tr('Вставить в поле','Use this instruction')}</button></details>`:''}${btn('helper','selectModel',!known||wantText)}
    <details class="choice-extra"><summary>${text('buildInstead')}</summary>${creation}</details>`:creation}
   </div>
  </details>`:'';
- const search=`<details data-render-key="solve-browse" class="choice-search" ${page.query!=null?'open':''}><summary>${text('browse')}</summary><label>${text('search')}<input id="solve-query" type="search" maxlength="160" value="${e(page.query||'')}"></label>${btn('browse','search')}${page.offset?btn('browse','backPage',false,String(Math.max(0,page.offset-8))):''}${page.has_more?btn('browse','more',false,String(page.offset+8)):''}${!page.stale&&page.proof?btn('refresh','refreshOptions'):''}</details>`;
+ const search=searchTools(screen,c,step,page);
  return selectionTitle+`${replacing?`<p>${text('replacing')} · ${toolLabel(replacing.prior)}${affected.length?' · '+text('influence')+' — '+e(affected.join(', ')):''}</p>${btn('back','retain')}`:''}
  ${task.choice_issue?.[step.id]?`<p role="status">${e(task.choice_issue[step.id])} · ${text('reviewChoice')}</p>`:''}
- ${page.stale&&page.proof?`<div class="solve-stale" role="status"><p>${page.unavailable_choice?e(page.unavailable_choice)+' · '+text('choiceGone'):text('fresh')}</p>${btn('refresh','refreshOptions')}</div>`:''}
- ${page.proof?(first?option(first,true,task,c):`<p class="choice-empty">${text(page.query!=null?'noMatches':'empty')}</p>`):text('incomplete')+btn('refresh','refreshOptions',true)}
+ ${page.stale&&page.proof?`<div class="solve-stale" role="status"><p>${page.unavailable_choice?e(page.unavailable_choice)+' · '+text('choiceGone'):page.description_changed?translate(c)('Описание изменилось. Проверьте варианты ещё раз.','A description changed. Review the choices again.'):text('fresh')}</p>${btn('refresh','refreshOptions')}</div>`:''}
+ ${page.page_changed?`<p role="status">${tr('Список изменился. Показаны актуальные совпадения.','The list changed. Showing current matches.')}</p>`:''}
+ ${page.query===''?`<p class="field-help">${tr('Просмотр каталога не добавляет обязательных альтернатив.','Browsing alone does not add alternatives you must decline.')}</p>`:''}
+ ${page.proof?(first?option(first,true,task,c):page.suppressed==='conflict'?`<div class="solve-option" role="status"><p class="warning">${tr('Есть противоречие с целью шага. Исключённые варианты не предложены. Можно уточнить запрос или создать новый инструмент.','Some options conflict with this step and were excluded. Refine your search or create a new tool.')}</p></div>`:`<p class="choice-empty">${page.offset&&page.count?tr('Вернитесь на предыдущую страницу.','Go back to the previous page.'):text(page.query!=null?'noMatches':'empty')}</p>`):(page.review_required?tr('Основания выбора изменились. Обновите список и заново проверьте прежние фильтры.','The choice criteria changed. Refresh the list and review the previous filters again.'):text('incomplete'))+btn('refresh','refreshOptions',true)}
  ${page.proof&&rest.length?`<details><summary>${text('other')} · ${rest.length}</summary>${rest.map(x=>option(x,false,task,c)).join('')}</details>`:''}
  ${page.proof&&page.remembered?.length?`<details><summary>${text('otherFound')}</summary>${page.remembered.map((x,i)=>option(x,!first?.available&&i===0,task,c)).join('')}</details>`:''}
  ${page.query!=null?search+alternatives:alternatives+search}`;
 }
 export function rememberSave(screen,target){
+ if(target.id==='solve-query'){editQuery(screen,target);return true;}
  if(target.dataset?.solveInput&&target.closest?.('.solve-replay')){
   const task=screen.current.task;
   const key=repeatKey(task);
@@ -634,11 +709,30 @@ export async function taskAction(screen,action,target){
  const key=target.dataset.key;
  const step=c.task.plan?.steps.find(s=>c.task.replacing?s.id===c.task.replacing.id:!c.task.choices?.[s.id]);
  const page=step&&c.task.searches?.[step.id];
- const note=document.getElementById('solve-feedback')?.value||'';
+ const queryKey=step&&page&&noteKey(c,step.id,'query');
+ const queryEntry=queryKey&&notes(screen).get(queryKey);
+ const navigation=action==='page';
+ if(action==='reset-query'){
+  const input=document.getElementById('solve-query');
+  input.value=page.query??'';
+  editQuery(screen,input);
+  input.focus();
+  return;
+ }
+ if(navigation){
+  if(!page?.proof||page.proof!==target.dataset.proof||page.stale||queryEntry&&queryEntry.text!==(page.query??''))return;
+  action='browse';
+ }
+ const field=document.getElementById('solve-feedback');
+ const note=field?.value||'';
  const feedback=note.trim()?note:'';
- if(step&&page){screen.stepNotes??={};screen.stepNotes[step.id]=feedback;}
+ const submitted=step&&page&&rememberNote(screen,field);
+ const keyNote=submitted&&noteKey(c,step.id);
+ const entries=screen.stepNotes;
  const model=screen.stepModel||c.model;
  let patch;
+ const choice=action==='create'&&target.closest('.solve-create')?.dataset;
+ if(action==='create'&&(!page?.proof||choice?.proof!==page.proof))return;
  if(action==='restore_helpers')patch={proof:c.task_guidance?.proof};
  if(action==='select_input')patch={field:key,ref:target.dataset.ref};
  if(action==='resolve')patch={parameter:key};
@@ -658,13 +752,15 @@ export async function taskAction(screen,action,target){
   }
  }
  const extra=patch|| (action==='source'?sourceOptions(key):action==='save'?{run_id:key,name:document.getElementById('solve-name').value,outputs:checked('output'),parameters:checked('param'),parameter_labels:labels(),file_requirements:readRequirements()}:
-  action==='repeat'?{process_version:c.task.published.version,file_inputs:Object.fromEntries([...replayFiles(c.task,screen.attachments).slots].map(([id,file])=>[id,file.media_ref])),parameters}:action==='browse'?{query:document.getElementById('solve-query').value,offset:Number(key||0)}:
+  action==='repeat'?{process_version:c.task.published.version,file_inputs:Object.fromEntries([...replayFiles(c.task,screen.attachments).slots].map(([id,file])=>[id,file.media_ref])),parameters}:action==='browse'?(navigation?{navigation:key,proof:page.proof}:{query:document.getElementById('solve-query').value,offset:0}):
   ['switch','observer'].includes(action)?{model,model_revision:screen.profiles.find(p=>p.id===model)?.revision}:
-  ['create','helper'].includes(action)?{kind:key,...(action==='create'?{proof:page?.proof,decline_reuse:(page?.usable_count??page?.count)>0}:{}),feedback,...(action==='helper'?{instruction_mode:feedback?'replace':'stage'}:{}),model,model_revision:c.backend==='remote'&&model===c.model?undefined:screen.profiles.find(p=>p.id===model)?.revision}
+  ['create','helper'].includes(action)?{kind:key,...(action==='create'?{proof:choice.proof,decline_reuse:choice.choice==='decline'}:{}),feedback,...(action==='helper'?{instruction_mode:feedback?'replace':'stage'}:{}),model,model_revision:c.backend==='remote'&&model===c.model?undefined:screen.profiles.find(p=>p.id===model)?.revision}
   :action==='connect'?{entity:key}:action==='approve_agent'?{definition_digest:c.task_review.definition_digest}:{});
  if(action==='models'){const data=await readLocalModels(screen.client);if(screen.h.owns(owner)){screen.profiles=data.profiles;screen.h.render();}return;}
  // Apply both the direct acknowledgement and a recovered response identically.
  const applyResult=(next,accepted)=>{
+  if(accepted&&action==='browse'&&entries.get(queryKey)===queryEntry)entries.delete(queryKey);
+  if(accepted&&submitted&&['helper','create'].includes(action)&&entries.get(keyNote)===submitted)entries.delete(keyNote);
   if(!screen.h.owns(owner)||screen.current?.id!==c.id||screen.current.task?.id!==c.task.id)return;
   if(['choose','review','ready','draft'].includes(next.task?.phase))screen.revealRequest={id:c.id,revision};
   const draft=screen.repeatDraft;
@@ -673,7 +769,6 @@ export async function taskAction(screen,action,target){
    screen.repeatDraft={key:repeatKey(next.task),values:draft.values};
   }
   if(accepted&&['save','repeat'].includes(action))screen.drafts?.queue(formKey(c.task),'',c.id);
-  if(accepted&&step&&['back','helper','use','create'].includes(action))delete screen.stepNotes?.[step.id];
   if(accepted&&action==='save'){
    screen.saveDraft=null;
    if(next.task?.published)screen.preparedRun=repeatKey(next.task);
@@ -765,6 +860,9 @@ export async function taskAction(screen,action,target){
    if(screen.current.task.phase==='review'){
     const panel=el?.closest?.('[data-review-anchor]'),pane=document.getElementById('chat-transcript');
     if(panel&&pane)pane.scrollTop+=panel.getBoundingClientRect().top-pane.getBoundingClientRect().top-12;
+   }else if(action==='browse'&&document.activeElement?.id==='solve-query'&&entries.get(queryKey)){
+    // An in-flight search may finish after a later edit.
+    screen.revealRequest=null;
    }else if(!['approve','use'].includes(action)){el?.focus({preventScroll:true});el?.scrollIntoView({block:action==='save'?'start':'nearest'});}
   }}}
 }

@@ -536,6 +536,8 @@ class Schedules:
         if b is not None:
             closed(b,{'expected_revision','text'});integer(b['expected_revision']);text_bytes(b['text'],__import__('spl.personal.workload_limits',fromlist=['current']).current(self.service)['request_bytes']//2)
         with self.store.transaction() as c:
+            from .chat_inputs import require_owner
+            require_owner(c, scope)
             row=c.execute('SELECT revision,body FROM input10 WHERE scope=?',(scope,)).fetchone();rev=row[0] if row else 0
             if b is not None:
                 if rev!=b['expected_revision']:raise PersonalError(ErrorCode.REVISION_CONFLICT,current_revision=rev)

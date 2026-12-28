@@ -72,6 +72,7 @@ def export_tools(service, refs=None, connection=None):
         if a['state']!='approved' or refs is not None and a['agent_ref'] not in refs:continue
         # Reuse the canonical persistent namespace; no schema fork or second registry.
         import re
+        if service.agents.uses_external_mcp(a,connection):continue
         key='agent:'+a['agent_id']
         with (service.store.transaction() if connection is None else nullcontext(connection)) as c:
             row=c.execute('SELECT name FROM function_tool_names WHERE function_id=?',(key,)).fetchone()

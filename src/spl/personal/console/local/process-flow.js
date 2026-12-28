@@ -12,6 +12,7 @@ export function stepState(row){
   return ['complete',state==='reused'?'reused':'complete'];
  }
  if(['running','executing','preparing','starting','loading','generating'].includes(state))return ['active','running'];
+ if(state==='awaiting_approval')return ['waiting','decision'];
  if(['queued','waiting_resources','waiting_for_answer','paused','cancelling','waiting'].includes(state))
   return ['waiting',state==='cancelling'?'stopping':state==='paused'?'paused':state==='waiting_for_answer'?'decision':'queued'];
  if(['failed','timed_out','interrupted','recovery_required','unknown','outcome_unknown'].includes(state))

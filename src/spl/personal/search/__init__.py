@@ -41,6 +41,11 @@ class SearchIndex:
         for term in self.vocabulary:
             for gram in set(term[i:i+2] for i in range(len(term)-1)):self.bigrams[gram].add(term)
 
+    def scoped_documents(self,scope):
+        for key,doc in self.documents.items():
+            if scope=='all' or SCOPES.get(doc['kind'])==scope:
+                yield key,doc
+
     def parse(self,query):
         parsed={};alternatives=variants(query)
         words=set().union(*(set(tokens(v)) for v in alternatives))
@@ -57,19 +62,20 @@ class SearchIndex:
         for code,names in LANGUAGES.items():
             if any(set(tokens(n))<=words for n in names):parsed.setdefault('language',[]).append(code)
         original=normalize(query)
+        exclusions=set(re.findall(r'(?:^|\s)-(cuda|metal|cpu|vulkan|nc)(?=\s|$)',query.casefold()))
         if any(w=='commercial' or w.startswith('коммерческ') for w in original.split()):parsed['license']=['commercial']
-        if re.search(r'non[ -]commercial|некоммерческ|(?:^|\s)-nc(?:\s|$)',query.casefold()):parsed['license']=['commercial'] if '-nc' in query else ['non-commercial']
+        if re.search(r'non[ -]commercial|некоммерческ|(?:^|\s)-nc(?:\s|$)',query.casefold()):parsed['license']=['commercial'] if 'nc' in exclusions else ['non-commercial']
         for name in ('apache','mit'):
             if name in original.split():parsed['license']=[name]
         for name in ('metal','cuda','cpu','vulkan'):
-            if name in original.split() and '-'+name not in query:parsed.setdefault('accelerator',[]).append(name)
-        if any(w in original.split() for w in ('mac','macbook','apple')):parsed['accelerator']=['metal']
+            if name in original.split() and name not in exclusions:parsed.setdefault('accelerator',[]).append(name)
+        if 'metal' not in exclusions and any(w in original.split() for w in ('mac','macbook','apple')):parsed['accelerator']=['metal']
         if re.search(r'\b(installed|ready)\b|установлен',original):parsed['status']=['ready','downloaded','in_cache']
         if re.search(r'\b(fits|влезет|подходит|пойдет)\b',original):parsed['fit']=['fits']
         size=re.search(r'(?:<|до|under|below|less than|smaller than|не более)\s*(\d+(?:[.,]\d+)?)\s*(?:gb|гб)',query.casefold())
         if size:parsed['max_bytes']=int(float(size[1].replace(',','.'))*1_000_000_000)
         elif re.search(r'\bsmall\b|маленьк|легк',original):parsed['max_bytes']=5_000_000_000
-        excluded=re.findall(r'(?:^|\s)-(cuda|metal|cpu|vulkan)\b',query.casefold())
+        excluded=sorted(exclusions-{'nc'})
         if excluded:parsed['exclude_accelerator']=excluded
         return parsed
 
@@ -100,10 +106,12 @@ class SearchIndex:
         limit=2 if len(word)>=8 else 1
         return [(t,.7) for t in sorted(possible) if distance(word,t,limit)<=limit]
 
-    def search(self,query='',*,scope='all',facets=None,limit=20,offset=0,sort='best_match',semantic_scores=None,ignore_parsed=(),query_counts=False):
+    def search(self,query='',*,scope='all',facets=None,limit=20,offset=0,sort='best_match',semantic_scores=None,ignore_parsed=(),query_counts=False,function_matches=(),_ranked=False):
         if scope not in {'all','models','actions','functions','agents','tasks','settings'}:raise ValueError('Unknown search scope.')
         query=str(query)[:512];limit=max(1,min(100,int(limit)));offset=max(0,int(offset))
-        parsed={k:v for k,v in self.parse(query).items() if k not in ignore_parsed};selected={**parsed,**(facets or {})}
+        parsed={k:v for k,v in self.parse(query).items() if k not in ignore_parsed}
+        if scope=='functions':parsed={}
+        selected={**parsed,**(facets or {})}
         scores=defaultdict(float);matched=defaultdict(set)
         for variation in variants(query):
             local=defaultdict(float)
@@ -115,14 +123,23 @@ class SearchIndex:
                         local[entity]+=penalty*idf*(tf*2.2)/(tf+1.2)
                         matched[entity].update(fields)
             for entity,score in local.items():scores[entity]=max(scores[entity],score)
+        # An owner-selected facet limits the candidate set. It cannot
+        # establish a text match. A facet parsed from the query itself can,
+        # but only in a scope where it is actually applied.
+        has_text=bool(query.strip())
+        def supported(entity,applied):
+            return (not has_text or scores.get(entity,0)>0 or
+                    entity in (semantic_scores or {}) or
+                    not parsed.keys().isdisjoint(applied))
         found=[]
-        for entity,doc in self.documents.items():
-            if scope!='all' and SCOPES.get(doc['kind'])!=scope:continue
+        for entity,doc in self.scoped_documents(scope):
             # Global search also shows matching actions even if model-only facets were parsed.
             used=selected if doc['kind']=='model_profile' else {k:v for k,v in selected.items() if k=='task'}
+            if doc['kind']=='function':
+                used={k:v for k,v in (facets or {}).items() if k=='task'}
             if not self.matches(doc,used):continue
             score=scores[entity]
-            if query and not score and not parsed and entity not in (semantic_scores or {}):continue
+            if not supported(entity,used):continue
             if parsed.get('task') and set(parsed['task'])&set(self._values(doc,'task')):score+=4
             if normalize(query) and normalize(query) in normalize(doc.get('title','')):score+=8
             states=self._values(doc,'status');fits=self._values(doc,'fit')
@@ -131,7 +148,7 @@ class SearchIndex:
             if self._values(doc,'verified')==['qualified']:boost*=1.05
             if 'wont_fit' in fits:boost*=.6
             if doc['kind'] in {'task','studio_action'} and parsed.get('task'):boost*=1.3
-            explanation=sorted(matched[entity])+[k+':'+str(v) for k,values in selected.items() for v in (values if isinstance(values,list) else [values])]
+            explanation=sorted(matched[entity])+[k+':'+str(v) for k,values in used.items() for v in (values if isinstance(values,list) else [values])]
             # Ranking reads immutable indexed metadata; isolate only the public
             # pages below, instead of copying every unreturned full profile.
             found.append({**doc,'score':score*boost,'matched':explanation})
@@ -149,6 +166,17 @@ class SearchIndex:
                 doc['score']=fused[doc['id']]
                 if doc['id'] in semantic_scores:doc['matched'].append('semantic description')
             found.sort(key=lambda d:(-d['score'],d['id']))
+        if _ranked:
+            # Internal full lexical corpus. Only IDs, rank and reason codes
+            # are needed by the consuming policies, never a public page.
+            return [(d['id'], d['matched']) for d in found if d['score']]
+        if function_matches and scope in ('all','functions') and not (facets or {}).get('task'):
+            present={d['id'] for d in found}
+            for entity,reason in function_matches:
+                doc=self.documents.get(entity)
+                if doc and doc['kind']=='function' and entity not in present:
+                    found.append({**doc,'score':0,'matched':[reason]})
+                    present.add(entity)
         if sort in {'smallest','largest'}:found.sort(key=lambda d:((-1 if sort=='largest' else 1)*d.get('bytes',0),d['id']))
         elif sort=='name':found.sort(key=lambda d:(normalize(d.get('title','')),d['id']))
         elif sort=='recommended':found.sort(key=lambda d:(not d.get('recommended',False),order(d)))
@@ -158,7 +186,7 @@ class SearchIndex:
             counter=Counter()
             relaxed={k:v for k,v in selected.items() if k!=key}
             for d in self.documents.values():
-                if query_counts and query and not scores[d['id']] and not parsed and d['id'] not in (semantic_scores or {}):continue
+                if query_counts and not supported(d['id'],selected):continue
                 if d['kind']=='model_profile' and self.matches(d,relaxed):counter.update(set(self._values(d,key)))
             counts[key]=dict(sorted(counter.items()))
         groups=[]

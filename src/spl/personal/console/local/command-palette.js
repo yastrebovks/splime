@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {ui,isRu} from './ui-copy.js';
 import {matchLabels} from './search-labels.js';
 import {escapeText as e} from './client.js';
@@ -8,7 +9,7 @@ export class CommandPalette {
  open(){
   if(this.node||!this.client.session)return;
   this.previous=document.activeElement;this.node=document.createElement('div');this.node.className='task-modal-backdrop';
-  this.node.innerHTML=`<section class="local-card task-modal task-palette" role="dialog" aria-modal="true" aria-label="${ui('Search Personal')}" tabindex="-1"><header><label for="personal-command-query">${ui('Search Personal')}</label><button class="button secondary" data-palette-close aria-label="${ui('Close search')}">Esc</button></header><input id="personal-command-query" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="personal-command-results" aria-describedby="personal-command-status" autocomplete="off" placeholder="${ui('Tasks, models, Functions, Agents, settings…')}"><p id="personal-command-status" role="status"></p><div id="personal-command-results" role="listbox" aria-label="${ui('Search results')}"></div><footer class="local-muted">${ui('↑ ↓ Select · Enter Open · ⌘/Ctrl Enter Details · Esc Close')}</footer></section>`;
+  this.node.innerHTML=`<section class="local-card task-modal task-palette" role="dialog" aria-modal="true" aria-label="${ui('Search Personal')}" tabindex="-1"><header><label for="personal-command-query">${ui('Search Personal')}</label><button class="button secondary" data-palette-close aria-label="${ui('Close search')}">${interfaceText("Esc")}</button></header><input id="personal-command-query" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="personal-command-results" aria-describedby="personal-command-status" autocomplete="off" placeholder="${ui('Tasks, models, Functions, Agents, settings…')}"><p id="personal-command-status" role="status"></p><div id="personal-command-results" role="listbox" aria-label="${ui('Search results')}"></div><footer class="local-muted">${ui('↑ ↓ Select · Enter Open · ⌘/Ctrl Enter Details · Esc Close')}</footer></section>`;
   this.app=document.getElementById('app');this.wasInert=this.app?.inert;if(this.app)this.app.inert=true;
   document.body.append(this.node);this.input=this.node.querySelector('input');this.input.focus();
   this.routeClose=()=>this.close();window.addEventListener('hashchange',this.routeClose,{once:true});

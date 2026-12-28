@@ -1,6 +1,6 @@
 """Immutable empty0→v1 migration and explicit v1→v2; independent of daemon."""
 
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 35
 
 # Additive per-generation slots. Legacy serial projection and old operation
 # payloads remain intact; one global generation counter prevents cross-model ABA.
@@ -468,3 +468,71 @@ UPGRADE_28_TO_29 = [
 
 # Optional content-free analytics is independent of dispatch outboxes.
 from .telemetry_schema import STATEMENTS as UPGRADE_29_TO_30
+
+# Local descriptions never participate in a Core version or an approval of code.
+UPGRADE_30_TO_31 = [
+    """CREATE TABLE IF NOT EXISTS function_info_versions(
+        generation INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity TEXT NOT NULL REFERENCES function_versions(id),
+        revision INTEGER NOT NULL CHECK(revision>0),
+        operation_id TEXT NOT NULL UNIQUE REFERENCES function_operations(id),
+        body TEXT NOT NULL CHECK(json_valid(body) AND length(CAST(body AS BLOB))<=16384),
+        UNIQUE(entity,revision))""",
+    """CREATE TABLE IF NOT EXISTS function_info_heads(
+        entity TEXT PRIMARY KEY REFERENCES function_versions(id),
+        edit INTEGER NOT NULL, active INTEGER,
+        FOREIGN KEY(entity,edit) REFERENCES function_info_versions(entity,revision),
+        FOREIGN KEY(entity,active) REFERENCES function_info_versions(entity,revision))""",
+]
+
+# A local receipt cannot authorize execution. No saved credentials, payloads
+# or durable opt-in, including when this database is restored from backup.
+UPGRADE_31_TO_32 = [
+    """CREATE TABLE IF NOT EXISTS inference_steps(
+        authority TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('origin','target')),
+        step TEXT NOT NULL, binding TEXT NOT NULL, attempt TEXT, local_id TEXT,
+        phase TEXT NOT NULL CHECK(phase IN ('intent','accepted','committed','running','unknown','ended')),
+        seq INTEGER NOT NULL DEFAULT 0 CHECK(seq BETWEEN 0 AND 256),
+        terminal TEXT CHECK(terminal IS NULL OR length(terminal)<=2048),
+        PRIMARY KEY(authority,side,step), UNIQUE(authority,side,attempt)
+    )"""
+]
+
+UPGRADE_32_TO_33 = [
+    """CREATE TABLE IF NOT EXISTS skill_versions(
+        id TEXT PRIMARY KEY, family TEXT NOT NULL, version INTEGER NOT NULL,
+        fingerprint TEXT NOT NULL, snapshot TEXT, revision INTEGER NOT NULL DEFAULT 1,
+        state TEXT NOT NULL CHECK(state IN ('proposed','reviewed','revoked','deleted')),
+        UNIQUE(family,version), CHECK((snapshot IS NULL)=(state='deleted'))
+    )""",
+    """CREATE TABLE IF NOT EXISTS skill_bindings(
+        skill TEXT NOT NULL REFERENCES skill_versions(id), agent TEXT NOT NULL REFERENCES agent_versions(id),
+        installation TEXT NOT NULL, revision INTEGER NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('manual','paused')),
+        PRIMARY KEY(skill,agent)
+    )""",
+    """CREATE TABLE IF NOT EXISTS skill_commands(
+        id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, receipt TEXT NOT NULL
+    )"""
+]
+
+
+# A v33 connection already open during upgrade must not orphan a delivery.
+FLEET_DELETE_GUARD = """CREATE TRIGGER protect_fleet_delivery BEFORE DELETE ON chats
+    WHEN json_extract(OLD.body,'$.backend')='fleet'
+     AND coalesce(json_extract(OLD.body,'$.fleet.state'),'') NOT IN ('draft','refused')
+     AND json_extract(OLD.body,'$.fleet.delivery_closed') IS NOT 1
+    BEGIN SELECT RAISE(ABORT,'Fleet delivery pending'); END"""
+
+
+UPGRADE_34_TO_35 = ["""CREATE TABLE IF NOT EXISTS skill_intents(
+    id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, agent TEXT NOT NULL, skill TEXT NOT NULL,
+    generation INTEGER NOT NULL CHECK(generation > 0), selection TEXT NOT NULL, signature TEXT NOT NULL,
+    state TEXT NOT NULL, run TEXT, UNIQUE(owner,agent,skill,generation),
+    CHECK((state IN ('prepared','closed') AND run IS NULL) OR
+          (state IN ('accepted','seen') AND run IS NOT NULL)))"""]
+
+# Enforce the reservation even for a previous writer still connected during upgrade.
+SKILL_KEY_GUARD = """CREATE TRIGGER reserve_skill_key BEFORE INSERT ON agent_operations
+WHEN EXISTS (SELECT 1 FROM skill_intents WHERE id=NEW.id AND
+             (state!='accepted' OR run IS NOT NEW.entity))
+BEGIN SELECT RAISE(ABORT, 'reserved operation'); END"""

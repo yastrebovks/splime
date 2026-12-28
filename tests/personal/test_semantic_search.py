@@ -98,3 +98,30 @@ def test_model_only_search_does_not_evict_global_palette_description_cache():
     count=len(search.service.local_ai.calls)
     assert set(search.scores(full,'recording',prefs))=={'a','b'} and len(search.service.local_ai.calls)==count
     search.close()
+
+
+def test_semantic_progress_is_scoped_before_inference_and_reuses_the_shared_cache():
+    from spl.personal.task_catalog import PersonalSearch
+    search,prefs=fake()
+    palette=PersonalSearch(search.service)
+    calls=search.service.local_ai.calls
+    other=[{'id':str(i),'kind':'function','title':f'Other {i}'} for i in range(130)]
+    recent={'id':'private','kind':'recent_task','title':'Private run'}
+    index=SearchIndex([recent,*other,*documents()])
+    palette._snapshot=lambda:(index,None)
+    try:
+        assert palette.search('recording',scope='tasks')==index.search('recording',scope='tasks')
+        assert not calls
+        assert palette.search('recording',scope='models')==index.search('recording',scope='models')
+        hybrid=palette.search('recording',scope='models')
+        assert {r['id'] for r in hybrid['results'] if 'semantic description' in r['matched']}=={'a','b'}
+        assert len(calls)==2
+        assert all('Other' not in text and 'Private' not in text for row,_ in calls for text in row['texts'])
+        palette.search('recording')
+        assert calls[-1][0]['texts']==['Other 0\n\n']
+        assert palette.search('recording',scope='models')==hybrid
+        assert len(calls)==3
+        palette.search('recording',scope='functions')
+        assert calls[-1][0]['texts']==['Other 1\n\n']
+    finally:
+        palette.close()

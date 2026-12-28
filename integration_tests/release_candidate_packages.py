@@ -472,7 +472,10 @@ def orchestrate(args):
     assert not any(row["method"] != "GET" and row["path"].startswith("/public") for row in network)
     server_result = json.loads((root / "server-result.json").read_text())
     assert server_result["snapshot_items"] == 14
-    assert server_result["schema_version"] == {"current": 54, "target": 54}
+    contract = json.loads((Path(__file__).resolve().parents[1] / "release-contract.json").read_text())
+    assert contract["version"] == args.version
+    target = contract["server_schema_target"]
+    assert server_result["schema_version"] == {"current": target, "target": target}
     catalogue_requests = [row for row in network if row["path"].startswith("/catalogue-sync/")]
     assert catalogue_requests, "candidate did not negotiate the catalogue transfer capability"
     max_catalogue_bytes = max(row["request_bytes"] for row in catalogue_requests)

@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {ui} from './ui-copy.js';
 import {escapeText as e} from './client.js';
 
@@ -48,7 +49,7 @@ export function clearReturnedModel(){
 
 export const modelSupportsTask=(profile,task)=>Boolean(profile&&(!task||Object.hasOwn(profile.tasks||{},task)||task==='chat'&&profile.kind==='chat'));
 export function modelStatus(profile,task){
- if(!profile)return {compatible:false,ready:false,label:'Unavailable model',reason:'This exact model is no longer in the local library. Locate its files or choose another model.'};
+ if(!profile)return {code:'unavailable',compatible:false,ready:false,label:'Unavailable model',reason:'This exact model is no longer in the local library. Locate its files or choose another model.'};
  const compatible=modelSupportsTask(profile,task);
  if(!compatible)return {compatible:false,ready:false,label:'Choose a model for this task',reason:'This saved model does not support '+(task==='chat'?'Chat':task)+'. Choose a compatible model or open its supported task in Models.'};
  const readiness=profile.readiness||{},readyTasks=readiness.ready_tasks??profile.ready_tasks;
@@ -63,12 +64,12 @@ export function localModelOptions(profiles,{task,value}){
  const rows=[...new Map(profiles.map(p=>[p.id,p])).values()],selected=rows.find(p=>p.id===value);
  // Retain a saved value without turning an unsupported model into a selectable
  // choice, or letting the browser silently select the first compatible model.
- const saved=value&&!modelSupportsTask(selected,task)?selected?`<option value="${e(value)}" selected disabled hidden>Choose a model for this task</option>`:`<option value="${e(value)}" selected>Unavailable model · ${e(value)}</option>`:'';
+ const saved=value&&!modelSupportsTask(selected,task)?selected?`<option value="${e(value)}" selected disabled hidden>${interfaceText("Choose a model for this task")}</option>`:`<option value="${e(value)}" selected>${ui('Unavailable model')} · ${e(value)}</option>`:'';
  return saved+rows.filter(p=>modelSupportsTask(p,task)).map(p=>`<option value="${e(p.id)}" ${value===p.id?'selected':''}>${e(p.display_name||p.title||p.name||p.id)} · ${e(modelStatus(p,task).label)}</option>`).join('');
 }
 export function modelSelector({profiles,task,value,consumer,returnTo,selectAttrs='',label='Model',id='local-model-selector'}){
  const selected=profiles.find(p=>p.id===value),status=modelStatus(selected,task),prepare=modelLibraryURL({consumer,task,returnTo,model:value}),add=modelLibraryURL({consumer,task,returnTo,add:true}),marker=consumer==='studio'?' data-model-chooser="studio"':'',available=profiles.some(p=>modelSupportsTask(p,task));
- const notice=value?(selected&&!status.compatible?e(selected.display_name||selected.title||selected.name||selected.id)+'. ':'')+e(ui(status.label))+'. '+e(status.ready?ui(status.reason):status.reason):ui(available?'Choose the exact local variant to use.':profiles.length?'No models for this task have been added yet. Add a model or browse Models.':'No models have been added to this library yet.');
+ const notice=value?(selected&&!status.compatible?e(selected.display_name||selected.title||selected.name||selected.id)+'. ':'')+e(ui(status.label))+'. '+e(status.ready||status.code==='unavailable'?ui(status.reason):status.reason):ui(available?'Choose the exact local variant to use.':profiles.length?'No models for this task have been added yet. Add a model or browse Models.':'No models have been added to this library yet.');
  return `<div class="local-field model-selector"><label for="${e(id)}">${e(label==='Model'?ui(label):label)} · ${ui('On this computer')}</label><select id="${e(id)}" ${selectAttrs} aria-describedby="${e(id)}-status">${!value?`<option value="" selected>${ui('Choose a local model')}</option>`:''}${localModelOptions(profiles,{task,value})}</select><p id="${e(id)}-status" class="field-help" role="status">${notice}</p><div class="local-actions">${value&&!status.ready?`<a class="button secondary"${marker} href="${e(prepare)}">${ui(status.compatible?'Prepare selected model':'Review selected model')}</a>`:''}<a class="button secondary"${marker} href="${e(add)}">${ui('Add model')}</a><a${marker} href="${e(modelLibraryURL({consumer,task,returnTo,model:value}))}">${ui('My models')}</a></div></div>`;
 }
 

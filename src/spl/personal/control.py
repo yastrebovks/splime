@@ -257,6 +257,11 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         }
         if isinstance(exc,BackendError):
             out.update(outcome='unknown' if exc.unknown else 'unavailable',primary_code=exc.code,cleanup_errors=list(exc.cleanup_errors))
+        if code=='function_info_private':
+            field = getattr(exc,'details',{}).get('field')
+            if isinstance(field,str) and len(field)<=256 and re.fullmatch(
+                    r'summary|(?:inputs|outputs):[\w.]+',field):
+                out['details']={'field':field}
         if code=='model_storage_limit':
             storage=getattr(exc,'details',{}).get('storage')
             numbers={'used_bytes','quota_bytes','existing_staging_bytes','staging_bytes','managed_copy_bytes','free_disk_bytes','reserve_bytes','deduplicated_bytes'}
@@ -386,6 +391,28 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def chat_provider_delete(entity):
         await body(set())
         return jsonify(envelope(service.chats.delete_provider(entity)))
+    @app.post(prefix+'/fleet-access/<verb>')
+    async def fleet_access(verb):
+        from .fleet_access import access
+        return jsonify(envelope(await asyncio.to_thread(access,service,verb,await body(None))))
+
+    @app.get(prefix+'/fleet-chat/models')
+    async def fleet_chat_models():
+        from .fleet_chat import local
+        return jsonify(envelope(await asyncio.to_thread(local,service,"catalog",{})))
+
+    @app.post(prefix+'/fleet-chat/prepare')
+    async def fleet_chat_prepare():
+        from .fleet_chat import local
+        return jsonify(envelope(await asyncio.to_thread(local,service,"prepare",await body(None))))
+
+    @app.post(prefix+'/fleet-chat/<entity>/<verb>')
+    async def fleet_chat_command(entity,verb):
+        from .fleet_chat import local
+        if verb not in ("submit","refresh","cancel","discard","close_missing"):
+            raise LocalFailure("invalid_schema",400)
+        return jsonify(envelope(await asyncio.to_thread(local,service,verb,await body(None),entity)))
+
     @app.get(prefix+'/chats')
     async def chats():
         return jsonify(envelope(await asyncio.to_thread(service.chats.list)))
@@ -458,6 +485,27 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def experience_starter_status():
         from .experience import starter_status
         return jsonify(envelope(starter_status((await asyncio.to_thread(service.local_ai.catalog))['profiles'])))
+    @app.route(prefix+'/experience/external-mcp', methods=['GET','POST'])
+    async def external_connections():
+        no_query()
+        client=service.external_mcp
+        if request.method=='POST':
+            return jsonify(envelope(await asyncio.to_thread(client.edit,await body(None))))
+        return jsonify(envelope(await asyncio.to_thread(client.view)))
+
+    @app.post(prefix+'/experience/external-mcp/<operation>/decision')
+    async def external_decision(operation):
+        no_query()
+        return jsonify(envelope(await asyncio.to_thread(service.external_mcp.decide,operation,await body(None))))
+
+    @app.route(prefix+'/experience/proxy', methods=['GET','POST'])
+    async def proxy_settings():
+        from .outbound import settings
+        no_query()
+        change = await body(None) if request.method == 'POST' else None
+        if change is not None:service.local_python._mutation()
+        return jsonify(envelope(await asyncio.to_thread(settings,service.store,change)))
+
     @app.route(prefix+'/experience/languages', methods=['GET', 'POST'])
     async def interface_languages():
         from .interface_languages import languages
@@ -528,6 +576,7 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         return set_cookie(jsonify(envelope(session_view())), token)
 
     def trusted_capabilities():
+        from .skills import enabled as manual_enabled
         legacy = service.capabilities()
         ready = service.local_python.environment.status()['state'] == 'ready'
         model_ready = service.native_models.view()['state'] == 'ready' or any(service.local_ai.model(entity)['state']=='ready' for entity in service.local_ai.models)
@@ -542,12 +591,14 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         docker=sandbox.status() if sandbox else {'available':False,'ready':False,'reason':'Docker source execution is unavailable in this controller.'}
         execution = feature(ready, 'python_setup_required', 'Runs on this computer with your user permissions. Not a sandbox.')
         return {**legacy, 'execution': execution,
+                **({'fleet_chat':feature(True,None,'One message through the selected Server.')} if getattr(service,'fleet_chat',None) else {}),
                 'processes':{**legacy['processes'],'available':bool(allowed and legacy['processes']['available']),
                     'workspace_version':1,'presentation_version':1,'conversation_context_version':1,
                     'reason':legacy['processes']['reason'] if allowed else 'personal_unavailable'},
                 'sources':{**legacy['sources'],'available':bool(allowed and legacy['sources']['available']),
                     'reason':legacy['sources']['reason'] if allowed else 'personal_unavailable'},
                 'agents':{**feature(chat_ready,'model_setup_required','Agents use a Ready chat model and only their approved Function versions; each Function keeps its reviewed execution mode.'),
+                    **({'manual_skills':1} if manual_enabled() else {}),
                     'management':{'version':1,'default_enabled':False,'mcp_exposed':False,
                         'process_format':'spl.personal.process.v1','scope':'exact_saved_version_grant',
                         'schedule_targets':['function','agent','preset','process']}},
@@ -1586,7 +1637,8 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         if isinstance(value.get('text'),str) and len(value['text'].encode())>limits['source_bytes']:
             from .local_python.service import PythonFailure
             raise PythonFailure('input_too_large',413,f"The source has {len(value['text'].encode())} UTF-8 bytes; the active workload profile allows {limits['source_bytes']}. Increase Source bytes in Resources, save the profile, then retry inspection. Your code has not run.")
-        return jsonify(envelope(inspect_source(value,limits=limits)))
+        from .function_info import enabled
+        return jsonify(envelope(inspect_source(value,limits=limits,preview=enabled())))
 
     @app.post(prefix + '/solution-sources')
     async def solution_source():
@@ -1664,7 +1716,63 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
     async def registry_mcp_revoke(entity):
         return jsonify(envelope(service.registry_mcp.revoke(entity, await body({'operation_id'}))))
 
-    # Canonical Function identities; R1 /python aliases retain pinned IDs.
+    @app.get(prefix + '/skills/intents/<key>')
+    async def skill_receipt(key):
+        from .skill_intents import status
+        if 'X-Splime-Source' in request.headers:
+            raise LocalFailure('skill_scope',403)
+        return jsonify(envelope(await asyncio.to_thread(status, service.agents, key)))
+
+    @app.get(prefix + '/skills/intents/<key>/slot')
+    async def skill_slot(key):
+        from .skill_intents import slot
+        if 'X-Splime-Source' in request.headers:
+            raise LocalFailure('skill_scope',403)
+        args = request.args
+        if (set(args) != {'agent','skill','revision','fingerprint','generation'}
+                or any(len(args.getlist(k)) != 1 for k in args)
+                or any(not (args[k].isascii() and args[k].isdecimal() and len(args[k]) <= 16)
+                       for k in ('generation','revision'))):
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        selection = dict(id=args['skill'], revision=int(args['revision']), fingerprint=args['fingerprint'])
+        return jsonify(envelope(await asyncio.to_thread(slot, service.agents, key, args['agent'],
+                                                         selection, int(args['generation']))))
+
+    @app.post(prefix + '/skills/intents')
+    async def skill_intent():
+        from .skill_intents import update
+        if 'X-Splime-Source' in request.headers:
+            raise LocalFailure('skill_scope',403)
+        return jsonify(envelope(await asyncio.to_thread(update, service.agents, await body(None))))
+
+    @app.post(prefix + '/skills/runs')
+    async def skill_turn():
+        value=await body(None)
+        if 'intent' in value and type(value['intent']) is not dict:
+            raise PersonalError(ErrorCode.INVALID_SCHEMA)
+        intent=value.pop('intent', None)
+        value=closed(value, {'operation_id','agent_id','prompt','selection'})
+        if not value.get('selection') or 'X-Splime-Source' in request.headers:
+            raise LocalFailure('skill_scope',403)
+        selection=value.pop('selection')
+        return jsonify(envelope(await asyncio.to_thread(service.agents.start,value,manual_skill=selection,skill_intent=intent)))
+
+    @app.get(prefix + '/skills')
+    async def skill_catalog():
+        from .skills import catalog
+        return jsonify(envelope(await asyncio.to_thread(catalog, service.agents,
+            include_intents='X-Splime-Source' not in request.headers)))
+
+    @app.get(prefix + '/skills/<entity>')
+    async def skill_inspect(entity):
+        from .skills import inspect
+        return jsonify(envelope(await asyncio.to_thread(inspect, service.agents, entity)))
+
+    @app.post(prefix + '/skills')
+    async def skill_command():
+        from .skills import command
+        return jsonify(envelope(await asyncio.to_thread(command, service.agents, await body(None))))
+
     @app.get(prefix + '/agents')
     async def agents_list():
         return jsonify(envelope(service.agents.list(all_versions=request.args.get('versions')=='all')))
@@ -1780,6 +1888,16 @@ def create_local_app(service: LocalService, auth: LocalAuth) -> Quart:
         if set(request.args) - {'version'} or request.args.get('version', 'pinned') not in {'pinned', 'latest'}:
             raise PersonalError(ErrorCode.INVALID_SCHEMA)
         return jsonify(envelope(service.local_python.functions.get(entity, latest=request.args.get('version') == 'latest')))
+
+    @app.get(prefix + '/functions/<entity>/info')
+    async def function_info_read(entity):
+        from .function_info import read
+        return jsonify(envelope(await asyncio.to_thread(read, service.local_python, entity)))
+
+    @app.post(prefix + '/functions/<entity>/info')
+    async def function_info_change(entity):
+        from .function_info import change
+        return jsonify(envelope(await asyncio.to_thread(change, service.local_python, entity, await body(None))))
 
     @app.get(prefix + '/functions/<entity>/run-plan')
     @app.post(prefix + '/functions/<entity>/run-plan')

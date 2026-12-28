@@ -14,7 +14,7 @@ from .studio_presets import fail, field_schema, checked_field_schema, valid_valu
 from .validation import digest
 
 FORMAT = 'spl.personal.process.v1'
-KINDS = {'function', 'agent', 'native', 'text', 'process'}
+KINDS = {'mcp', 'function', 'agent', 'native', 'text', 'process'}
 NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
@@ -113,6 +113,8 @@ def checked_graph(raw, describe, resolve, *, stack=(), namespace='root'):
             step.setdefault('version', operations[sid]['version'])
         replay = step.setdefault('reuse', 'never')
         if replay not in {'never', 'pure', 'snapshot'}: fail('Choose an explicit reuse policy.', 'steps.'+sid+'.reuse', code='process_invalid')
+        if step['kind']=='mcp' and replay!='never':
+            fail('External calls need a fresh approval.', 'steps.'+sid+'.reuse', code='process_reuse_unsafe')
         if replay == 'pure' and (step['kind'] != 'function' or operations[sid].get('side_effects', True) or operations[sid].get('model_access')):
             fail('Pure reuse requires an explicitly selected Function without side effects or model access.', 'steps.'+sid+'.reuse', code='process_reuse_unsafe')
     dependencies = {}
@@ -123,7 +125,7 @@ def checked_graph(raw, describe, resolve, *, stack=(), namespace='root'):
         if missing: fail('Bind required input '+sorted(missing)[0]+'.', 'steps.'+sid+'.bindings', code='process_input_missing')
         deps = set()
         for target, value in bindings.items():
-            named(target, 'bindings')
+            if step['kind']!='mcp':named(target, 'bindings')
             if target not in schema.get('properties', {}): fail('This input port is unavailable.', 'steps.'+sid+'.bindings.'+target, code='process_port_missing')
             checked_assignment(value, schema['properties'][target], fields, operations, 'steps.'+sid+'.bindings.'+target)
             if 'step' in value: deps.add(value['step']['id'])
@@ -149,6 +151,60 @@ def checked_graph(raw, describe, resolve, *, stack=(), namespace='root'):
         from .task_ports import check_operations
         check_operations(graph,operations)
     return {'graph': graph, 'operations': operations, 'dependencies': dependencies, 'order': order}
+
+
+MAX_PARALLELISM = 4
+
+
+def can_overlap(operation):
+    """One rule for both the UI hint and dispatch of a pinned operation."""
+    return (operation['kind'] == 'function' and operation.get('available', True)
+            and operation.get('side_effects') is False and not operation.get('model_access'))
+
+
+def branch_limit(plan):
+    """Width of eligible steps in the expanded DAG, capped at the run limit.
+
+    Dependencies through exclusive operations still count. Compute a minimum
+    chain cover by incremental bipartite matching on the transitive closure.
+    Runtime guards, cache hits and admission can reduce actual concurrency.
+    """
+    ancestors = {}
+    matched = {}
+    width = 0
+    for sid in plan['order']:
+        prior = set()
+        for dep in plan['dependencies'][sid]:
+            prior.update(ancestors[dep])
+            if can_overlap(plan['operations'][dep]):
+                prior.add(dep)
+        ancestors[sid] = prior
+        if not can_overlap(plan['operations'][sid]):
+            continue
+        # Extend a chain, moving its tail along an alternating path if needed.
+        todo = [sid]
+        previous = {sid: None}
+        while todo:
+            tail = todo.pop()
+            free = ancestors[tail] - matched.keys()
+            if free:
+                head = next(iter(free))
+                while True:
+                    matched[head] = tail
+                    if tail == sid:
+                        break
+                    head, tail = previous[tail]
+                break
+            for head in ancestors[tail]:
+                other = matched[head]
+                if other not in previous:
+                    previous[other] = (head, tail)
+                    todo.append(other)
+        else:
+            width += 1
+            if width == MAX_PARALLELISM:
+                break
+    return max(1, width)
 
 
 def expand_graph(checked, describe, resolve, *, namespace='root'):

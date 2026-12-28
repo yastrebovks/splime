@@ -91,3 +91,34 @@ class FleetTransport:
     def offline_sync(self,value):
         from .offline114 import validate_sync
         return self.call('POST','/device-fleet/v1/device/offline-sync',validate_sync(value),_offline=True)
+
+    def inference(self, user_token, operation, payload):
+        """One authenticated request to this exact Server. Never retry a lost GO."""
+        from spl.daemon.remote_client import ServerClientError
+        from .inference import OPERATIONS, wire_profile, RECOVERY_PROFILE
+        if identifier(operation) not in OPERATIONS:
+            raise FleetError("capability_missing", 409)
+        if (getattr(self.client, "base_url", None) != self.authority or
+                not isinstance(user_token, str) or not user_token or len(user_token)>256):
+            raise FleetError("fleet_binding_changed", 403)
+        wire(payload)
+        headers={"X-SPL-User-Token":user_token,"X-SPL-Inference":wire_profile(operation,payload)}
+        if operation=="go":
+            headers["X-SPL-Launch"]=RECOVERY_PROFILE
+        try:
+            response = self.client._json_request("POST", "/device-fleet/v1/inference/"+identifier(operation),
+                payload, extra_headers=headers,
+                allow_transport_retries=False, max_transport_attempts=1, compact_json=True,
+                max_request_bytes=32768, max_response_bytes=32768, absolute_deadline_seconds=4)
+        except (OSError, ServerClientError, ValueError) as exc:
+            safe = SAFE_CODES | {"capability_missing","pool_changed","not_found","grant_expired",
+                                 "stale_attempt","quota_exceeded","busy","unread_result","content_unavailable","sequence_invalid"}
+            code = getattr(exc,"code",None)
+            raise FleetError(code if code in safe else "fleet_transport_unknown",
+                             getattr(exc,"status_code",None) or 503) from None
+        wire(response)
+        if type(response) is not dict:
+            raise FleetError("fleet_invalid_schema")
+        if operation=="catalog" and (response.get("decisions")!=2 or response.get("confirm_refusal") is not True):
+            raise FleetError("capability_missing",409)
+        return response

@@ -23,11 +23,11 @@ def vector(value):
 class SemanticSearch:
     def __init__(self,service):
         self.service=service;self.lock=Lock();self.busy=Lock();self.cache={};self.queries=OrderedDict();self.identity=None;self.thread=None;self.cancel=None;self.closed=False
-    def scores(self,index,query,preferences):
+    def scores(self,index,query,preferences,*,scope="all",deadline=None):
         if not preferences.get('semantic_search') or not query.strip() or self.closed:return None
         profile_id=preferences.get('semantic_profile')
         if not profile_id or not self.busy.acquire(blocking=False):return None
-        deadline=time.monotonic()+.150;done=Event();answer=[]
+        deadline=min(deadline or float("inf"),time.monotonic()+.150);done=Event();answer=[]
         def work():
             entity=None;root=self.service.local_ai
             def guard():
@@ -47,7 +47,8 @@ class SemanticSearch:
                 state=root.models.get(profile_id,{})
                 if state.get('state')!='ready' or not state.get('hash_verified'):return
                 identity=(root.digest,profile_id,profile['revision'],json.dumps(profile.get('files',[]),sort_keys=True))
-                documents={key:description(doc) for key,doc in index.documents.items() if doc['kind']!='recent_task'}
+                documents={key:description(doc) for key,doc in index.scoped_documents(scope) if doc['kind']!='recent_task'}
+                if not documents:return
                 hashes={key:hashlib.sha256(text.encode()).hexdigest() for key,text in documents.items()}
                 with self.lock:
                     if self.identity!=identity:self.cache={};self.queries.clear();self.identity=identity

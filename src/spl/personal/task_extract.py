@@ -1,6 +1,7 @@
 """Extractive reports. Classify source statements, render only the original evidence."""
 import json
 import re
+from typing import NamedTuple
 
 LABELS={
     'en':{'decision':'Decisions','action':'Actions','open':'Open questions','review':'Check against the source'},
@@ -17,18 +18,154 @@ INSTRUCTION=(
 )
 
 
-def requested(task,row):
-    """Only use literal extraction for a requested decision/action/open-item record."""
+_MINUTES_DOCUMENT=re.compile(
+    r'\b(?:meeting\s+(?:minutes|notes)|minutes\s+of\s+(?:the\s+)?meeting|'
+    r'протокол(?:а|ы|у|ом)?\s+(?:совещания|встречи|заседания|собрания|созвона))\b',re.I)
+_CREATE_DOCUMENT=re.compile(
+    r'\b(?:write|prepare|create|produce|draft|generate|provide|make|record|return|deliver|'
+    r'состав\w*|запиш\w*|подготов\w*|сдела\w*|сформиру\w*|созда\w*|оформ\w*)\b',re.I)
+_QUOTED=re.compile(r'«[^»]*»|“[^”]*”|"[^"]*"|`[^`]*`|‘[^’]*’|(?<!\w)\'[^\']*\'(?!\w)')
+_TRANSFORM=re.compile(
+    r'\b(?:перев\w*|переска\w*|перефраз\w*|цитир\w*|сравн\w*|проанализиру\w*|'
+    r'translate|translation|paraphrase|retell|quote|compare|analy[sz]e|summari[sz]e)\b',re.I)
+_SOURCE=re.compile(
+    r'\b(?:по|из|согласно|на основе|использу\w*|источник\w*|исходн\w*|'
+    r'from|using|use|source|input|based on|according to|of|about)\b',re.I)
+_AS_SOURCE=re.compile(
+    r'^(?:(?:is|are|as|the|a|an|only|for|для|как|только|это)\s+)*'
+    r'(?:source|input|original|reference|справки|use|использу\w*|источник\w*|исходн\w*)\b',re.I)
+_RETRACTED=re.compile(
+    r'^(?:(?:состав\w*|подготов\w*|is|are|should|must)\s+)*(?:не|not|отмен\w*|cancel\w*)\b',re.I)
+_DENY=re.compile(r"\b(?:not|never|no|without|don['’]t|не|без|нельзя|запрещ\w*|отмен\w*|cancel\w*)\b",re.I)
+_CANCEL=re.compile(r'^(?:отмена|отмени(?:ть)?|cancel(?: that)?|disregard that)\s*$',re.I)
+_GENERIC=re.compile(
+    r'(?:(?:the|a|an|for|formatted|format|apply|layout|summari[sz]e|write|prepare|'
+    r'minutes|document|report|text|result|output|протокол|текст|документ|отч[её]т|результат|оформ\w*)\b[\W]*)*',re.I)
+_CATEGORIES=(
+    r'\b(?:решени\w*|решил\w*|decisions?)\b',
+    r'\b(?:задач\w*|поручени\w*|кто что|actions?|assignments?)\b',
+    r'\b(?:вопрос\w*|не реш\w*|open|unresolved)\b')
+_CATEGORY_BAN=re.compile(
+    r"\b(?:without|exclude|omit|skip|except|no|not|never|без|кроме|исключ\w*|"
+    r"не\s+(?:нуж\w*|включ\w*|указ\w*|добав\w*|вывод\w*|перечисл\w*))\b",re.I)
+_CLAUSE=re.compile(r'[.!?;,\n]+|\b(?:but|но|зато)\b',re.I)
+# A title may stand alone or carry an explicit qualifier. A bare mention
+# followed by another assertion ("... were provided") is not an order.
+_TITLE_TAIL=re.compile(
+    r'^(?:with|without|for|including|from|using|based on|с|со|без|для|по|из|на основе|'
+    r'решени\w*|задач\w*|decisions?|actions?)\b',re.I)
+_FREEFORM=re.compile(r'переведи|перефраз|translate|paraphrase|предложи|рекомендаци|'
+                     r'\b(?:propose|suggest|recommendations?)\b',re.I)
+
+
+class Purpose(NamedTuple):
+    minutes:bool
+    extract:bool
+    sources:tuple=()
+
+
+def requested_record(left,right):
+    """Bind the document to the nearest action instead of inspecting the whole prefix."""
+    if (_TRANSFORM.match(right) or _AS_SOURCE.match(right) or _RETRACTED.match(right)):
+        return False
+    # In "use X to prepare Y", X supplies material. In "prepare X from Y",
+    # Y supplies material. Inspect the relation after the governing action.
+    actions=list(_CREATE_DOCUMENT.finditer(left))
+    if actions:
+        action=actions[-1]
+        before=left[actions[-2].end() if len(actions)>1 else 0:action.start()]
+        relation=left[action.end():]
+        return not (_DENY.search(before) or _DENY.search(relation)
+                    or _SOURCE.search(relation) or _TRANSFORM.search(relation))
+    if _DENY.search(left) or _TRANSFORM.search(left) or _SOURCE.search(left):
+        return False
+    if left and not left.endswith(':') and not re.fullmatch(r'the|a',left,re.I):
+        return False
+    return not right or bool(_TITLE_TAIL.match(right) or _CREATE_DOCUMENT.match(right))
+
+
+def document(text,*,fallback=False):
+    """True for a requested record, False for a different use, None if unmentioned."""
+    result=None
+    for clause in _CLAUSE.split(text):
+        if _CANCEL.fullmatch(clause.strip()):
+            result=False
+            continue
+        if fallback and _CREATE_DOCUMENT.search(clause) and not _MINUTES_DOCUMENT.search(clause):
+            return None
+        for match in _MINUTES_DOCUMENT.finditer(clause):
+            left=clause[:match.start()].strip()
+            right=clause[match.end():].strip().lstrip(':–—-').lstrip()
+            # A later source mention cannot undo a requested output. An
+            # explicit cancellation or a negative instruction still can.
+            wants=requested_record(left,right)
+            if wants or result is None or _DENY.search(left) or _RETRACTED.match(right):
+                result=wants
+    return result
+
+
+def complete_categories(text):
+    """The strict renderer always emits every category. Honour narrower requests."""
+    if not all(re.search(x,text,re.I) for x in _CATEGORIES):
+        return False
+    return not any(_CATEGORY_BAN.search(part) and any(re.search(x,part,re.I) for x in _CATEGORIES)
+                   for part in _CLAUSE.split(text))
+
+
+def originals(bindings,stages):
+    return tuple(k for k,b in bindings.items() if k!='task' and
+                 stages.get(b.get('step',{}).get('id'))=='prepare')
+
+
+def purpose(row,task=None,step=None):
+    """Resolve this output once. Unbound plan prose may only clarify a sole result."""
+    task=task or {}
+    plan=task.get('plan',{})
+    rows=plan.get('steps',())
+    sources=originals(step['bindings'],{r['id']:r.get('role') for r in rows}) if step is not None else ()
+    neutral=Purpose(False,False,sources)
+    if row.get('role')!='report':return neutral
+    local=[_QUOTED.sub(' ',row.get(k) or '').strip() for k in ('goal','expected')]
+    goal,expected=map(document,local)
+    minutes=goal if goal is not None else expected
+    outputs=plan.get('requirements',{}).get('deliverables',())
+    used={key for r in rows for key in r.get('depends',())}
+    sole=len(outputs)<=1 and all(r.get('id')==row.get('id') or r.get('role')=='prepare' or
+        r.get('id') in used or not (r.get('goal') or r.get('expected')) for r in rows)
+    # A generic task such as formatting may rely on the one confirmed output.
+    # Categories alone do not let an explicit table inherit a meeting policy.
+    if sole and minutes is None and _GENERIC.fullmatch(local[0]) and (
+            _GENERIC.fullmatch(local[1]) or all(re.search(x,local[1],re.I) for x in _CATEGORIES)
+            and not re.search(r'\b(?:table|таблиц\w*)\b',local[1],re.I)):
+        for text in (*outputs,task.get('goal','')):
+            text=_QUOTED.sub(' ',text or '')
+            if (minutes:=document(text,fallback=True)) is not None:
+                local.append(text)
+                break
+    if not minutes:return neutral
+    if sole and outputs and document(_QUOTED.sub(' ',outputs[0])) is True:
+        local.append(_QUOTED.sub(' ',outputs[0]))
+    text='\n'.join(local)
     lang=task.get('dialogue') or {}
-    if (row.get('role')!='report' or lang.get('response_language') not in LABELS or lang.get('output_language')
-            or len(task.get('files',()))!=1 or task.get('policy',{}).get('fields')):return False
-    text=' '.join([task.get('goal',''),row['goal'],row['expected'],*task['plan'].get('requirements',{}).get('deliverables',[])])
-    return bool(re.search(r'протокол|meeting minutes|meeting notes',text,re.I)
-                and re.search(r'решени|решил|decision',text,re.I)
-                and re.search(r'задач|поручени|кто что|action|assignment',text,re.I)
-                and re.search(r'вопрос|не реш|open|unresolved',text,re.I)
-                and not re.search(r'переведи|перефраз|translate|paraphrase|предложи|рекомендаци|'
-                                  r'\b(?:propose|suggest|recommendations?)\b',text,re.I))
+    eligible=(lang.get('response_language') in LABELS and not lang.get('output_language')
+              and len(task.get('files',()))==1 and not task.get('policy',{}).get('fields')
+              and complete_categories(text) and not _FREEFORM.search(text))
+    if eligible and step is not None:
+        eligible=len(sources)==1 and not step.get('output_format') and not step.get('output_schema')
+    return Purpose(True,eligible,sources)
+
+
+def meeting_report(row,task=None):
+    return purpose(row,task).minutes
+
+
+def requested(task,row):
+    return purpose(row,task).extract
+
+
+def protocol(step):
+    """Only the exact, unrendered saved template opts into classification."""
+    return step.get('system_prompt')==INSTRUCTION
 
 
 def statements(source):
@@ -45,10 +182,10 @@ def statements(source):
 
 def prepare(snapshot,step,values):
     """The persisted prompt pins this protocol. Existing freeform graphs are unchanged."""
-    if step.get('system_prompt')!=INSTRUCTION:return values
+    if not protocol(step):return values
     from .local_python.service import PythonFailure
     ctx=snapshot.get('graph',{}).get('task_context',{})
-    fields=[k for k,b in step['bindings'].items() if ctx.get('stages',{}).get(b.get('step',{}).get('id'))=='prepare']
+    fields=originals(step['bindings'],ctx.get('stages',{}))
     phrases=statements(values.get(fields[0])) if len(fields)==1 else []
     if not phrases:
         ru=ctx.get('dialogue',{}).get('response_language')=='ru'
@@ -76,13 +213,13 @@ def render(phrases,answer,language):
 
 
 def finish(run,step,saved):
-    if step.get('system_prompt')!=INSTRUCTION or saved['state']!='succeeded':return
+    if not protocol(step) or saved['state']!='succeeded':return
     from .process_runtime import value_for
     from .task_handoff import current_material
     snapshot=run['snapshot']
     ctx=snapshot['graph']['task_context']
     values=current_material(snapshot,step,{k:value_for(b,run) for k,b in step['bindings'].items()})
-    name=next(k for k,b in step['bindings'].items() if ctx['stages'].get(b.get('step',{}).get('id'))=='prepare')
+    name,=originals(step['bindings'],ctx['stages'])
     language=ctx['dialogue']['response_language']
     phrases=statements(values[name])
     text=render(phrases,saved['result'],language)

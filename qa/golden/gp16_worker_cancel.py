@@ -21,7 +21,10 @@ def pause(marker: str) -> int:
     import sys
     from pathlib import Path
     child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])
-    Path(marker).write_text(json.dumps({'pid':os.getpid(), 'child':child.pid}))
+    # Readers use existence as the ready signal. Publish both PIDs together.
+    pending = Path(marker).with_suffix('.tmp')
+    pending.write_text(json.dumps({'pid':os.getpid(), 'child':child.pid}))
+    pending.replace(marker)
     time.sleep(120)
     return 1
 

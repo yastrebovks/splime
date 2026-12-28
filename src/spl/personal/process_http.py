@@ -42,7 +42,7 @@ def register(app, service, body, envelope, prefix):
         value = await body(None)
         if 'kind' not in value or set(value) - {'kind', 'entity', 'task', 'version', 'profile'}:
             raise PythonFailure('invalid_schema', 422, 'Describe one supported operation and exact version.')
-        if (not isinstance(value['kind'], str) or value['kind'] not in {'function', 'agent', 'native', 'text', 'process'}
+        if (not isinstance(value['kind'], str) or value['kind'] not in {'function', 'agent', 'native', 'text', 'process', 'mcp'}
                 or any(value.get(key) is not None and not isinstance(value[key], str)
                        for key in ('entity', 'task', 'profile'))):
             raise PythonFailure('invalid_schema', 422, 'Choose an operation kind and its exact reference.')
@@ -54,7 +54,7 @@ def register(app, service, body, envelope, prefix):
 
     @app.get(prefix + '/processes/<entity>')
     async def process_get(entity):
-        return jsonify(envelope(await asyncio.to_thread(service.processes.get,
+        return jsonify(envelope(await asyncio.to_thread(service.processes.workspace_card,
             entity, version(request.args.get('version')))))
 
     @app.post(prefix + '/processes/<entity>/commands')
@@ -63,7 +63,20 @@ def register(app, service, body, envelope, prefix):
 
     @app.post(prefix + '/processes/<entity>/validate')
     async def process_validate(entity):
-        return jsonify(envelope(await asyncio.to_thread(service.processes.validate, entity, await body(None))))
+        value=await body(None)
+        result=await asyncio.to_thread(service.processes.validate,entity,value)
+        if value and value.get('inspect_text') is True:
+            from .process_prompts import preview
+            # Bind the answer to the owner's current draft, including edits
+            # committed by another client during graph validation.
+            current=await asyncio.to_thread(service.processes.get,entity)
+            revision=current['draft_revision']
+            expected=value.get('expected_revision',revision)
+            if type(expected) is not int or expected!=revision:
+                raise PythonFailure('process_conflict',409,'Review the current draft revision.')
+            result['draft_revision']=revision
+            result['text_instructions']=preview(result['graph'])
+        return jsonify(envelope(result))
 
     @app.post(prefix + '/processes/<entity>/diff')
     async def process_diff(entity):

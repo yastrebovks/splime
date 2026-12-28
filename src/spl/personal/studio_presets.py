@@ -245,7 +245,7 @@ class StudioPresets:
         if not steps: fail('Add a sequential step.', 'steps')
         earlier = {}; sample = {f['id']: f.get('default', False if f['type']=='boolean' else 0 if f['type']=='number' else '') for f in fields}
         for index, step in enumerate(steps):
-            if not isinstance(step,dict) or step.get('kind') not in KINDS-{'workflow'}: fail('Choose a supported sequential step.', 'steps')
+            if not isinstance(step,dict) or step.get('kind') not in (KINDS-{'workflow'})|{'mcp'}: fail('Choose a supported sequential step.', 'steps')
             sid = step.get('id', 'step')
             if config['kind']=='workflow' and (not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', sid) or sid in earlier): fail('Step IDs must be unique stable names.', 'steps')
             if step['kind']=='native':
@@ -269,6 +269,10 @@ class StudioPresets:
                 targets={}
                 if step['kind']=='agent':render_template(step.get('prompt','{{task}}'),sample,fields+[{'id':k,'type':'multiline'} for k in step.get('bindings',{}) if k not in seen])
                 output = {'type':'string'} if step['kind']=='agent' else {}
+                if step['kind']=='mcp':
+                    op=self.service.external_mcp.operation(step['entity'])
+                    targets=op['inputs'].get('properties',{})
+                    output=op['outputs']['result']
                 if step['kind']=='function':
                     try:
                         function=self.service.local_python.functions.get(step['entity'])
@@ -300,7 +304,7 @@ class StudioPresets:
 
     @staticmethod
     def output_schemas(step,schema=None):
-        if step['kind']=='function':return {'result':deepcopy(schema or {}),'json_text':{'type':'string'}}
+        if step['kind'] in ('function','mcp'):return {'result':deepcopy(schema or {}),'json_text':{'type':'string'}}
         if step['kind']=='text' and step.get('output_format')=='json':return {'result':{},'json_text':{'type':'string'}}
         if step['kind'] in {'text','agent'}:return {'text':{'type':'string'},'json_text':{'type':'string'}}
         result={'result':deepcopy(schema or {}),'json_text':{'type':'string'}}
@@ -314,7 +318,7 @@ class StudioPresets:
     def outputs(step, schema=None):
         if step['kind']=='text' and step.get('output_format')=='json':return {'result':'object','json_text':'text'}
         if step['kind'] in {'text','agent'}: return {'text':'text','json_text':'text'}
-        if step['kind']=='function': return {'result':'object','json_text':'text'}
+        if step['kind'] in ('function','mcp'): return {'result':'object','json_text':'text'}
         schema = schema or contract(step['task'])['$defs']['output']; result = {'result':'object','json_text':'text'}
         for key, spec in schema.get('properties', {}).items():
             if key in {'text','markdown','segments','pages'}: result['text']='text'
@@ -400,7 +404,7 @@ class StudioPresets:
         pins=[]
         for index,step in enumerate(steps):
             field_prefix='steps.'+str(index)+'.' if config['kind']=='workflow' else ''
-            if step['kind'] in {'function','agent'}:continue
+            if step['kind'] in {'function','agent','mcp'}:continue
             task='chat' if step['kind']=='text' else step['task'];chosen=step.get('profile','auto')
             known_input={key:(inputs or {}).get(binding['field']) if 'field' in binding else binding['value'] for key,binding in step.get('bindings',{}).items() if 'field' in binding or 'value' in binding}
             if chosen=='auto':
@@ -430,7 +434,7 @@ class StudioPresets:
             pins.append({'step':step.get('id'),'profile':chosen,'revision':profile['revision'],'placement_id':decision['id'],'placement':decision['placement']})
         return pins
 
-    def snapshot(self,entity,inputs,*,version=None,timeout=None,scheduled=False,override=None,draft=None):
+    def snapshot(self,entity,inputs,*,manual_process=False,version=None,timeout=None,scheduled=False,override=None,draft=None):
         item={'config':draft['editor']['config'],'name':draft['editor']['name'],'selected_version':0} if draft else self.get(entity,version)
         config=self.checked(override if override is not None else item['config']);values=input_values(config['fields'],inputs)
         # Reject incomplete native forms before accepting a root run. Future
@@ -455,6 +459,11 @@ class StudioPresets:
             if step['kind']=='agent':
                 # Also rejects unattended auto-approval of generated code.
                 dependencies.append(self.service.native_schedules.snapshot('agent',step['entity'],'Scheduled preset task',config['budgets']['seconds']) if scheduled else {'kind':'agent','entity':step['entity'],'pinned':self.service.agents._pin(self.service.agents.get(step['entity']))})
+            elif step['kind']=='mcp':
+                if scheduled or not manual_process:
+                    fail('Launch external tools in Studio.',code='mcp_confirmation',status=403)
+                op=self.service.external_mcp.operation(step['entity'])
+                dependencies.append(dict(kind='mcp',entity=step['entity'],identity=op['definition_identity']))
             elif step['kind']=='function':
                 f=self.service.local_python.functions.get(step['entity'])
                 if f['state']!='approved' or f.get('code_placement',{}).get('one_call'):fail('Choose an approved reusable Function version.','entity',code='approval_required',status=403)
@@ -475,7 +484,10 @@ class StudioPresets:
             p=self.service.local_ai.profile(pin['profile']);decision=self.service.placements.resolve(p)
             if p['revision']!=pin['revision'] or not decision or decision['id']!=pin['placement_id']:fail('A pinned model or placement changed. Review the dependency; no replacement was used.',code='preset_pin_changed',status=409)
         for dep in snapshot.get('dependencies',[]):
-            if dep['kind']=='function':
+            if dep['kind']=='mcp':
+                if self.service.external_mcp.operation(dep['entity'])['definition_identity']!=dep['identity']:
+                    fail('Review the MCP tool again.',code='mcp_revoked',status=403)
+            elif dep['kind']=='function':
                 f=self.service.local_python.functions.get(dep['entity'])
                 if f['state']!='approved' or any(f[k]!=dep[k] for k in ('execution_digest','source_digest')):fail('The exact approved Function is unavailable.',code='approval_required',status=403)
             else:
@@ -594,6 +606,10 @@ class StudioPresets:
         if kind=='native':
             request={'operation_id':saved['operation_id'],'task':step['task'],'profile':step['profile'],'input':bound,'options':step.get('options',{})}
             self.service.task_models.run(request,scope=('preset',run['id']),source=source,limits={'max_total_tokens':remaining},on_accepted=accepted)
+        elif kind=='mcp':
+            if not run['snapshot'].get('process_graph_version') or run['snapshot'].get('agent_context'):
+                fail('Launch external tools in Studio.',code='mcp_confirmation',status=403)
+            accepted(self.service.external_mcp.start(step['entity'],saved['operation_id'],bound,run['id'],review=True))
         elif kind=='function':
             f=self.service.local_python.functions.get(step['entity'])
             if (f.get('model_access') or {}).get('tokens',0)>remaining:fail('The remaining preset allowance cannot reserve this Function’s approved model budget. Increase the preset allowance or review a smaller Function version.',code='preset_token_budget',status=429)
@@ -663,26 +679,40 @@ class StudioPresets:
             else:
                 target=dict(backend='local',model=step['profile'])
                 settings=checked_settings(step.get('settings',{}),self.service.chats._profile(step['profile']),'local')
+            from .process_prompts import assemble
+            lang=run['snapshot'].get('dialogue')
+            chats=self.service.chats
             if not saved.get('chat_id'):
-                system=render_template(step.get('system_prompt',''),values,template_fields)
-                if step.get('output_format')=='json':system+='\nRequired output protocol: return one valid JSON value, with no code fence or surrounding commentary.'
-                elif step.get('output_format')=='text':system+='\nOutput format: plain text.'
-                chat=self.service.chats.create(
-                    {**target,'system_prompt':system,'context_window':settings['context_tokens']},
-                    studio_step=True)
-                saved['chat_id']=chat['id'];self.write('studio-run/'+run['id'],run)
-                # Store exactly the accepted settings; normal Chat runtime planning
-                # still enforces admission and consent on dispatch.
-                with self.service.chats.lock:
-                    stored=self.service.chats._read(chat['id'])
-                    if run['snapshot'].get('dialogue'):stored['internal_dialogue']=run['snapshot']['dialogue']
-                    stored['settings']=settings;stored['context_window']=settings['context_tokens'];self.service.chats._save(stored)
-            chat=self.service.chats.get(saved['chat_id'])
+                system,info=assemble(step,lang,values,template_fields)
+                chat=chats.create({**target,'system_prompt':system,'context_window':settings['context_tokens']},
+                                  studio_step=True,studio_config=(settings,lang,info))
+                saved['chat_id']=chat['id']
+                self.write('studio-run/'+run['id'],run)
+            else:
+                # Older snapshots could be interrupted after linking an empty
+                # private child but before recording settings. Never alter a turn.
+                with chats.lock:
+                    chat=chats._read(saved['chat_id'])
+                    if not chat['messages'] and not chat.get('studio_instruction'):
+                        if not chat.get('studio_step'):fail('Review this interrupted step before retrying.')
+                        system,info=assemble(step,lang,values,template_fields)
+                        from .chat import bounded,workload_limits
+                        chat.update(system_prompt=bounded(system,workload_limits(self.service)['instructions_bytes'],'System prompt'),
+                                    settings=settings,studio_instruction=info,context_window=settings['context_tokens'])
+                        if lang:chat['internal_dialogue']=lang
+                        chats._save(chat)
             if not chat['messages']:
                 chat=self.service.chats.send(chat['id'],{'text':prompt},token_limit=remaining)
             saved['child_id']=chat['id'];saved['state']='running';self.write('studio-run/'+run['id'],run)
 
     def _status(self,kind,saved,step=None):
+        if kind=='mcp':
+            row=self.service.external_mcp.status(saved['child_id'])
+            if row['state']=='awaiting_approval':
+                saved['mcp_review']={k:row[k] for k in ('url','tool','request','arguments')}
+            else:
+                saved.pop('mcp_review',None)
+            return row
         if kind=='native':return self.service.task_models.status(saved['child_id'])
         if kind=='function':
             r=self.service.local_python.task(saved['child_id'])
@@ -697,6 +727,7 @@ class StudioPresets:
             child=self.service.agents.status(saved['child_id'])
             return {**child,'result':child['answer']}
         chat=self.service.chats.get(saved.get('chat_id') or saved['child_id']);last=next((m for m in reversed(chat['messages']) if m['role']=='assistant'),{})
+        if 'instruction_receipt' in chat:saved['instruction_receipt']=chat['instruction_receipt']
         known=last.get('usage_confirmed',bool(last.get('input_tokens') or last.get('output_tokens')))
         dispatched=last.get('native_dispatch_started',bool(last.get('content'))) or bool((last.get('context_preparation') or {}).get('generation_id'))
         reserved=last.get('token_reservation',chat.get('context',{}).get('used',0)+chat.get('settings',{}).get('max_tokens',0))
@@ -713,6 +744,12 @@ class StudioPresets:
         with self.lock:
             run=self.run(entity)
             if run['end_confirmed']:return run
+            # Once an external receipt is indeterminate there is no local
+            # operation to cancel, and the remote side has no rollback API.
+            if run['state']=='outcome_unknown' and any(
+                    step['state']=='unknown' and run['snapshot'].get('process_steps',{}).get(
+                        step['id'],{}).get('operation',{}).get('kind')=='mcp' for step in run['steps']):
+                return run
             paused=run['state']=='paused'
             run['cancel_requested']=True;run['state']='cancelling';self.write('studio-run/'+entity,run)
             if paused:
@@ -722,7 +759,7 @@ class StudioPresets:
             steps=run['snapshot']['config'].get('steps',[]) if run['snapshot']['config']['kind']=='workflow' else [run['snapshot']['config']]
             for saved,step in zip(run['steps'],steps):
                 if saved['child_id'] and not saved['end_confirmed']:
-                    kind=step['kind'];controller=self.service.task_models if kind=='native' else self.service.local_python if kind=='function' else self.service.agents if kind=='agent' else self.service.chats
+                    kind=step['kind'];controller=self.service.external_mcp if kind=='mcp' else self.service.task_models if kind=='native' else self.service.local_python if kind=='function' else self.service.agents if kind=='agent' else self.service.chats
                     (controller.stop if kind=='text' else controller.cancel)(saved['child_id'])
             return run
 
@@ -740,7 +777,7 @@ class StudioPresets:
             saved=run['steps'][index]
             saved.setdefault('attempts',[]).append({k:deepcopy(v) for k,v in saved.items() if k!='attempts'})
             for key in ('media','owner_results','provenance','actual_input','error','queue_reason','model_plan'):saved.pop(key,None)
-            saved.update(operation_id=new_id(),state='pending',child_id=None,end_confirmed=False,result=None);saved.pop('chat_id',None);saved.pop('settled',None);saved.pop('dispatch_counted',None)
+            saved.update(operation_id=new_id(),state='pending',child_id=None,end_confirmed=False,result=None);saved.pop('chat_id',None);saved.pop('instruction_receipt',None);saved.pop('settled',None);saved.pop('dispatch_counted',None)
             if body.get('budgets'):
                 candidate=deepcopy(run['snapshot']['config']);candidate['budgets']=body['budgets'];self.checked(candidate)
                 if candidate['budgets']['tokens']<=run['usage']['tokens'] or candidate['budgets']['calls']<=run['usage']['calls']:fail('The reviewed limits need room for the next step. Completed usage stays charged.')

@@ -492,19 +492,62 @@ def context_for(service,task,step):
     return dict(step,_stream=large,_preserve=tabular and task.get('policy',{}).get('preserve_population'),_reselect=replacing,_sole=len(task['plan']['steps'])==1,_prior=bool(previous)),fields,previous
 
 
-def lookup(service, task, step, *, query=None,offset=0):
+def lookup(service, task, step, *, query=None,offset=0,policy=None,refresh=False):
     need = {k:step[k] for k in ('goal','recommendation','units','period','purpose') if k in step}
     if step.get('output'):need['outputs']=[step['output']]
     prior=task['searches'].get(step['id'],{})
     revision=digest([task['id'],task['edition'],step,[f['field'] for f in task['files']],
                      {sid:op['key'] for sid,op in task['choices'].items()}])
-    return discover(service,need,revision,stage=context_for(service,task,step),query=query,
-                    offset=offset,known=prior.get('known',[]))
+    from .task_discovery import PROOF_VERSION
+    legacy=bool(prior and (prior.get('proof_version')!=PROOF_VERSION or prior.get('legacy_review')))
+    if legacy:
+        prior={}
+    page=discover(service,need,revision,stage=context_for(service,task,step),query=query,
+                    offset=offset,known=prior.get('known',[]),policy=policy,
+                    prior_snapshot=prior.get('info_snapshot'),prior_evidence={k:v for k,v in prior.get('evidence',{}).items()
+                        if not (refresh and v.get('review'))},
+                    prior_count=prior.get('count') if prior.get('query')==query else None)
+    if legacy and not refresh:
+        page.update(review_required=True,legacy_review=True,proof=None,status='incomplete')
+    return page
+
+
+def browse_page(service,task,step,previous,body):
+    offset=body.get('offset',0)
+    if type(offset) is not int or offset<0:
+        error('Invalid search offset.')
+    if 'navigation' not in body:
+        # The legacy command explicitly browses a string (including '').
+        query=body.get('query','')
+        if not isinstance(query,str) or len(query)>160:
+            error('Enter a shorter search.')
+        if previous.get('query')!=query:offset=0
+        return lookup(service,task,step,query=query,offset=offset)
+
+    direction=body['navigation']
+    if (direction not in ('auto','next','previous') or 'query' in body or 'offset' in body
+            or not previous.get('proof') or previous.get('stale') or body.get('proof')!=previous['proof']):
+        error('Review the displayed search results.','task_search_stale')
+    current=current_page(service,task,step)
+    if current['proof']!=previous['proof']:
+        current['stale']=True
+        return current
+    if direction=='auto':
+        return lookup(service,task,step,policy=previous.get('policy',1))
+    start=current['offset']
+    if direction=='next':
+        if not current['has_more']:error('There is no next page.')
+        offset=start+len(current['items'])
+    else:
+        if not start:error('There is no previous page.')
+        offset=max(0,start-8)
+    return lookup(service,task,step,query=current.get('query'),offset=offset,policy=previous.get('policy',1))
 
 
 def current_page(service,task,step):
     prior=task['searches'][step['id']]
-    return lookup(service,task,step,query=prior.get('query'),offset=prior.get('offset',0))
+    return lookup(service,task,step,query=prior.get('query'),offset=prior.get('offset',0),
+                  policy=prior.get('policy',1))
 
 
 def downstream(task,sid):
@@ -935,11 +978,9 @@ def command(chats,entity,body):
             sid=step['id']
             previous=task['searches'][sid]
             if action=='browse':
-                query=body.get('query','')
-                offset=body.get('offset',0)
-                if not isinstance(query,str) or len(query)>160 or type(offset) is not int or offset<0:
-                    error('Enter a shorter search.')
-                page=lookup(service,task,step,query=query,offset=offset)
+                page=browse_page(service,task,step,previous,body)
+            elif action=='refresh':
+                page=lookup(service,task,step,query=previous.get('query'),offset=previous.get('offset',0),refresh=True)
             else:
                 page=current_page(service,task,step)
             task['searches'][sid]=page
@@ -949,6 +990,8 @@ def command(chats,entity,body):
                 choice=offered(page,body.get('key'))
                 if not page['proof'] or previous['proof']!=page['proof']:
                     page['stale']=True
+                    if previous.get('info_snapshot')!=page.get('info_snapshot'):
+                        page['description_changed']=True
                     if shown and not choice and page['proof']:
                         page['unavailable_choice']=shown['name']
                 elif shown is None or choice is None:

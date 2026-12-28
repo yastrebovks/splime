@@ -1,10 +1,11 @@
 /** Reconcile trusted rendered HTML while retaining unchanged DOM and user state. */
-export function patchContent(root, html) {
+export function patchContent(root, html, prepare) {
   const document = root.ownerDocument, active = document.activeElement;
   const selection = document.getSelection();
   const range = selection?.rangeCount ? {anchor:selection.anchorNode,anchorOffset:selection.anchorOffset,focus:selection.focusNode,focusOffset:selection.focusOffset} : null;
   const template = document.createElement('template');
   template.innerHTML = html;
+  prepare?.(template.content);
   patchChildren(root, template.content);
   if (active?.isConnected && document.activeElement !== active) active.focus({preventScroll:true});
   if (range?.anchor?.isConnected && range?.focus?.isConnected) {

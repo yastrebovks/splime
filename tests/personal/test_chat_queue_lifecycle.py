@@ -349,10 +349,16 @@ def test_explicit_reconfigure_uses_reviewed_settings_with_original_input(accepte
 def test_context_full_file_retry_keeps_frozen_retry_distinct_from_reviewed_larger_context(accepted_chat):
     from .test_chat_files import upload
     x=accepted_chat
+    # This synthetic backend has no weights. Pin its capability explicitly,
+    # independent of the initial, smaller conversation configuration.
+    model=x.chat['model']
+    x.s.chats.facts[model]={'context_tokens':8192}
+    x.s.chats.update(x.chat['id'],{'settings':{'context_tokens':4096,'max_tokens':1365}})
     file=upload(x.s.media,b'Complete original document.','review.txt',('owner',x.s.store.owner_id))
     first=x.s.chats.send(x.chat['id'],{'text':'Analyze this file.','attachments':[file['media_ref']]})
     old=first['active'];snapshot=deepcopy(first['messages'][-1]['accepted_request'])
     original_configuration=deepcopy(x.calls[0][1]['configuration'])
+    assert original_configuration['context_tokens']==4096
     x.records[old].update(state='failed',request_end_confirmed=True,error_code='chat_context_full')
     x.s.chats.update(x.chat['id'],{'settings':{'context_tokens':8192,'max_tokens':1365}})
     frozen=x.s.chats.send(x.chat['id'],{'retry':True,'request_id':old,'operation_id':new_id()})
@@ -368,3 +374,12 @@ def test_context_full_file_retry_keeps_frozen_retry_distinct_from_reviewed_large
     assert [m['role'] for m in current['messages']]==['user','assistant','assistant','assistant']
     ref=accepted['messages'][-1]['attachments'][0]
     with x.s.media.opened(ref,('chat',x.chat['id'])) as (stream,_):assert stream.read()==b'Complete original document.'
+
+
+def test_unverified_context_cannot_be_enlarged(accepted_chat):
+    x=accepted_chat
+    x.s.chats.facts[x.chat['model']]={'context_tokens':None}
+    with pytest.raises(PythonFailure,match='invalid_chat_settings'):
+        x.s.chats.update(x.chat['id'],{'settings':{'context_tokens':8192,'max_tokens':1365}})
+    assert not x.calls
+    assert x.s.chats.get(x.chat['id'])['settings']['context_tokens']<=4096

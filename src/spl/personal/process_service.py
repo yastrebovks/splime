@@ -11,7 +11,7 @@ from threading import RLock
 from .validation import new_id, validate, digest
 from .local_python.service import PythonFailure
 from .studio_presets import fail, input_values, field_schema, native_config
-from .process_graph import (FORMAT, empty_graph, checked_graph, expand_graph,
+from .process_graph import (FORMAT, MAX_PARALLELISM, branch_limit, empty_graph, checked_graph, expand_graph,
                             to_pipeline, from_pipeline, affected, named, binding)
 
 
@@ -139,7 +139,9 @@ class ProcessService:
                     'inputs':{'type':'object', 'properties':{f['id']:field_schema(f) for f in item['graph']['fields']}, 'required':[f['id'] for f in item['graph']['fields'] if f.get('required')], 'additionalProperties':False},
                     'file_ports':[f['id'] for f in item['graph']['fields'] if f['type']=='file'],
                     'outputs':{k:v['schema'] for k,v in item['graph']['outputs'].items()}, 'requirements':[]}
-        if kind == 'function':
+        if kind == 'mcp':
+            result=self.service.external_mcp.operation(entity)
+        elif kind == 'function':
             item = self.service.local_python.functions.get(entity)
             result = {'kind':kind, 'entity':entity, 'version':item['version'], 'name':item['name'], 'state':item['state'], 'available':item['state']=='approved',
                       'inputs':deepcopy(item['input_schema']), 'outputs':{'result':deepcopy(item.get('output_schema') or {}), 'json_text':{'type':'string'}},
@@ -190,6 +192,9 @@ class ProcessService:
         for a name filter, without rewriting immutable versions on a read.
         """
         needle = query.casefold()
+        for server,tool in self.service.external_mcp.catalog():
+            if needle in (server['name']+' '+tool['name']+' mcp').casefold():
+                yield {'kind':'mcp','entity':tool['id'],'version':1}
         for kind, table in (('function', 'function_versions'), ('agent', 'agent_versions')):
             with self.store.transaction() as c:
                 rows = c.execute(f"""SELECT id, json_extract(body,'$.name') FROM {table}
@@ -238,6 +243,21 @@ class ProcessService:
 
     def _plan(self, graph, entity='root'):
         return expand_graph(checked_graph(graph, self._describe, self.get), self._describe, self.get, namespace=entity)
+
+    def workspace_card(self, entity, version=None):
+        card = self.get(entity, version)
+        if version is None:
+            return card
+        limit = 1
+        steps = card['graph']['steps']
+        if len(steps) > 1 or any(step['kind'] == 'process' for step in steps):
+            try:
+                limit = branch_limit(self._plan(card['graph'], entity))
+            except PythonFailure:
+                # History stays readable after a grant is revoked. Launch
+                # independently validates every live dependency.
+                limit = 1
+        return {**card, 'branch_limit': limit}
 
     def validate(self, entity, body=None):
         item = self.get(entity); graph = (body or {}).get('graph', item['graph']); plan = self._plan(graph, entity)
@@ -297,9 +317,16 @@ class ProcessService:
         if agent_context is not None: request['agent_context']=deepcopy(agent_context)
         version=item.get('selected_version')
         plan=self._plan(item['graph'], entity)
+        parallelism = body.get('parallelism', 1)
+        if type(parallelism) is not int or not 1 <= parallelism <= MAX_PARALLELISM:
+            fail('Choose between 1 and 4 concurrent branches.', code='process_parallelism')
+        if parallelism > 1 and (scheduled or agent_context is not None or body.get('step_review')):
+            fail('Parallel branches require a manual run without step review.', code='process_parallelism')
         if not plan['order']: fail('Add an operation before running this process.', code='process_empty')
         from .remote_profiles import external
         destinations=sorted({s['profile'] for s in plan['graph']['steps'] if external(s.get('profile'))})
+        if any(s['kind']=='mcp' for s in plan['graph']['steps']) and (scheduled or agent_context is not None):
+            fail('External tools require a manual run in Studio.',code='mcp_confirmation',status=403)
         if destinations:
             if scheduled or agent_context is not None or body.get('remote_profiles')!=destinations:
                 fail('Review the external text steps and confirm their destinations for this run in Studio.',
@@ -322,12 +349,16 @@ class ProcessService:
         config = {'kind':'workflow','fields':deepcopy(item['graph']['fields']),'steps':steps,'budgets':deepcopy(item['graph']['budgets'])}
         if agent_context:
             config['budgets'] = {key:min(amount,agent_context['budgets'][key]) for key,amount in config['budgets'].items()}
-        snapshot = self.studio.snapshot(entity, values, scheduled=scheduled, timeout=timeout, draft={'editor':{'name':item['name'],'config':config}})
+        snapshot = self.studio.snapshot(entity, values, manual_process=True, scheduled=scheduled, timeout=timeout, draft={'editor':{'name':item['name'],'config':config}})
         if destinations:snapshot['remote_profiles']=destinations
         snapshot.update(process_graph_version=1, process_id=entity, process_version=version, graph=deepcopy(item['graph']), expanded_graph=deepcopy(plan['graph']),
                         source_inputs=raw_inputs, source_provenance=sources.snapshot_inputs(raw_inputs) if sources else [], process_steps=metadata, public_outputs=deepcopy(plan['graph']['outputs']),
-                        execution_mode='sequential dependency order', replay_policy='explicit only', view_manifest_version=1,
+                        parallelism=parallelism,
+                        execution_mode='bounded parallel branches' if parallelism>1 else 'sequential dependency order', replay_policy='explicit only', view_manifest_version=1,
                         process_request_digest=digest(request))
+        if any(step['kind']=='text' for step in steps):
+            from .process_prompts import VERSION
+            snapshot['text_instruction_version']=VERSION
         if plan['graph'].get('task_context'):
             snapshot['dialogue']=deepcopy(plan['graph']['task_context']['dialogue'])
             from .task_conditions import check

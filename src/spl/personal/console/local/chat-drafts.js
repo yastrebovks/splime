@@ -1,5 +1,6 @@
 // A single compare-and-set covers text, attachments, the edit target and
 // the suspended next message. Plain text retains its full byte budget.
+import {clearModelDraft} from './model-selector.js';
 const marker='@splime/composer/2:';
 function files(list){
  return (list||[]).map(m=>Object.fromEntries(['media_ref','name','filename','media_type','bytes','duration_s','width','height','inputField','inputVersion','selection'].filter(k=>m[k]!=null).map(k=>[k,m[k]])));
@@ -52,7 +53,7 @@ export function formKey(task){
 }
 /** Event-driven owner drafts in the existing private, revisioned input store. */
 export class ChatDrafts {
- constructor(screen){this.s=screen;this.records=new Map();this.readyChat=null;this.disposed=false;}
+ constructor(screen){this.gone=new Set();this.s=screen;this.records=new Map();this.readyChat=null;this.disposed=false;}
  enabled(){const id=this.s.client.session?.installation_id;if(!this.installation&&id)this.installation=id;return !this.disposed&&!!id&&id===this.installation;}
  scope(kind,chat=this.s.current?.id){
   if(kind==='text')kind='composer-v2';
@@ -65,7 +66,17 @@ export class ChatDrafts {
   row.reading=(async()=>{const saved=await this.s.client.call('/input-drafts/'+encodeURIComponent(scope));if(typeof saved?.text!=='string'||!Number.isInteger(saved.revision))throw Error('draft_read_unconfirmed');row.revision=saved.revision;if(!row.dirty)row.text=saved.text;row.loaded=true;return row;})();
   try{return await row.reading;}finally{row.reading=null;}
  }
- queue(kind,text,chat=this.s.current?.id){if(!this.enabled()||!chat)return;const row=this.record(this.scope(kind,chat));if(row.text===text&&(row.dirty||row.loaded))return;row.text=text;row.dirty=true;clearTimeout(row.timer);row.timer=setTimeout(()=>{row.timer=null;this.save(row);},180);this.notify(chat);}
+ deleted(chat){
+  this.gone.add(chat);
+  for(const k of ['from','dictation','settings','speech','send','workspace'])clearModelDraft(this.s.client,'chat',k+':'+chat);
+  this.s.sendReceipts?.delete(chat);
+  for(const row of this.records.values())if(row.scope.startsWith('chat-'+chat+'-')){
+   clearTimeout(row.timer);row.timer=null;row.deleted=true;row.error='Chat deleted. Copy the text to keep it.';row.compare=null;
+   if(row.scope===this.savedScope)this.savedScope=null;
+  }
+ }
+ issue(){return this.records.get(this.scope('text'));}
+ queue(kind,text,chat=this.s.current?.id){if(!this.enabled()||!chat||this.gone.has(chat))return;const row=this.record(this.scope(kind,chat));if(row.text===text&&(row.dirty||row.loaded))return;row.text=text;row.dirty=true;if(row.conflict)return;clearTimeout(row.timer);row.timer=setTimeout(()=>{row.timer=null;this.save(row);},180);this.notify(chat);}
  notify(chat){if(this.redraw)return;this.redraw=true;queueMicrotask(()=>{this.redraw=false;if(this.enabled()&&this.s.current?.id===chat&&this.s.h.route?.().startsWith('chat/'))this.s.h.render();});}
  async flushComposer(){
   this.snapshot();
@@ -73,19 +84,34 @@ export class ChatDrafts {
   if(row)await this.save(row);
  }
  snapshot(){if(!this.enabled()||this.s.current?.id!==this.readyChat||this.s.busy)return;this.queue('text',composerDraft(this.s));}
- async save(row){if(!this.enabled()||!row.dirty||row.saving)return;clearTimeout(row.timer);row.timer=null;row.saving=true;const installation=this.s.client.session.installation_id;
+ async save(row){if(!this.enabled()||!row.dirty||row.saving||row.conflict||row.deleted)return;clearTimeout(row.timer);row.timer=null;row.saving=true;const installation=this.s.client.session.installation_id;
   try{const unseen=!row.loaded;
    await this.read(row.scope);
    // A form created since the initial page read has no known base revision.
    if(unseen&&row.revision&&row.dirty)throw {code:'revision_conflict'};
-   if(!this.enabled()||this.s.client.session?.installation_id!==installation)return;const text=row.text;
+   if(!this.enabled()||row.deleted||this.s.client.session?.installation_id!==installation)return;const text=row.text;
    const saved=await this.s.client.call('/input-drafts/'+encodeURIComponent(row.scope),{method:'PUT',body:{expected_revision:row.revision,text}});
+   if(row.deleted||!this.enabled())return;
    if(!Number.isInteger(saved?.revision))throw Error('draft_save_unconfirmed');row.revision=saved.revision;row.error='';row.dirty=row.text!==text;
    if(!this.disposed&&row.scope===this.scope('text')&&!row.dirty){
     clearTimeout(this.hideSaved);this.savedScope=text?row.scope:null;
     if(text)this.hideSaved=setTimeout(()=>{this.savedScope=null;if(!this.disposed&&row.scope===this.scope('text'))this.notify(this.readyChat);},2200);
    }
-  }catch(error){row.error=error.code==='revision_conflict'||error.status===409?'This draft changed in another tab. Copy your text before reloading; the saved version was kept.':error.publicMessage||'Draft save is unconfirmed. Keep this tab open or copy your text before reloading.';}
+  }catch(error){
+   const chat=row.scope.slice(5,41);
+   if(error.code==='missing_entity'||error.status===404)this.deleted(chat);
+   else if(error.code==='revision_conflict'||[409,412].includes(error.status)){
+    row.conflict=true;clearTimeout(row.timer);row.timer=null;
+    row.error='This draft changed in another tab. Copy your text before reloading.';
+    try{
+     const saved=await this.s.client.call('/input-drafts/'+encodeURIComponent(row.scope));
+     if(!row.deleted&&this.enabled())row.compare=unpack(saved.text).text;
+    }catch(readError){
+     if(readError.code==='missing_entity'||readError.status===404)this.deleted(chat);
+     else if(!readError.code&&!readError.status&&!(readError instanceof SyntaxError)&&readError.message!=='draft_read_unconfirmed')throw readError;
+    }
+   }else row.error=error.publicMessage||'Draft save is unconfirmed. Keep this tab open or copy your text before reloading.';
+  }
   finally{row.saving=false;if(!this.disposed){if(row.dirty&&!row.error&&!row.timer)row.timer=setTimeout(()=>{row.timer=null;this.save(row);},0);if(this.s.current?.id===this.readyChat&&this.s.h.route?.().startsWith('chat/'))this.s.h.render();}}
  }
  async restore(chat,valid=()=>true,preserve=false){

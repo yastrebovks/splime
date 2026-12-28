@@ -93,10 +93,41 @@ export function releaseEditor(screen){
  screen.observed=null;
 }
 
+// The first action must fit inside the transcript itself. The composer
+// and the return button can take space without changing window.innerHeight.
+export function choiceAction(panel){
+ if(panel?.dataset?.phase!=='choose')return;
+ return [...panel.querySelectorAll('.solve-option button[data-chat="solve-use"],.solve-create button[data-chat="solve-create"],.solve-create button[data-chat="solve-helper"]')]
+   .find(el=>!el.disabled&&el.getClientRects().length);
+}
+export function revealChoice(node,button){
+ const frame=node.getBoundingClientRect(),rect=button.getBoundingClientRect();
+ const viewport=globalThis.visualViewport;
+ const top=Math.max(frame.top,viewport?.offsetTop||0)+8;
+ let bottom=Math.min(frame.bottom,viewport?viewport.height+viewport.offsetTop:innerHeight);
+ for(const selector of ['.chat-composer','[data-chat="jump"]']){
+  const cover=document.querySelector(selector)?.getBoundingClientRect();
+  if(cover?.height&&cover.top>top&&cover.left<rect.right&&cover.right>rect.left)bottom=Math.min(bottom,cover.top);
+ }
+ bottom-=10;
+ const option=button.closest('.solve-option');
+ const cue=option?.querySelector('.warning')||option?.querySelector('.option-title')||button;
+ const start=cue.getBoundingClientRect().top;
+ if(rect.bottom>bottom||rect.top<top||start<top&&rect.bottom-start<=bottom-top){
+   node.scrollTop+=Math.max(rect.bottom-bottom,Math.min(start-top,0));
+ }
+}
+
 export function reveal(node){
  const question=node?.querySelector?.('.chat-question')||node?.querySelector?.('[data-review-anchor]');
  if(question){
   const frame=node.getBoundingClientRect();
+  const pick=choiceAction(question);
+  if(pick){
+   node.scrollTop+=question.getBoundingClientRect().top-frame.top-12;
+   revealChoice(node,pick);
+   return;
+  }
   const first=question.querySelector?.('.decision-summary .term-line,.decision-output');
   const action=question.querySelector?.('[data-chat="solve-approve"]');
   let top=question.getBoundingClientRect().top-14;

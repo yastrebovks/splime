@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {markdown} from './markdown.js';
 import {escapeText as e} from './client.js';
 
@@ -20,5 +21,5 @@ export function resultAnswerView(value,options={}){
  const answer=answerView(value,options);
  if(!answer)return '';
  const mixed=value&&typeof value==='object'&&Object.keys(value).some(key=>!['markdown','text','answer'].includes(key));
- return answer+(mixed?`<details><summary>Structured result data</summary><pre class="local-text">${e(JSON.stringify(value,null,2))}</pre></details>`:'');
+ return answer+(mixed?`<details><summary>${interfaceText("Structured result data")}</summary><pre class="local-text">${e(JSON.stringify(value,null,2))}</pre></details>`:'');
 }

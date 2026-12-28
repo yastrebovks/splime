@@ -617,3 +617,45 @@ html[data-theme=dark] :is(.plan-event.is-wait,.plan-control-note){--tone:#9acaff
  .task-journey .solve-replay .flow-files .flow-slot {margin-top:4px}
  .task-journey .solve-replay .run-config>summary {padding-block:6px}
 }
+
+.personal-density .network-settings {max-width:850px;min-width:0;overflow-wrap:anywhere}
+.personal-density .network-fields {border:0;padding:0;margin:0;min-width:0;display:grid;gap:14px}
+.personal-density .network-fields legend {padding:0 0 12px;font-size:1.15rem;font-weight:650}
+.personal-density .network-settings p {margin:0;color:var(--muted);line-height:1.55}
+.personal-density .network-settings p[role=alert] {color:var(--rose)}
+.personal-density .network-opt {display:flex;gap:10px;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.personal-density .network-opt input {width:18px;min-width:18px;height:18px;accent-color:var(--cyan)}
+.personal-density .network-server {border:1px solid var(--line);border-radius:14px;display:grid;gap:12px;padding:16px;min-width:0}
+.personal-density .network-tool {display:flex;align-items:baseline;flex-wrap:wrap;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
+.personal-density .network-tool details {min-width:0;flex:1 1 240px;max-width:100%}
+.personal-density .network-tool summary {cursor:pointer;font-weight:600}
+.personal-density .network-settings pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
+.personal-density .network-settings .local-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.personal-density .network-settings .local-form label {display:grid;gap:6px;min-width:0}
+.personal-density .network-settings :is(input:not([type=checkbox]),select) {min-width:0;width:100%;min-height:42px}
+.personal-density .local-stack .network-settings fieldset.network-layout.network-fields {padding:0;border:0;margin:0;min-inline-size:0;gap:12px}
+.personal-density .network-settings :is(input,button,select,summary){scroll-margin-block:72px 90px}
+@media(max-width:540px){
+ .personal-density .local-stack .network-settings fieldset.network-layout.network-fields {gap:10px}
+ .personal-density .network-settings .local-form {gap:10px}
+ .personal-density .network-settings .local-actions .button {min-height:44px}
+}
+.personal-density .network-settings .network-layout legend {padding:0;margin:0 0 12px;color:var(--text)}
+.personal-density .network-state {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem}
+.personal-density .network-state span {background:var(--ui-tint);color:var(--cyan);padding:5px 10px;border-radius:8px}
+.personal-density #proxy-unsaved {color:var(--amber);font-weight:500}
+.personal-density .network-settings [role=status]:not(:empty) {background:var(--ui-tint);border-radius:10px;padding:12px;margin-bottom:16px}
+.personal-density .network-settings .network-opt input[type=checkbox]{width:18px;height:18px;min-height:18px;flex:0 0 18px}
+.personal-density .network-settings #proxy-port {max-width:none}
+
+.personal-density .process-mcp-review {min-width:0;overflow-wrap:anywhere;display:grid;gap:12px}
+.personal-density .process-mcp-review :is(h3,h4,p,pre){margin:0}
+.personal-density .process-mcp-review pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;max-width:100%;min-width:0}
+.personal-density .process-mcp-review + .run-summary {margin-top:var(--personal-section-gap)}
+.personal-density .process-mcp-review .local-actions {gap:10px;flex-wrap:wrap}
+.personal-density .network-settings [role=alert] {margin-bottom:10px;scroll-margin-block:80px}
+.personal-density .network-settings [data-network=reload] {margin-bottom:14px}
+@media(max-width:540px){
+ .personal-density .process-mcp-review .button {min-height:44px}
+ .personal-density .process-mcp-review .local-actions {display:grid;grid-template-columns:1fr}
+}

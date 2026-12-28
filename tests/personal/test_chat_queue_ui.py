@@ -154,3 +154,16 @@ for(const [scope,decision] of [['transcript','cancel'],['transcript','close'],['
  else if(restored!==1||document.activeElement!==current)throw Error('Review '+decision+' lost the initiating '+scope+' control after rerender');
  s.retire();
 }''')
+
+
+def test_loading_turn_has_distinct_actions_for_one_accepted_target():
+    js('''const {queueDetails,stopControl}=await import(ROOT_URI+'/chat-queue.js');
+const m={id:'turn',role:'assistant',request_id:'req',state:'loading'};
+const c={backend:'remote',id:'chat',active:'req',messages:[m]};
+for (const [lang,cardName,composerName] of [['en','Stop this response','Stop response'],['ru','Остановить этот ответ','Остановить ответ'],['de','Diese Antwort stoppen','Antwort stoppen']]) {
+ c.dialogue={response_language:lang};
+ const card=queueDetails(m,c,{}),composer=stopControl(c,{});
+ for(const [html,label] of [[card,cardName],[composer,composerName]])
+  if(!html.includes('aria-label="'+label+'"')||!html.includes('title="'+label+'"')||!html.includes('data-request-id="req"'))throw Error('Wrong stop control '+html);
+ if(card.includes('aria-label="'+composerName+'"'))throw Error('Ambiguous stop during loading');
+}''')

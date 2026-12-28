@@ -68,7 +68,7 @@ def nullable(spec):
     return spec.get('type') == 'null' or any(nullable(part) for part in spec.get('anyOf', [])) or ('enum' in spec and None in spec['enum'])
 
 
-def inspect_source(value: Any, *, limits=None) -> dict[str, Any]:
+def inspect_source(value: Any, *, limits=None, preview=False) -> dict[str, Any]:
     if type(value) is not dict or set(value) != {'text', 'entrypoint'}:
         raise PersonalError(ErrorCode.INVALID_SCHEMA)
     from .workload_limits import current
@@ -123,8 +123,13 @@ def inspect_source(value: Any, *, limits=None) -> dict[str, Any]:
                           'input_schema': {'type': 'object', 'properties': properties,
                                            'required': required, 'additionalProperties': False},
                           'output_schema': output})
+        if preview:
+            from .function_info import hints
+            functions[-1]['preview']=hints(function,properties,output)
     names = [f['name'] for f in functions]
     selected = selected if selected in names else names[0] if len(names) == 1 else None
+    if preview and names.count(selected)!=1:
+        for item in functions:item.pop('preview',None)
     return {'functions': functions, 'selected': selected, 'diagnostic': None}
 
 

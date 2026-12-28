@@ -164,6 +164,8 @@ class LocalService:
             self.native_models = NativeInference(self)
             from .local_ai import LocalAI
             self.local_ai = LocalAI(self)
+            from .external_mcp import ExternalMCP
+            self.external_mcp=ExternalMCP(self)
             from .agents import Agents
             self.agents = Agents(self)
             from .model_api import ModelAPI
@@ -236,7 +238,7 @@ class LocalService:
                 for event in list(inference.cancels.values()):event.set()
             # Independent shutdown callbacks all get a chance. Opaque blocked
             # callbacks retain their Thread handles and every dependency below.
-            names=('telemetry','chats','search','model_api','agents','registry_mcp','task_models','task_setup','local_ai','native_models','local_python','media','mcp','qualification_attempts','scheduler','engine','context','inference')
+            names=('telemetry','chats','search','model_api','agents','external_mcp','registry_mcp','task_models','task_setup','local_ai','native_models','local_python','media','mcp','qualification_attempts','scheduler','engine','context','inference')
             errors=self._closers86.close([(n,getattr(self,n,None))for n in names])
             if not errors:
                 errors=self._closers86.close([('models',getattr(self,'models',None))])

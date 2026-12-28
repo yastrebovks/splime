@@ -18,7 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'qa/golden'))
-from cluster_support import Services, http, port
+from cluster_support import Services, http, port, worker_witness
 
 
 def wait(read, predicate, seconds=30):
@@ -63,6 +63,7 @@ def client(args):
                 '--port', str(p), '--home', str(home)], stdout=log, stderr=subprocess.STDOUT,
                 env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), start_new_session=True)
             self.children.append(proc)
+            self.owned[proc.pid] = worker_witness(proc, proc.args)
             def ready():
                 from urllib.error import URLError
                 try:
@@ -179,7 +180,9 @@ def migration(args):
                         if c in value: value[c] = None
                 db.execute(sql, [value[c] for c in columns])
         old_status = json.loads(run(old, 'migrate', '--home', str(home), '--check').stdout)
-        assert old_status['before_version'] == old_status['target_version'] == 49, old_status
+        previous = int(args.old_schema)
+        target = json.loads((ROOT / 'release-contract.json').read_text())['server_schema_target']
+        assert old_status['before_version'] == old_status['target_version'] == previous < target, old_status
         before = snapshot(database)
         assert all(before[k] for k in ['users','libraries','objects','object_versions','remote_runs'])
         with sqlite3.connect(database) as db:
@@ -189,14 +192,15 @@ def migration(args):
         with sqlite3.connect(database) as src, sqlite3.connect(backup) as dst:
             src.backup(dst)
         dry = json.loads(run(new, 'migrate', '--home', str(home), '--check').stdout)
-        assert dry['before_version'] == 49 and dry['target_version'] == 54
+        assert dry['before_version'] == previous and dry['target_version'] == target
         start = time.monotonic()
         forward = json.loads(run(new, 'migrate', '--home', str(home), '--apply').stdout)
         seconds = time.monotonic() - start
-        assert forward['applied'] == [50, 51, 52, 53, 54], forward
+        assert forward['before_version'] == previous and forward['target_version'] == target, forward
+        assert forward['applied'] == list(range(previous + 1, target + 1)), forward
         assert snapshot(database) == before
         again = json.loads(run(new, 'migrate', '--home', str(home), '--apply').stdout)
-        assert again['applied'] == [], again
+        assert again['before_version'] == again['target_version'] == target and again['applied'] == [], again
         old_on_new = subprocess.run(old + ['init-db', '--home', str(home)], capture_output=True, text=True)
         assert old_on_new.returncode != 0 and 'newer than this server' in old_on_new.stderr, old_on_new.stderr
         restore = root / 'restore'; restore.mkdir()
@@ -208,10 +212,10 @@ def migration(args):
         with sqlite3.connect(database) as db:
             assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
             assert db.execute('PRAGMA foreign_key_check').fetchall() == []
-        args.output.write_text(json.dumps(dict(passed=True, before_schema=49, target_schema=54,
+        args.output.write_text(json.dumps(dict(passed=True, before_schema=previous, target_schema=target,
             counts=before, run_states=states, bytes=backup.stat().st_size, migration_seconds=seconds,
-            forward=forward, idempotent=True, old_server_on_54='REFUSED',
-            rollback='Verified restore of schema-49 backup required'), indent=2) + '\n')
+            forward=forward, idempotent=True, old_server_on_target='REFUSED',
+            rollback=f'Verified restore of schema-{previous} backup required'), indent=2) + '\n')
 
 
 def main():
@@ -219,6 +223,8 @@ def main():
     p.add_argument('--old-python', required=True)
     p.add_argument('--new-python', required=True)
     p.add_argument('--server-python')
+    p.add_argument('--old-schema', type=int, choices=(49, 54), default=54,
+                   help='Expected schema for the preceding release or the historic schema-49 baseline')
     p.add_argument('--migration-fixture', type=Path, required=True,
                    help='Explicit production-schema fixture from the server checkout')
     p.add_argument('--output', type=Path, required=True)
@@ -240,7 +246,7 @@ def main():
     subprocess.run([args.new_python, '-B', str(Path(__file__).resolve()), '--worker','migration',
         '--old-python',args.old_python,'--new-python',args.new_python,
         '--migration-fixture',str(args.migration_fixture),
-        '--output',str(args.output / 'migration.json')], check=True)
+        '--old-schema',str(args.old_schema), '--output',str(args.output / 'migration.json')], check=True)
     print('schema migration/rollback PASS', flush=True)
 
 

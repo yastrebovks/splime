@@ -69,6 +69,10 @@ def _signature_context(snapshot,step):
               'definition_scope':spec['provenance']['definitions'],'operation':step,'definition':spec['identity'],
               'models':{digest(pin):pin for pin in snapshot['models'] if pin['profile']==step.get('profile')},
               'grant_snapshot':{digest(pin):pin for pin in snapshot.get('dependencies',[]) if pin['entity']==step.get('entity')}}
+    if step['kind']=='text':
+        from .process_prompts import sections
+        lang=snapshot.get('dialogue')
+        identity['text_instruction']=[snapshot.get('text_instruction_version'),lang,sections(step,lang)]
     public={k:snapshot['inputs'][k] for k in fields}
     sources={k:snapshot.get('source_inputs',{}).get(k) for k in fields}
     if snapshot.get('graph',{}).get('task_context'):
@@ -223,7 +227,7 @@ def preflight(snapshot, *, prior=None, media=None, owner_scope=None, attempt=Non
 
 
 def tick_run(studio, run, *, observe_only=False):
-    """One existing Studio scheduler turn; at most one live child per process."""
+    """Observe every accepted child and issue at most one new intent per scheduler turn."""
     snapshot = run['snapshot']; config = snapshot['config']; by_id = {s['id']:s for s in config['steps']}
     metadata = snapshot['process_steps']; budgets = run.get('effective_budgets',config['budgets'])
     if run.get('end_confirmed'): return
@@ -232,15 +236,35 @@ def tick_run(studio, run, *, observe_only=False):
         return
     if time.time()-run.get('attempt_started_at',run['created_at']) > budgets['seconds'] and not run['cancel_requested']:
         studio.cancel(run['id']); run = studio.read('studio-run/'+run['id']); run['error'] = 'Process wall time budget reached. Completed results are kept.'
-    active = next((s for s in run['steps'] if s.get('child_id') and not s.get('end_confirmed')), None)
-    if active:
-        try: _observe(studio,run,by_id[active['id']],active)
+    def concurrent(saved):
+        # Only independent approved compute without effects or nested model
+        # budgets may overlap. All other operations form exclusive barriers.
+        from .process_graph import can_overlap
+        return can_overlap(metadata[saved['id']]['operation'])
+
+    live = []
+    for active in run['steps']:
+        if not active.get('child_id') or active.get('end_confirmed'):
+            continue
+        try:
+            _observe(studio,run,by_id[active['id']],active)
         except PythonFailure as error:
-            active['error'] = error.public_message; run['error'] = error.public_message
-            # Missing output/status is not positive END and is never retried.
+            active['error'] = error.public_message
+            run['error'] = error.public_message
         if not active.get('end_confirmed'):
-            run['state'] = 'cancelling' if run['cancel_requested'] else active['state']
-            studio.write('studio-run/'+run['id'],run); return
+            live.append(active)
+    if any(s['state']=='unknown' and by_id[s['id']]['kind']=='mcp' for s in live):
+        # Lost remote receipts cannot be inferred from a disconnect. Leave
+        # effects unresolved, stop polling and never restart or permit retry.
+        run.update(state='outcome_unknown',end_confirmed=False,error='No confirmed MCP result. The request was not replayed.')
+        studio.write('studio-run/'+run['id'],run)
+        studio.active.discard(run['id'])
+        return
+    if live and (run['cancel_requested'] or observe_only or run.get('recovery_required')
+                 or len(live) >= snapshot.get('parallelism',1) or not all(map(concurrent,live))):
+        run['state'] = 'cancelling' if run['cancel_requested'] else live[0]['state'] if len(live)==1 else 'running'
+        studio.write('studio-run/'+run['id'],run)
+        return
     if run['cancel_requested']:
         for saved in run['steps']:
             if not saved.get('child_id') and not saved.get('end_confirmed'):
@@ -264,6 +288,8 @@ def tick_run(studio, run, *, observe_only=False):
             if deps and all(d.get('end_confirmed') for d in deps) and any(d['state'] not in SUCCESS for d in deps):
                 saved.update(state='skipped_dependency',end_confirmed=True,error='A required producer did not produce a successful confirmed result.')
         ready = next((s for s in run['steps'] if s['state'] == 'pending' and all(by_saved[k].get('end_confirmed') and by_saved[k]['state'] in SUCCESS for k in metadata[s['id']]['dependencies'])),None)
+        if live and ready and not concurrent(ready):
+            ready = None
         if ready and snapshot.get('step_review'):
             completed = sum(bool(s.get('end_confirmed')) for s in run['steps'])
             if completed > run.get('review_count',0):
@@ -339,7 +365,7 @@ def retry(studio, run, body, *, commit=True):
     for saved in run['steps']:
         if saved['state'] in SUCCESS or saved['state'] == 'skipped_condition': continue
         history = saved.setdefault('attempts',[]); history.append({k:deepcopy(v) for k,v in saved.items() if k!='attempts'})
-        for key in ('selection_proof','verified_output','chat_id','media','provenance','actual_input','error','error_code','queue_reason','model_plan','function_arguments','dispatch_intent','settled','dispatch_counted','started_at','finished_at','reuse_signature'): saved.pop(key,None)
+        for key in ('mcp_review','selection_proof','verified_output','chat_id','instruction_receipt','media','provenance','actual_input','error','error_code','queue_reason','model_plan','function_arguments','dispatch_intent','settled','dispatch_counted','started_at','finished_at','reuse_signature'): saved.pop(key,None)
         saved.update(operation_id=new_id(),state='pending',child_id=None,end_confirmed=False,result=None)
     run.update(state='queued',end_confirmed=False,cancel_requested=False,error=None,recovery_required=False,attempt_started_at=time.time())
     if commit:

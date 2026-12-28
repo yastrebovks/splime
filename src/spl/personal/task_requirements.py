@@ -178,10 +178,16 @@ def attach(task,graph):
     requirements=task['plan'].get('requirements')
     if task.get('dialogue') and ('studio_revision' not in task or graph.get('task_context') or requirements):
         graph['task_context']={'dialogue':deepcopy(task['dialogue'])}
-    if not requirements and not task.get('policy',{}).get('outputs'):return
+    if not requirements and 'task_context' in graph:
+        from .task_extract import protocol
+        if any(protocol(s) for s in graph.get('steps',())):
+            graph['task_context']['stages']={r['id']:r.get('role','other') for r in task['plan']['steps']}
+    if not requirements and not any(task.get('policy',{}).get(k) for k in ('outputs','exclude_superseded')):return
     contract=graph.setdefault('task_context',dict(dialogue=deepcopy(task.get('dialogue') or dict(response_language='en'))))
     if not requirements:
         contract['policy']=deepcopy(task['policy'])
+        if contract['policy'].get('exclude_superseded'):
+            contract['stages']={r['id']:r.get('role','other') for r in task['plan']['steps']}
         return
     if task.get('policy'):contract['policy']=deepcopy(task['policy'])
     contract.update(requirements=deepcopy(requirements),

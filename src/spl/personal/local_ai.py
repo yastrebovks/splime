@@ -1606,6 +1606,10 @@ class LocalAI(ModelPool, NativeArtifacts):
             if current.get('request_end_confirmed') and current['state'] in TERMINAL and (
                     changes.get('request_end_confirmed') is False or changes.get('state',current['state'])!=current['state']):
                 return  # A late request thread cannot undo an independently proved END.
+            if current.get('private_fleet'):
+                for key in ('text','reasoning','diagnostic','partial_response','result','error_details','tool_calls','timings'):
+                    changes.pop(key,None)
+                if changes.get('error'):changes['error']='The private Fleet request stopped.'
             if 'memory_bytes' in changes and changes['memory_bytes']!=current.get('memory_bytes'):
                 changes['resource_measured_at']=time.time()
             if changes and all(current.get(k)==v for k,v in changes.items()):return
@@ -1725,11 +1729,11 @@ class LocalAI(ModelPool, NativeArtifacts):
         if info['settings']['run_on']=='gpu' and not plan['gpu_ready']:fail('gpu_unavailable',plan['gpu_reason'],409)
         return self.chat(payload,request_label='Owner model request',configuration=configuration(info['settings']))
 
-    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None, prepare_messages=None,prepare_inputs=None, configuration=None,configuration_owner=None,task_kind=None,api_connection=None,memory_trial=False,resource_scope=None):
+    def chat(self, value, *, queue_seconds=1800, request_label=None, on_accepted=None, guard=None, qualification=None, options=None, prepare_messages=None,prepare_inputs=None, configuration=None,configuration_owner=None,task_kind=None,api_connection=None,memory_trial=False,resource_scope=None,_fleet_output=None):
         self.service.local_python._mutation()
         if self.model_owner is None and isinstance(value,dict):
             runtime=self.runtime_for(value.get('profile_id'))
-            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options,prepare_messages=prepare_messages,prepare_inputs=prepare_inputs,configuration=configuration,configuration_owner=configuration_owner,task_kind=task_kind,api_connection=api_connection,memory_trial=memory_trial,resource_scope=resource_scope)
+            if runtime is not self:return runtime.chat(value,queue_seconds=queue_seconds,request_label=request_label,on_accepted=on_accepted,guard=guard,qualification=qualification,options=options,prepare_messages=prepare_messages,prepare_inputs=prepare_inputs,configuration=configuration,configuration_owner=configuration_owner,task_kind=task_kind,api_connection=api_connection,memory_trial=memory_trial,resource_scope=resource_scope,_fleet_output=_fleet_output)
         keys = {"profile_id", "session_id", "messages", "tools", "max_tokens", "cache"}
         if not isinstance(value, dict) or not keys<=set(value) or set(value)-keys-{"schema","thinking"}:
             fail("invalid_schema", "Provide model, session, messages, tools, token limit and cache preference.")
@@ -1781,6 +1785,12 @@ class LocalAI(ModelPool, NativeArtifacts):
             from .chat_settings import checked_configuration
             value['_configuration']=checked_configuration(configuration,profile)
             value['_configuration_owner']=configuration_owner
+        if _fleet_output is not None:
+            if (not guard or not on_accepted or value["tools"] or value["cache"] or "schema" in value
+                    or value.get("thinking", "off") != "off" or not callable(_fleet_output)):
+                fail("fleet_invalid_schema", "Fleet requires an isolated text request.")
+            value["_fleet_output"] = _fleet_output
+            value["_resident_only"] = True
         return self._accept(value,queue_seconds,request_label,on_accepted,guard,qualification,api_connection=api_connection)
 
     def _accept(self,value,queue_seconds,request_label,on_accepted,guard,qualification,*,embedding=False,api_connection=None):
@@ -1838,6 +1848,7 @@ class LocalAI(ModelPool, NativeArtifacts):
                 'wait_started_at':time.time(),'queue_deadline_at':time.time()+queue_seconds,
                 **({'queue_order_at':queue_order_at,'resource_parent_id':resource_parent} if queue_order_at is not None else {}),
                 'prepare_started':False,'preparation_end_confirmed':True,'memory_trial':value.get('_memory_trial',False),
+                **({'private_fleet':True} if value.get('_fleet_output') else {}),
                 'request_label':request_label or 'Model preview','source_url':source_url,
                 'response_limits':{k:workload_limits(self.service)[k] for k in ('response_bytes','response_event_bytes')},
                 'text': '', 'reasoning': '', 'tool_calls': [], 'error': None,
@@ -1902,6 +1913,8 @@ class LocalAI(ModelPool, NativeArtifacts):
                     if value.get('_fresh_runtime'):
                         fresh_mark=self._fresh_request_runtime(value['profile_id'],fresh_mark,qualification)
                     if not self.loaded or self.loaded['profile_id'] != value['profile_id'] or '_configuration' in value and value['_configuration']!=self.loaded.get('configuration') or not generation_identity.matches(self.loaded.get('model_identity'),self._generation_record(entity)['resolved_model_identity']):
+                        if value.get('_fleet_output'):
+                            raise ModelError('fleet_resident_changed')
                         previous_process=deepcopy((self.loaded or {}).get('process_identity'))
                         self.load({'profile_id': value['profile_id'],**({'configuration':value['_configuration']} if '_configuration' in value else {})}, aborted=cancel.is_set,configuration_owner=value.get('_configuration_owner'), queue_seconds=max(.1,deadline-time.monotonic()),on_admitted=lambda:self._generation(entity,state='loading',queue_reason=None),on_resource_wait=lambda reason:self._generation(entity,state='queued',queue_reason=reason,queue_resource=None),qualification=qualification,request_id=entity,_single_attempt=True)
                         if previous_process!=(self.loaded or {}).get('process_identity'):
@@ -2215,7 +2228,12 @@ class LocalAI(ModelPool, NativeArtifacts):
             if options.get('tool_choice')=='none' and parsed or options.get('tool_choice')=='required' and not parsed:
                 raise ModelError('tool_choice_not_honored')
             if 'parallel_tool_calls' in options and not options['parallel_tool_calls'] and len(parsed)>1:raise ModelError('parallel_tools_not_honored')
-            validate_final_answer(text,parsed)
+            if value.get('_fleet_output'):
+                # The private receiver owns transport validation and measured
+                # completion. Only the origin may accept the assembled answer.
+                value['_fleet_output'](text)
+            else:
+                validate_final_answer(text,parsed)
             state = "succeeded"
             self._generation(
                 entity,

@@ -378,6 +378,19 @@ def archive_offline_restore(conn,marker):
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fleet114_grants'").fetchone():
         marker['offline_grant_ids']=[r[0]for r in conn.execute('SELECT DISTINCT id FROM fleet114_grants')]
         conn.execute('UPDATE fleet114_control SET enabled=0')
+    # MOVE retains installation_id. A copied approval cannot authorize
+    # new model input on the destination, even after the operator rebinds.
+    tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'skill_versions' in tables:
+        conn.execute("UPDATE skill_versions SET revision=revision+1,state='proposed' WHERE state='reviewed'")
+        conn.execute("DELETE FROM skill_bindings")
+    if 'skill_intents' in tables:
+        # Preserve receipts and the UUID barrier, never a pending permission.
+        conn.execute("UPDATE skill_intents SET state='closed' WHERE state='prepared'")
+    if 'function_info_heads' in tables:
+        conn.execute("UPDATE function_info_heads SET active=NULL")
+    if 'inference_steps' in tables:
+        conn.execute("UPDATE inference_steps SET phase='unknown' WHERE side='origin' AND phase='intent'")
     return marker
 
 

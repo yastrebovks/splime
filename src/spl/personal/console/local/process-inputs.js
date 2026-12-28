@@ -1,3 +1,4 @@
+import {ui as interfaceText} from './ui-copy.js';
 import {ui} from './ui-copy.js';
 /** Typed values and port choices, shared by the minimal process forms. */
 import {escapeText as e} from './client.js';
@@ -16,9 +17,9 @@ export function valueControl(schema,value,attrs='',raw,context={},path=[]){
  const leafAttrs=attrs+` data-process-path="${e(JSON.stringify(path))}"`,help=[schema.description,schema['x-unit']||schema.unit].filter(Boolean).join(' · '),hint=help?`<span class="field-help">${e(help)}</span>`:'';
  if(type==='object'&&(schema.properties||schema.additionalProperties)){
   const props=schema.properties||{},keys=[...new Set([...Object.keys(props),...Object.keys(value||{})])],required=new Set(schema.required||[]),mapSchema=typeof schema.additionalProperties==='object'?schema.additionalProperties:{type:'string'};
-  return `<fieldset class="process-value-object"><legend>${e(schema.title||'Fields')}</legend>${keys.map(key=>`<div class="personal-input-field"><label>${e(props[key]?.title||key)}${required.has(key)?' *':''}${valueControl(props[key]||mapSchema,value?.[key],attrs,undefined,context,[...path,key])}</label>${!Object.hasOwn(props,key)?`<button type="button" class="button secondary" data-process="remove-value-item" data-id="${e(valueContext(context,[...path,key]))}">Remove ${e(key)}</button>`:''}</div>`).join('')}${schema.additionalProperties?`<label>New field name<input data-process-property-key="${e(valueContext(context,path))}"></label><button type="button" class="button secondary" data-process="add-value-item" data-id="${e(valueContext(context,path))}">Add field</button>`:''}${hint}</fieldset>`;
+  return `<fieldset class="process-value-object"><legend>${e(schema.title||'Fields')}</legend>${keys.map(key=>`<div class="personal-input-field"><label>${e(props[key]?.title||key)}${required.has(key)?' *':''}${valueControl(props[key]||mapSchema,value?.[key],attrs,undefined,context,[...path,key])}</label>${!Object.hasOwn(props,key)?`<button type="button" class="button secondary" data-process="remove-value-item" data-id="${e(valueContext(context,[...path,key]))}">Remove ${e(key)}</button>`:''}</div>`).join('')}${schema.additionalProperties?`<label>${interfaceText("New field name")}<input data-process-property-key="${e(valueContext(context,path))}"></label><button type="button" class="button secondary" data-process="add-value-item" data-id="${e(valueContext(context,path))}">${interfaceText("Add field")}</button>`:''}${hint}</fieldset>`;
  }
- if(type==='array'&&schema.items&&schema.items.type){return `<fieldset class="process-value-array"><legend>${e(schema.title||'Items')}</legend>${(Array.isArray(value)?value:[]).map((item,i)=>`<div class="personal-input-field"><label>Item ${i+1}${valueControl(schema.items,item,attrs,undefined,context,[...path,i])}</label><button type="button" class="button secondary" data-process="remove-value-item" data-id="${e(valueContext(context,[...path,i]))}">Remove item ${i+1}</button></div>`).join('')}<button type="button" class="button secondary" data-process="add-value-item" data-id="${e(valueContext(context,path))}">Add item</button>${hint}</fieldset>`;}
+ if(type==='array'&&schema.items&&schema.items.type){return `<fieldset class="process-value-array"><legend>${e(schema.title||'Items')}</legend>${(Array.isArray(value)?value:[]).map((item,i)=>`<div class="personal-input-field"><label>Item ${i+1}${valueControl(schema.items,item,attrs,undefined,context,[...path,i])}</label><button type="button" class="button secondary" data-process="remove-value-item" data-id="${e(valueContext(context,[...path,i]))}">Remove item ${i+1}</button></div>`).join('')}<button type="button" class="button secondary" data-process="add-value-item" data-id="${e(valueContext(context,path))}">${interfaceText("Add item")}</button>${hint}</fieldset>`;}
  if(schema?.enum)return `<select ${leafAttrs}><option value="">${e(t('solve.chooseValue'))}</option>${schema.enum.map(v=>`<option value="${e(JSON.stringify(v))}" ${JSON.stringify(v)===JSON.stringify(value)?'selected':''}>${e(schema['x-enum-labels']?.[v]||(typeof v==='string'?v:JSON.stringify(v)))}</option>`).join('')}</select>${hint}`;
  if(type==='boolean')return `<select ${leafAttrs}><option value="">${e(ui('Choose a value'))}</option><option value="true" ${text==='true'?'selected':''}>${e(ui('True'))}</option><option value="false" ${text==='false'?'selected':''}>${e(ui('False'))}</option></select>${hint}`;
  return (type==='string'||['object','array'].includes(type)?`<textarea ${leafAttrs} rows="${type==='string'?2:4}" ${type==='string'?'':'placeholder="JSON value"'}>${e(text)}</textarea>`:`<input ${leafAttrs} ${['number','integer'].includes(type)?'inputmode="decimal"':''} value="${e(text)}">`)+hint;
@@ -34,8 +35,8 @@ export function parseValue(text,schema){
  }
 }
 export function bindingOptions(graph,stepId,definitions){
- const options=[['value','Enter a value']];
- for(const f of graph.fields||[])options.push(['field:'+f.id,'Input · '+f.label]);
+ const options=[['value',ui('Enter a value')]];
+ for(const f of graph.fields||[])options.push(['field:'+f.id,ui('Input')+' · '+f.label]);
  for(const step of graph.steps||[]){if(step.id===stepId)continue;for(const output of Object.keys(definitions(step)?.outputs||{}))options.push(['step:'+step.id+':'+output,step.id+' · '+output]);}
  return options;
 }

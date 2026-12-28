@@ -71,6 +71,7 @@ def attempt_details(saved, message):
     trace = deepcopy(message.get('trace'))
     trace_available = bool(trace) or bool(diagnostic)
     record_available = bool(snapshot or diagnostic or trace or memory or message.get('error_code') or error_details)
+    from .process_prompts import accepted as instruction_receipt
     return {'schema_version': 1, 'chat_id': saved['id'], 'message_id': message['id'],
             'request_id': request, 'retry_of': message.get('retry_of'), 'state': state,
             'model': historical_model(message),
@@ -82,7 +83,8 @@ def attempt_details(saved, message):
                 'resolved_model_identity': deepcopy(message.get('resolved_model_identity')),
                 'runtime_identity': deepcopy(snapshot.get('runtime_identity') or message.get('accepted_runtime_identity')),
                 'agent_version_id': message.get('agent_version_id'), 'agent_version': message.get('agent_version'),
-                'system_prompt': accepted.get('system_prompt')},
+                **({'instruction_receipt':instruction_receipt(saved,message)} if saved.get('studio_step') else {}),
+                'system_prompt': None if saved.get('studio_instruction',{}).get('bindings') else accepted.get('system_prompt')},
             'diagnostics': {
                 'record_available': record_available, 'phase': phase,
                 'accepted_at': message.get('accepted_at') or message.get('created_at'),
